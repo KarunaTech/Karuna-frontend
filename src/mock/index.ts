@@ -2,11 +2,13 @@
 // Pages never import this module; src/api does.
 import { authHandlers } from './handlers/auth';
 import { deviceHandlers } from './handlers/devices';
+import { doctorHandlers } from './handlers/doctor';
+import { hospitalHandlers } from './handlers/hospital';
 import { registerHandlers } from './router';
 
 /** Registers all mock handlers (later tasks add their handler files here). */
 export function registerMockHandlers(): void {
-  registerHandlers({ ...authHandlers, ...deviceHandlers });
+  registerHandlers({ ...authHandlers, ...deviceHandlers, ...hospitalHandlers, ...doctorHandlers });
 }
 
 registerMockHandlers();
