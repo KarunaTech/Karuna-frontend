@@ -1,5 +1,5 @@
 // Typed API client. The same call goes to the Spring Boot API ('http') or the in-browser mock ('mock').
-import { mockTransport } from '../mock/router';
+import { getDeviceId } from '../lib/device';
 import { ENDPOINTS } from './endpoints';
 import { httpTransport } from './http';
 import type { Transport } from './transport';
@@ -237,7 +237,7 @@ export interface ApiMap {
 
 
 let authToken: string | null = null;
-let deviceIdProvider: () => string = () => '';
+let deviceIdProvider: () => string = getDeviceId;
 
 /** Keeps the session token in memory; persistence is the auth provider's job. */
 export function setAuthToken(token: string | null): void {
@@ -248,16 +248,22 @@ export function getAuthToken(): string | null {
   return authToken;
 }
 
-/** Task 4's `getDeviceId` is plugged in here. */
+/** Replaces the device id source (default: `getDeviceId`, this browser's id); tests use it. */
 export function setDeviceIdProvider(fn: () => string): void {
   deviceIdProvider = fn;
 }
 
-const API_MODE = process.env.NEXT_PUBLIC_API_MODE ?? 'mock';
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
 
+let mockLoaded: Promise<Transport> | undefined;
+
+/** Mock mode (the default) loads the in-browser backend on the first request; an `http` build never contains it. */
 function defaultTransport(): Transport {
-  return API_MODE === 'mock' ? mockTransport : httpTransport(API_URL, getAuthToken, () => deviceIdProvider());
+  if (process.env.NEXT_PUBLIC_API_MODE === 'http') return httpTransport(API_URL, getAuthToken, () => deviceIdProvider());
+  return async (req) => {
+    mockLoaded ??= import('../mock').then((m) => m.mockTransport);
+    return (await mockLoaded)(req);
+  };
 }
 
 /** Builds the typed `api` object: one function per registry endpoint, calling `transport`. */

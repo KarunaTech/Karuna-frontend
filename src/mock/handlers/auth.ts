@@ -10,18 +10,19 @@ export const MOCK_OTP = '123456';
 const OTP_MINUTES = 5;
 const PHONE = /^\d{10}$/;
 
-function startSession(ctx: MockCtx, user: MockUser, activeHospitalId?: string): SessionDto {
+function startSession(ctx: MockCtx, user: MockUser, activeHospitalId?: string, deviceId?: string): SessionDto {
   const token = newToken();
-  ctx.db.sessions.push({ token, userId: user.id, activeHospitalId, createdAt: ctx.now().toISOString() });
+  ctx.db.sessions.push({ token, userId: user.id, deviceId, activeHospitalId, createdAt: ctx.now().toISOString() });
   return buildSession(ctx.db, user, token, activeHospitalId);
 }
 
 /** Device rule for staff (spec §3 rule 13): the device must be an ACTIVE device that lists the user. */
 function checkDevice(ctx: MockCtx, user: MockUser, deviceId: string): string | undefined {
-  const mine = ctx.db.devices.filter((d) => d.id === deviceId && d.userIds.includes(user.id));
-  const active = mine.find((d) => d.status === 'ACTIVE');
+  const records = ctx.db.devices.filter((d) => d.id === deviceId);
+  // A block anywhere blocks the browser everywhere.
+  const blocked = records.some((d) => d.status === 'BLOCKED');
+  const active = blocked ? undefined : records.find((d) => d.status === 'ACTIVE' && d.userIds.includes(user.id));
   if (active) return user.globalRoles.includes('PLATFORM_ADMIN') ? undefined : active.hospitalId;
-  const blocked = mine.some((d) => d.status === 'BLOCKED');
   const hospitalId = ctx.db.memberships.find((m) => m.userId === user.id)?.hospitalId;
   audit(ctx, 'LOGIN_REFUSED', 'Device', deviceId, undefined, { userId: user.id, hospitalId, deviceId });
   return refuse(
@@ -44,7 +45,7 @@ function staffLogin(ctx: MockCtx, body: StaffLoginRequest): SessionDto {
   if (!user.active) fail(403, 'FORBIDDEN', 'This account is disabled');
 
   const hospitalId = checkDevice(ctx, user, body.deviceId);
-  const session = startSession(ctx, user, hospitalId);
+  const session = startSession(ctx, user, hospitalId, body.deviceId);
   audit(ctx, 'LOGIN', 'Session', user.id, undefined, { userId: user.id, hospitalId, deviceId: body.deviceId });
   return session;
 }

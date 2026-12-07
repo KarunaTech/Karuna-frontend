@@ -40,9 +40,18 @@ export function buildSession(db: MockDb, user: MockUser, token: string, activeHo
   return session;
 }
 
+/** A device may be used by a user when it is ACTIVE for them and not BLOCKED at any hospital. */
+export function deviceUsable(db: MockDb, userId: string, deviceId: string): boolean {
+  const records = db.devices.filter((d) => d.id === deviceId);
+  if (records.some((d) => d.status === 'BLOCKED')) return false;
+  return records.some((d) => d.status === 'ACTIVE' && d.userIds.includes(userId));
+}
+
 function makeCtx(db: MockDb, req: ApiRequest): MockCtx {
   const row = req.token ? db.sessions.find((s) => s.token === req.token) : undefined;
-  const user = row ? db.users.find((u) => u.id === row.userId && u.active) ?? null : null;
+  let user = row ? db.users.find((u) => u.id === row.userId && u.active) ?? null : null;
+  // Staff sessions are bound to the device they logged in on and die with it.
+  if (row && user && user.kind === 'STAFF' && (row.deviceId !== req.deviceId || !deviceUsable(db, user.id, row.deviceId))) user = null;
   return {
     db,
     session: row && user ? buildSession(db, user, row.token, row.activeHospitalId) : null,
@@ -124,15 +133,19 @@ function enforceEndpointRoles(ctx: MockCtx, req: ApiRequest): void {
   fail(403, 'FORBIDDEN', 'Your role may not do this');
 }
 
+type Sync<T> = T extends PromiseLike<unknown> ? never : T;
+
 /**
  * Wraps a handler: re-reads the store, builds the `MockCtx`, enforces `endpoint.roles`, runs `fn` and saves.
  * If `fn` throws, nothing is saved (use `refuse` to keep the writes and fail).
  */
-export function defineHandler(fn: (ctx: MockCtx, req: ApiRequest) => unknown): Handler {
+export function defineHandler<T>(fn: (ctx: MockCtx, req: ApiRequest) => Sync<T>): Handler {
   return (req) =>
     withDb((db) => {
       const ctx = makeCtx(db, req);
       enforceEndpointRoles(ctx, req);
-      return fn(ctx, req);
+      const result = fn(ctx, req);
+      if (result instanceof Promise) throw new Error('Mock handlers must be synchronous (R10)');
+      return result;
     });
 }
