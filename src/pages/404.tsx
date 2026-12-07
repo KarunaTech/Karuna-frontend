@@ -1,0 +1,11 @@
+import { useRouter } from 'next/router';
+import { useEffect } from 'react';
+
+/** Unknown addresses fall back to the home page, like the original app. */
+export default function NotFound() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/');
+  }, [router]);
+  return null;
+}
