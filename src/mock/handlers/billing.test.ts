@@ -85,4 +85,15 @@ describe('billing', () => {
     await loginAs('ltp.desk1');
     expect((await errorOf(() => api.billing.getInvoice({ invoiceId }))).code).toBe('TENANT_FORBIDDEN');
   });
+
+  it('a patient cannot record a payment or refund on their own invoice', async () => {
+    const { invoiceId } = await bookCash();
+    const s1 = await api.auth.patientVerifyOtp({ phone: '9841100001', otp: '123456' });
+    setAuthToken(s1.token);
+    expect((await errorOf(() => api.billing.recordPayment({ invoiceId }, { method: 'CASH', amountPaisa: 150000 }))).code).toBe('FORBIDDEN');
+    const payId = loadDb().payments[0].id;
+    const own = loadDb().invoices.find((i) => i.patientId === 'pt-1' && i.status === 'PAID')!;
+    expect((await errorOf(() => api.billing.refund({ invoiceId: own.id }, { paymentId: payId, amountPaisa: 100, reason: 'x' }))).code).toBe('FORBIDDEN');
+    expect(loadDb().invoices.find((i) => i.id === invoiceId)!.status).toBe('UNPAID');
+  });
 });
