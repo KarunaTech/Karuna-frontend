@@ -1,10 +1,14 @@
-import * as Store from '@/lib/store';
-import type { Hospital } from '@/lib/types';
+import type { DepartmentDto, HospitalDto } from '@/dto';
+import { t } from '@/i18n';
 import Icon from '../Icon';
 
-export default function HospitalCard({ h, cta = 'Select', onSelect }: { h: Hospital; cta?: string; onSelect: (id: string) => void }) {
-  const depts = Store.departments(h.id);
-  const docs = Store.doctors(h.id);
+export default function HospitalCard({ h, depts, doctors, cta, onSelect }: {
+  h: HospitalDto;
+  depts: DepartmentDto[];
+  doctors: number;
+  cta?: string;
+  onSelect: (id: string) => void;
+}) {
   return (
     <button type="button" className="card card-click" onClick={() => onSelect(h.id)}>
       <div className="card-icon"><Icon name="building" /></div>
@@ -15,7 +19,7 @@ export default function HospitalCard({ h, cta = 'Select', onSelect }: { h: Hospi
         {depts.slice(0, 4).map((d) => <span key={d.id} className="chip">{d.name}</span>)}
         {depts.length > 4 && <span className="chip">+{depts.length - 4}</span>}
       </div>
-      <div className="card-foot"><span>{docs.length} doctors</span><span className="link">{cta} →</span></div>
+      <div className="card-foot"><span>{t('hospital.doctorCount', { n: doctors })}</span><span className="link">{cta ?? t('common.select')} →</span></div>
     </button>
   );
 }

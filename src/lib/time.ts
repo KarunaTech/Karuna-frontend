@@ -60,3 +60,35 @@ export function nptWeekday(date: string): Weekday {
   if (Number.isNaN(ms)) throw new Error(`Invalid Nepal date: ${date}`);
   return WEEKDAYS[new Date(ms).getUTCDay()];
 }
+
+/** The Nepal date `n` days after (or before, if negative) a Nepal date. */
+export function addDaysNpt(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/** `14:30` -> `2:30 PM`. */
+export function formatLocalTime(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${pad(m)} ${h % 24 < 12 ? 'AM' : 'PM'}`;
+}
+
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Short parts of a Nepal date for date chips and compact labels. */
+export function dateParts(date: string): { dow: string; day: number; mon: string } {
+  const [y, m, d] = date.split('-').map(Number);
+  return { dow: WEEKDAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()], day: d, mon: AD_MONTHS[m - 1] };
+}
+
+/** `Wed, 9 Dec` for a Nepal date. */
+export function formatDateShort(date: string): string {
+  const p = dateParts(date);
+  return `${p.dow}, ${p.day} ${p.mon}`;
+}
+
+/** Minutes after Nepal midnight of an instant. */
+export function nptMinutes(instant: string): number {
+  const d = nptShift(instant);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}

@@ -4,15 +4,20 @@
  * scrolling keeps working on touch screens.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import * as Store from '@/lib/store';
-import { fmtTime, relDate } from '@/lib/format';
-import type { Pick } from '@/lib/types';
+import { t } from '@/i18n';
+import { now } from '@/lib/clock';
+import type { DoctorHit } from '@/lib/directory';
+import { formatNpr } from '@/lib/money';
+import { relDay } from '@/lib/patient';
+import { nptDate, nptTime, nptToday } from '@/lib/time';
 import Icon from '../Icon';
 import { Avatar, Roll } from '../ui';
 
+export type NextPick = DoctorHit & { nextAvailable: string };
+
 interface Props {
-  nexts: Pick[];
-  onBook: (n: Pick) => void;
+  nexts: NextPick[];
+  onBook: (n: NextPick) => void;
   /** Rendered between the viewport and the navigation (the network stats card). */
   footer: ReactNode;
 }
@@ -152,27 +157,27 @@ export default function NextSlotsDeck({ nexts, onBook, footer }: Props) {
       {count ? (
         <div className="vc-viewport" tabIndex={0} ref={vp} data-index={index} onKeyDown={onKey}
           aria-roledescription="carousel"
-          aria-label="Next available appointments. Swipe, drag or use the left and right arrow keys to see other doctors.">
+          aria-label={t('deck.label')}>
           <div className="vc-track" ref={track}>
             {nexts.map((n, i) => (
-              <Slide key={`${n.doctorId}-${n.date}-${n.time}`} n={n} i={i} total={count} active={i === index} onBook={() => onBook(n)} />
+              <Slide key={`${n.assignment.id}-${n.nextAvailable}`} n={n} i={i} total={count} active={i === index} onBook={() => onBook(n)} />
             ))}
           </div>
         </div>
       ) : (
-        <div className="visual-card"><p className="muted">No free slots in the next two weeks.</p></div>
+        <div className="visual-card"><p className="muted">{t('deck.none')}</p></div>
       )}
       <div className="hero-foot">
         {footer}
         {count > 1 && (
-          <div className="vc-nav" title="Tip: drag or swipe the card">
-            <button type="button" className="vc-arrow" data-prev aria-label="Previous doctor" disabled={index === 0} onClick={() => go(index - 1)}><Icon name="arrow" /></button>
-            <div className="vc-dots" role="tablist" aria-label="Choose doctor">
+          <div className="vc-nav" title={t('deck.tip')}>
+            <button type="button" className="vc-arrow" data-prev aria-label={t('deck.prev')} disabled={index === 0} onClick={() => go(index - 1)}><Icon name="arrow" /></button>
+            <div className="vc-dots" role="tablist" aria-label={t('deck.choose')}>
               {nexts.map((n, i) => (
-                <button key={i} type="button" role="tab" aria-selected={i === index} aria-label={Store.doctor(n.doctorId)?.name} onClick={() => go(i)} />
+                <button key={i} type="button" role="tab" aria-selected={i === index} aria-label={n.profile.name} onClick={() => go(i)} />
               ))}
             </div>
-            <button type="button" className="vc-arrow" data-next aria-label="Next doctor" disabled={index === count - 1} onClick={() => go(index + 1)}><Icon name="arrow" /></button>
+            <button type="button" className="vc-arrow" data-next aria-label={t('deck.next')} disabled={index === count - 1} onClick={() => go(index + 1)}><Icon name="arrow" /></button>
           </div>
         )}
       </div>
@@ -180,25 +185,25 @@ export default function NextSlotsDeck({ nexts, onBook, footer }: Props) {
   );
 }
 
-function Slide({ n, i, total, active, onBook }: { n: Pick; i: number; total: number; active: boolean; onBook: () => void }) {
-  const d = Store.doctor(n.doctorId)!;
+function Slide({ n, i, total, active, onBook }: { n: NextPick; i: number; total: number; active: boolean; onBook: () => void }) {
+  const date = nptDate(n.nextAvailable);
   return (
     <article className={`visual-card vc-slide${active ? ' is-active' : ''}`} role="group" aria-roledescription="slide"
-      aria-label={`${i + 1} of ${total}: ${d.name}`} inert={!active} aria-hidden={!active}>
+      aria-label={t('deck.slide', { i: i + 1, total, name: n.profile.name })} inert={!active} aria-hidden={!active}>
       <div className="vc-head">
-        <span className="vc-label"><span className="live-dot" />Next available appointment</span>
+        <span className="vc-label"><span className="live-dot" />{t('deck.nextAvailable')}</span>
         {total > 1 && <span className="vc-count" aria-hidden="true"><b>{i + 1}</b> / {total}</span>}
       </div>
       <div className="vc-doc">
-        <Avatar name={d.name} />
-        <div><b>{d.name}</b><span>{Store.department(d.departmentId)?.name}</span><span className="muted">{Store.hospital(d.hospitalId)?.name}</span></div>
+        <Avatar name={n.profile.name} />
+        <div><b>{n.profile.name}</b><span>{n.deptName}</span><span className="muted">{n.hospital?.name}</span></div>
       </div>
       <div className="vc-when">
-        <div><Icon name="calendar" /><span>{relDate(n.date)}</span></div>
-        <div><Icon name="clock" /><span>{fmtTime(n.time)}</span></div>
-        <div><Icon name="ticket" /><span>Token #{n.token}</span></div>
+        <div><Icon name="calendar" /><span>{relDay(date, nptToday(now()))}</span></div>
+        <div><Icon name="clock" /><span>{nptTime(n.nextAvailable)}</span></div>
+        <div><Icon name="ticket" /><span>{formatNpr(n.assignment.feePaisa)}</span></div>
       </div>
-      <button type="button" className="btn btn-primary btn-block" onClick={onBook}><Roll>Book this slot</Roll></button>
+      <button type="button" className="btn btn-primary btn-block" onClick={onBook}><Roll>{t('deck.book')}</Roll></button>
     </article>
   );
 }

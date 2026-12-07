@@ -1,10 +1,11 @@
 /* Session: token storage, restore on load, role routing. Staff token lives in sessionStorage (per tab), patient token in localStorage. */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, setAuthToken } from '@/api';
+import { ApiError, api, getAuthToken, setAuthToken } from '@/api';
 import type { PatientOtpVerifyRequest, Role, SessionDto, StaffLoginRequest, StaffMembershipDto } from '@/dto';
 import { ROLES } from '@/dto/common';
 import { getDeviceId } from './device';
+import { setUnauthenticatedHandler } from './query';
 
 const STAFF_TOKEN_KEY = 'karun_staff_token';
 const PATIENT_TOKEN_KEY = 'karun_patient_token';
@@ -84,10 +85,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSession(s);
         setReady(true);
       },
-      () => {
-        // UNAUTHENTICATED (or backend gone): forget the token.
+      (e) => {
         if (!alive) return;
-        clearStoredSession();
+        // Only a token the server rejects is forgotten; a network or 5xx failure keeps it for the next try.
+        if (e instanceof ApiError && e.code === 'UNAUTHENTICATED') clearStoredSession();
         setReady(true);
       },
     );
@@ -95,6 +96,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       alive = false;
     };
   }, []);
+
+  // Any call that finds the session dead (expired, signed out elsewhere) ends it here too.
+  useEffect(() => {
+    setUnauthenticatedHandler(() => {
+      if (!getAuthToken()) return;
+      clearStoredSession();
+      setChosenHospital(null);
+      setSession(null);
+      queryClient.clear();
+    });
+    return () => setUnauthenticatedHandler(null);
+  }, [queryClient]);
 
   const adopt = useCallback((s: SessionDto, staff: boolean) => {
     setAuthToken(s.token);

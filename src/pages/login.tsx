@@ -12,7 +12,9 @@ import { ROLE_HOME, clearStoredSession, useSession } from '@/lib/session';
 export default function StaffLogin() {
   const router = useRouter();
   const toast = useToast();
-  const { session, roles, ready, login } = useSession();
+  const { session: current, roles, ready, login } = useSession();
+  // A signed-in patient still gets the staff form; only staff sessions are routed on.
+  const session = current?.user.kind === 'STAFF' ? current : null;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
