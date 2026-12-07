@@ -124,6 +124,8 @@ export interface ApiMap {
     block(params: { deviceId: string }): Promise<DeviceDto>;
     requestChange(params: { hospitalId: string }, body: CreateDeviceChangeRequest): Promise<DeviceChangeRequestDto>;
     listChangeRequests(params: { hospitalId: string }, query?: DeviceChangeQuery): Promise<DeviceChangeRequestDto[]>;
+    listAll(query?: DeviceQuery): Promise<DeviceDto[]>;
+    listAllChangeRequests(query?: DeviceChangeQuery): Promise<DeviceChangeRequestDto[]>;
     reviewChange(params: { requestId: string }, body: ReviewDeviceChangeRequest): Promise<DeviceChangeRequestDto>;
   };
   hospital: {

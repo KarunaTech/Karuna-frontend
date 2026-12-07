@@ -1,0 +1,221 @@
+// In-browser database of the mock backend: one array per entity, persisted as JSON in localStorage
+// (`karun_db_v1`). Node (Vitest) falls back to memory. `withDb` re-reads the store on every call, so two
+// tabs stay consistent; every read hands out a fresh copy, so a failed handler never leaves partial writes.
+import type {
+  AppointmentDto,
+  AuditLogDto,
+  ClinicalNoteDto,
+  ConsentDto,
+  DepartmentDto,
+  DeviceChangeRequestDto,
+  DeviceDto,
+  DiagnosisDto,
+  DoctorAssignmentDto,
+  DoctorLeaveDto,
+  DoctorProfileDto,
+  HospitalDto,
+  InvoiceDto,
+  IsoInstant,
+  LabOrderDto,
+  LabTestDto,
+  MedicineDto,
+  MedicineOrderDto,
+  NotificationDto,
+  PatientDto,
+  PaymentDto,
+  PrescriptionDto,
+  ReceptionDeskDto,
+  RefundDto,
+  Role,
+  SlotHoldDto,
+  StaffMembershipDto,
+  StockBatchDto,
+  StockMovementDto,
+  UserKind,
+  VisitDto,
+  VitalsDto,
+} from '../dto';
+import { buildSeed } from './seed';
+
+declare global {
+  // Tests and the smoke script control mock time by setting this (rule R2).
+  // eslint-disable-next-line no-var
+  var __karunNow: (() => Date) | undefined;
+}
+
+/** The mock clock. */
+export function mockNow(): Date {
+  return globalThis.__karunNow?.() ?? new Date();
+}
+
+export const DB_KEY = 'karun_db_v1';
+export const DEVICE_KEY = 'karun_device_id';
+
+/** A login account (staff or patient); the password stays inside the mock and is never put in a DTO. */
+export interface MockUser {
+  id: string;
+  name: string;
+  /** Staff login name (lower case). */
+  username?: string;
+  /** Plain text on purpose: this is a demo backend. */
+  password?: string;
+  phone?: string;
+  email?: string;
+  kind: UserKind;
+  /** Roles not tied to a hospital: `PLATFORM_ADMIN`, `PATIENT`. */
+  globalRoles: Role[];
+  active: boolean;
+}
+
+/** One staff user's roles in one hospital. */
+export interface MockMembership extends StaffMembershipDto {
+  userId: string;
+}
+
+export interface MockSession {
+  token: string;
+  userId: string;
+  activeHospitalId?: string;
+  createdAt: IsoInstant;
+}
+
+export interface MockHold extends SlotHoldDto {
+  patientId: string;
+  hospitalId: string;
+  createdBy: string;
+}
+
+export interface MockOtp {
+  phone: string;
+  code: string;
+  expiresAt: IsoInstant;
+}
+
+export interface MockLabTest extends LabTestDto {
+  hospitalId: string;
+}
+
+export interface MockDb {
+  hospitals: HospitalDto[];
+  departments: DepartmentDto[];
+  desks: ReceptionDeskDto[];
+  users: MockUser[];
+  memberships: MockMembership[];
+  doctorProfiles: DoctorProfileDto[];
+  assignments: DoctorAssignmentDto[];
+  leaves: DoctorLeaveDto[];
+  patients: PatientDto[];
+  appointments: AppointmentDto[];
+  invoices: InvoiceDto[];
+  payments: PaymentDto[];
+  refunds: RefundDto[];
+  visits: VisitDto[];
+  vitals: VitalsDto[];
+  notes: ClinicalNoteDto[];
+  diagnoses: DiagnosisDto[];
+  prescriptions: PrescriptionDto[];
+  labOrders: LabOrderDto[];
+  consents: ConsentDto[];
+  medicines: MedicineDto[];
+  batches: StockBatchDto[];
+  movements: StockMovementDto[];
+  medicineOrders: MedicineOrderDto[];
+  labTests: MockLabTest[];
+  notifications: NotificationDto[];
+  auditLogs: AuditLogDto[];
+  devices: DeviceDto[];
+  deviceChangeRequests: DeviceChangeRequestDto[];
+  sessions: MockSession[];
+  holds: MockHold[];
+  otps: MockOtp[];
+}
+
+// ---- storage ----
+
+const memory = new Map<string, string>();
+
+function storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  try {
+    if (typeof localStorage !== 'undefined') return localStorage;
+  } catch {
+    // access denied (privacy mode): fall back to memory
+  }
+  return {
+    getItem: (k) => memory.get(k) ?? null,
+    setItem: (k, v) => void memory.set(k, v),
+    removeItem: (k) => void memory.delete(k),
+  };
+}
+
+let counter = 0;
+
+/** Short unique id with a readable prefix, e.g. `appt_lq3k9x2a1`. */
+export function uid(prefix: string): string {
+  counter = (counter + 1) % 1296;
+  const rand = Math.floor(Math.random() * 46656).toString(36).padStart(3, '0');
+  return `${prefix}_${Date.now().toString(36)}${counter.toString(36).padStart(2, '0')}${rand}`;
+}
+
+/** Opaque session token. */
+export function newToken(): string {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return `${c.randomUUID()}${c.randomUUID()}`.replace(/-/g, '');
+  return Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');
+}
+
+/** The id of this browser, created on first use and kept in localStorage `karun_device_id`. */
+export function getDeviceId(): string {
+  const s = storage();
+  let id = s.getItem(DEVICE_KEY);
+  if (!id) {
+    id = uid('dev');
+    s.setItem(DEVICE_KEY, id);
+  }
+  return id;
+}
+
+/** Reads the database (seeding it on first run). Always a fresh copy: mutate it freely, call `saveDb` to keep. */
+export function loadDb(): MockDb {
+  const raw = storage().getItem(DB_KEY);
+  if (raw) {
+    try {
+      return JSON.parse(raw) as MockDb;
+    } catch {
+      // corrupt: reseed below
+    }
+  }
+  const db = buildSeed(mockNow(), getDeviceId());
+  saveDb(db);
+  return JSON.parse(JSON.stringify(db)) as MockDb;
+}
+
+export function saveDb(db: MockDb): void {
+  storage().setItem(DB_KEY, JSON.stringify(db));
+}
+
+/** Wipes the database; the next `loadDb` reseeds (the device id of this browser is kept). */
+export function resetDb(): void {
+  storage().removeItem(DB_KEY);
+}
+
+/** Throw this from inside `withDb` to keep the writes made so far and still fail the call (audited refusals). */
+export class CommitThenThrow {
+  constructor(readonly error: unknown) {}
+}
+
+/** Re-reads the store, runs `fn` and saves. If `fn` throws nothing is saved (except via `CommitThenThrow`). */
+export function withDb<T>(fn: (db: MockDb) => T): T {
+  const db = loadDb();
+  let result: T;
+  try {
+    result = fn(db);
+  } catch (e) {
+    if (e instanceof CommitThenThrow) {
+      saveDb(db);
+      throw e.error;
+    }
+    throw e;
+  }
+  saveDb(db);
+  return result;
+}

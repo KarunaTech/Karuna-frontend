@@ -1,0 +1,35 @@
+// Helpers for tests of the mock backend (never imported by app code).
+import { api, setAuthToken, setDeviceIdProvider } from '../api/client';
+import { resetHandlers, setMockLatency } from './router';
+import { getDeviceId, loadDb, resetDb } from './db';
+import { registerMockHandlers } from './index';
+
+/** Fresh seeded database, all mock handlers registered, no latency, logged out. */
+export function setupMock(): void {
+  setMockLatency(0);
+  resetHandlers();
+  registerMockHandlers();
+  resetDb();
+  setAuthToken(null);
+  setDeviceIdProvider(getDeviceId);
+  globalThis.__karunNow = undefined;
+}
+
+/** Logs in a seeded staff user from this browser's registered device and sets the token. */
+export async function loginAs(username: string, deviceId: string = getDeviceId()) {
+  const session = await api.auth.staffLogin({ username, password: 'demo123', deviceId });
+  setAuthToken(session.token);
+  return session;
+}
+
+/** Runs `fn` and returns the ApiError it rejects with (fails if it resolves). */
+export async function errorOf(fn: () => Promise<unknown>): Promise<{ status: number; code: string; message: string }> {
+  try {
+    await fn();
+  } catch (e) {
+    return e as { status: number; code: string; message: string };
+  }
+  throw new Error('expected the call to fail');
+}
+
+export { loadDb };
