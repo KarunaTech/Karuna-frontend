@@ -56,6 +56,10 @@ export const ENDPOINT_LIST = [
     summary: 'Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member\'s login to a new device. Reviewed by the platform admin.' },
   { id: 'devices.listChangeRequests', method: 'GET', path: '/hospitals/{hospitalId}/device-change-requests', request: 'DeviceChangeQuery', response: 'DeviceChangeRequestDto[]', roles: [PA, HA],
     summary: 'Lists the device change requests of a hospital (hospital admin: own hospital only).' },
+  { id: 'devices.listAll', method: 'GET', path: '/devices', request: 'DeviceQuery', response: 'DeviceDto[]', roles: [PA],
+    summary: 'Platform admin lists the staff devices of every hospital.' },
+  { id: 'devices.listAllChangeRequests', method: 'GET', path: '/device-change-requests', request: 'DeviceChangeQuery', response: 'DeviceChangeRequestDto[]', roles: [PA],
+    summary: 'Platform admin lists the device change requests of every hospital (the review queue).' },
   { id: 'devices.reviewChange', method: 'POST', path: '/device-change-requests/{requestId}/review', request: 'ReviewDeviceChangeRequest', response: 'DeviceChangeRequestDto', roles: [PA],
     summary: 'Platform admin approves (registers the new device, retires the old) or rejects a device change.' },
 

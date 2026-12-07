@@ -51,6 +51,8 @@
 | `devices.block` | POST | `/devices/{deviceId}/block` | PLATFORM_ADMIN | — | [DeviceDto](#devicedto) | Platform admin blocks a device; logins from it fail with 403 DEVICE_BLOCKED. |
 | `devices.requestChange` | POST | `/hospitals/{hospitalId}/device-change-requests` | HOSPITAL_ADMIN | [CreateDeviceChangeRequest](#createdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. Reviewed by the platform admin. |
 | `devices.listChangeRequests` | GET | `/hospitals/{hospitalId}/device-change-requests` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Lists the device change requests of a hospital (hospital admin: own hospital only). |
+| `devices.listAll` | GET | `/devices` | PLATFORM_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Platform admin lists the staff devices of every hospital. |
+| `devices.listAllChangeRequests` | GET | `/device-change-requests` | PLATFORM_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Platform admin lists the device change requests of every hospital (the review queue). |
 | `devices.reviewChange` | POST | `/device-change-requests/{requestId}/review` | PLATFORM_ADMIN | [ReviewDeviceChangeRequest](#reviewdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Platform admin approves (registers the new device, retires the old) or rejects a device change. |
 
 ### Hospital setup (`hospital`)
