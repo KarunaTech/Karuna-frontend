@@ -17,7 +17,7 @@ export interface EndpointDef {
   /** DTO name of the response body; `X[]` for arrays, `PageResponse<X>` for pages. */
   response: string;
   /** Roles allowed to call it, or `'PUBLIC'` for no authentication. */
-  roles: Role[] | 'PUBLIC';
+  roles: readonly Role[] | 'PUBLIC';
   summary: string;
 }
 
@@ -29,10 +29,10 @@ const DR: Role = 'DOCTOR';
 const PH: Role = 'PHARMACIST';
 const PT: Role = 'PATIENT';
 /** Every role that works inside a hospital. */
-const STAFF: Role[] = [HA, DH, RC, DR, PH];
-const ANY: Role[] = [PA, ...STAFF, PT];
+const STAFF: readonly Role[] = [HA, DH, RC, DR, PH];
+const ANY: readonly Role[] = [PA, ...STAFF, PT];
 
-export const ENDPOINT_LIST: EndpointDef[] = [
+export const ENDPOINT_LIST = [
   // ---- auth ----
   { id: 'auth.staffLogin', method: 'POST', path: '/auth/staff/login', request: 'StaffLoginRequest', response: 'SessionDto', roles: 'PUBLIC',
     summary: 'Staff login with username, password and device id. Unregistered or blocked device → 403 DEVICE_NOT_REGISTERED / DEVICE_BLOCKED (audited). Wrong credentials → 401 UNAUTHENTICATED.' },
@@ -254,7 +254,7 @@ export const ENDPOINT_LIST: EndpointDef[] = [
     summary: 'The logged-in patient\'s own details.' },
   { id: 'patients.updateMe', method: 'PUT', path: '/me/patient', request: 'UpdatePatientRequest', response: 'PatientDto', roles: [PT],
     summary: 'The patient edits name, date of birth and gender.' },
-];
+] as const satisfies readonly EndpointDef[];
 
 /** The registry keyed by endpoint id. */
 export const ENDPOINTS: Record<string, EndpointDef> = Object.fromEntries(ENDPOINT_LIST.map((e) => [e.id, e]));
