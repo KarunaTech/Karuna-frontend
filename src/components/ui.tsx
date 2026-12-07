@@ -1,15 +1,25 @@
 /* Small shared pieces: badges, avatar, rolling button labels, count-up numbers. */
 import { useEffect, useRef, useState } from 'react';
-import { SOURCE, STATUS, initials } from '@/lib/format';
-import type { Source, Status } from '@/lib/types';
+import type { AppointmentSource, AppointmentStatus } from '@/dto';
+import { t } from '@/i18n';
+import { initials } from '@/lib/patient';
 import { prefersReducedMotion } from './Motion';
 
-export const StatusBadge = ({ status }: { status: Status }) => (
-  <span className={`badge ${STATUS[status].cls}`}>{STATUS[status].label}</span>
+const STATUS_CLASS: Record<AppointmentStatus, string> = {
+  BOOKED: 'b-blue',
+  CHECKED_IN: 'b-amber',
+  IN_CONSULTATION: 'b-purple',
+  COMPLETED: 'b-green',
+  CANCELLED: 'b-gray',
+  NO_SHOW: 'b-red',
+};
+
+export const StatusBadge = ({ status }: { status: AppointmentStatus }) => (
+  <span className={`badge ${STATUS_CLASS[status]}`}>{t(`status.${status}`)}</span>
 );
 
-export const SourceBadge = ({ source }: { source: Source }) => (
-  <span className="badge b-outline">{SOURCE[source] || source}</span>
+export const SourceBadge = ({ source }: { source: AppointmentSource }) => (
+  <span className="badge b-outline">{t(`source.${source}`)}</span>
 );
 
 export const Avatar = ({ name, small = false }: { name: string; small?: boolean }) => (

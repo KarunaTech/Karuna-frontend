@@ -1,14 +1,28 @@
 import { useRouter } from 'next/router';
 import { useCallback, type CSSProperties } from 'react';
-import { booking, type BookingState } from '@/lib/state';
+import { bookingHref, type BookingParams } from '@/lib/booking-nav';
+import type { DoctorHit } from '@/lib/directory';
+import { nptDate } from '@/lib/time';
 
-/** Start a fresh booking with some choices already made, then open the booking page. */
+/** Open the booking page with some choices already made. */
 export function useStartBooking() {
   const router = useRouter();
-  return useCallback((patch: Partial<BookingState> = {}) => {
-    booking.reset(patch);
-    router.push('/book');
+  return useCallback((p: BookingParams = {}) => {
+    router.push(bookingHref(p));
   }, [router]);
+}
+
+/** Booking choices for one doctor at one place, optionally at a chosen start. */
+export function paramsFor(hit: DoctorHit, start?: string): BookingParams {
+  return {
+    hospital: hit.assignment.hospitalId,
+    dept: hit.assignment.departmentId,
+    doctor: hit.profile.id,
+    assignment: hit.assignment.id,
+    date: start ? nptDate(start) : undefined,
+    start,
+    step: 3,
+  };
 }
 
 /** Smooth-scroll to el; if the browser didn't get there (e.g. a throttled tab), jump instead. */

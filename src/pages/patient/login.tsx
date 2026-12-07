@@ -6,6 +6,7 @@ import { useToast } from '@/components/Toast';
 import { Roll } from '@/components/ui';
 import { t } from '@/i18n';
 import { DEMO_PATIENT_PHONE } from '@/lib/demo';
+import { safeNext } from '@/lib/booking-nav';
 import { useSession } from '@/lib/session';
 
 /** /patient/login: phone number, then the SMS one-time code. */
@@ -19,9 +20,11 @@ export default function PatientLogin() {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
+  const next = safeNext(router.query.next) ?? '/patient';
+
   useEffect(() => {
-    if (session?.user.kind === 'PATIENT') router.replace('/patient');
-  }, [session, router]);
+    if (session?.user.kind === 'PATIENT') router.replace(next);
+  }, [session, router, next]);
 
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -48,7 +51,7 @@ export default function PatientLogin() {
     return run(async () => {
       await loginPatient(sentTo ?? phone, otp.trim());
       toast(t('login.signedIn'), 'success');
-      router.push('/patient');
+      router.push(next);
     });
   };
 

@@ -55,9 +55,9 @@ export default function PortalLayout({ title, nav, children }: { title: string; 
           ))}
         </nav>
         <button className="btn btn-ghost btn-sm sb-logout" id="logout" onClick={() => {
+          // RequireRole sees the session go and owns the redirect to the sign-in page.
           logout();
           toast(t('login.signedOut'));
-          router.push(roles.length > 0 && roles.every((r) => r === 'PATIENT') ? '/patient/login' : '/login');
         }}>{t('nav.signOut')}</button>
       </aside>
       <div className="staff-main" id="staff-main">

@@ -32,7 +32,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     ['/doctors', t('nav.findDoctors')],
     ['/hospitals', t('nav.hospitals')],
     ['/book', t('nav.book')],
-    ['/my-appointments', t('nav.myAppointments')],
+    ['/patient', t('nav.myAppointments')],
   ];
   const home = session && roles[0] ? ROLE_HOME[roles[0]] : '/';
 
