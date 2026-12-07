@@ -104,12 +104,10 @@ export interface ReceptionDeskDto {
   departmentIds: string[];
 }
 
-/** Creates a reception desk. */
+/** Creates a reception desk with no department links; department heads link their departments afterwards. */
 export interface CreateDeskRequest {
   /** Desk name. */
   name: string;
-  /** Departments served from the start. */
-  departmentIds?: string[];
 }
 
 /** Renames a reception desk. */
@@ -118,7 +116,7 @@ export interface UpdateDeskRequest {
   name: string;
 }
 
-/** Sets the departments a desk serves. A department head may add or remove only their own departments. */
+/** Sets the departments a desk serves (department head only). The head may add or remove only departments they head; links to other departments are left unchanged. */
 export interface SetDeskDepartmentsRequest {
   /** Full list of department ids served by the desk after the change. */
   departmentIds: string[];
@@ -160,7 +158,7 @@ export interface CreateStaffRequest {
   phone?: string;
   /** Reception desks, for receptionists. */
   deskIds?: string[];
-  /** Links the user to an existing doctor profile (for `DOCTOR`). */
+  /** Doctor profile this login belongs to; required with the `DOCTOR` role (the only way to create a doctor login). */
   doctorProfileId?: string;
 }
 

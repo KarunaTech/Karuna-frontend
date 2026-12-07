@@ -39,7 +39,7 @@ export interface DoctorProfileDto {
   premiumUntil?: IsoInstant;
 }
 
-/** Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the department. */
+/** Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the department. Profiles are global; the doctor's login is created separately with `hospital.createStaff` (`DOCTOR` role + `doctorProfileId`). */
 export interface CreateDoctorProfileRequest {
   /** Full name. */
   name: string;
@@ -51,10 +51,6 @@ export interface CreateDoctorProfileRequest {
   specialty?: string;
   /** Photo URL. */
   photoUrl?: string;
-  /** Username for the doctor's staff login; creates a `DOCTOR` user in this hospital when set. */
-  username?: string;
-  /** Initial password for that login. */
-  password?: string;
 }
 
 /** Edits a doctor profile. Changing name, NMC number, qualifications or photo sends an approved profile back to `PENDING`. */
@@ -173,10 +169,8 @@ export interface DoctorLeaveDto {
   reason: string;
 }
 
-/** Adds a leave day. */
+/** Adds a leave day at the hospital in the path. */
 export interface AddLeaveRequest {
-  /** Hospital the leave applies to. */
-  hospitalId: string;
   /** Nepal local date. */
   date: IsoDate;
   /** Reason. */

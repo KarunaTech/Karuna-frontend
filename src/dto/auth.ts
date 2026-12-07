@@ -112,21 +112,19 @@ export interface RegisterDeviceRequest {
   userIds: string[];
 }
 
-/** Filters for the device list. */
+/** Filters for the device list of one hospital. */
 export interface DeviceQuery {
-  /** Hospital to list; required for hospital admins (own hospital only). */
-  hospitalId?: string;
   /** Only devices with this status. */
   status?: DeviceStatus;
 }
 
-/** Staff request to move their login to a new device. */
+/** Request, raised by a hospital admin for a staff member, to move that member's login to a new device; reviewed by the platform admin. */
 export interface DeviceChangeRequestDto {
   /** Request id. */
   id: string;
   /** Hospital of the device. */
   hospitalId: string;
-  /** Staff user asking. */
+  /** Staff user whose device changes. */
   userId: string;
   /** Device being replaced. */
   oldDeviceId: string;
@@ -144,10 +142,10 @@ export interface DeviceChangeRequestDto {
   reviewNote?: string;
 }
 
-/** Creates a device change request. */
+/** Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. */
 export interface CreateDeviceChangeRequest {
-  /** Hospital of the device. */
-  hospitalId: string;
+  /** Staff user whose device changes (member of the hospital in the path). */
+  userId: string;
   /** Device being replaced. */
   oldDeviceId: string;
   /** Device id of the new browser. */
@@ -166,10 +164,8 @@ export interface ReviewDeviceChangeRequest {
   note?: string;
 }
 
-/** Filters for device change requests. */
+/** Filters for the device change requests of one hospital. */
 export interface DeviceChangeQuery {
-  /** Hospital to list; required for hospital admins. */
-  hospitalId?: string;
   /** Only requests in this state. */
   status?: DeviceChangeStatus;
 }
