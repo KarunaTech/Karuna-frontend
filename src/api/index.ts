@@ -1,4 +1,3 @@
-import '../mock';
 export { api, createApi, getAuthToken, setAuthToken, setDeviceIdProvider } from './client';
 export type { ApiMap } from './client';
 export { ApiError } from './errors';

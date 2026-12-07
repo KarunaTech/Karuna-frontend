@@ -29,6 +29,14 @@ function canUseDeviceOf(db: MockDb, userId: string, hospitalId: string): boolean
   return db.users.some((u) => u.id === userId && u.kind === 'STAFF' && u.globalRoles.includes('PLATFORM_ADMIN'));
 }
 
+function isBlockedAnywhere(db: MockDb, deviceId: string): boolean {
+  return db.devices.some((d) => d.id === deviceId && d.status === 'BLOCKED');
+}
+
+function endSessions(db: MockDb, deviceId: string, userId?: string): void {
+  db.sessions = db.sessions.filter((s) => !(s.deviceId === deviceId && (userId === undefined || s.userId === userId)));
+}
+
 function listDevices(ctx: MockCtx, hospitalId: string | undefined, q?: DeviceQuery): DeviceDto[] {
   return ctx.db.devices.filter((d) => (hospitalId === undefined || d.hospitalId === hospitalId) && (!q?.status || d.status === q.status));
 }
@@ -48,6 +56,7 @@ function register(ctx: MockCtx, hospitalId: string, body: RegisterDeviceRequest)
   else if (body.userIds.some((u) => !canUseDeviceOf(ctx.db, u, hospitalId))) errors.userIds = 'Every user must be staff of this hospital';
   if (Object.keys(errors).length > 0) invalid(errors);
 
+  if (isBlockedAnywhere(ctx.db, body.deviceId.trim())) fail(403, 'DEVICE_BLOCKED', 'This device is blocked and cannot be registered');
   const existing = ctx.db.devices.find((d) => d.hospitalId === hospitalId && d.id === body.deviceId);
   if (existing && existing.status !== 'RETIRED') invalid({ deviceId: 'This device is already registered for the hospital' });
   const now = ctx.now().toISOString();
@@ -75,6 +84,7 @@ function block(ctx: MockCtx, deviceId: string): DeviceDto {
     d.status = 'BLOCKED';
     audit(ctx, 'UPDATE', 'Device', d.id, undefined, { hospitalId: d.hospitalId });
   }
+  endSessions(ctx.db, deviceId);
   return all[0];
 }
 
@@ -116,8 +126,14 @@ function reviewChange(ctx: MockCtx, requestId: string, body: ReviewDeviceChangeR
   if (request.status !== 'PENDING') invalid({ requestId: 'This request was already reviewed' });
 
   if (body.decision === 'APPROVE') {
+    if (isBlockedAnywhere(ctx.db, request.newDeviceId)) fail(403, 'DEVICE_BLOCKED', 'The new device is blocked');
+    // Only this user moves off the old device; it is retired once nobody is left on it.
     const old = ctx.db.devices.find((d) => d.hospitalId === request.hospitalId && d.id === request.oldDeviceId);
-    if (old) old.status = 'RETIRED';
+    if (old) {
+      old.userIds = old.userIds.filter((u) => u !== request.userId);
+      if (old.userIds.length === 0) old.status = 'RETIRED';
+    }
+    endSessions(ctx.db, request.oldDeviceId, request.userId);
     const now = ctx.now().toISOString();
     const fresh = ctx.db.devices.find((d) => d.hospitalId === request.hospitalId && d.id === request.newDeviceId);
     if (!fresh) {
@@ -130,7 +146,6 @@ function reviewChange(ctx: MockCtx, requestId: string, body: ReviewDeviceChangeR
         userIds: [request.userId],
       });
     } else {
-      if (fresh.status === 'BLOCKED') invalid({ newDeviceId: 'The new device is blocked' });
       fresh.status = 'ACTIVE';
       if (!fresh.userIds.includes(request.userId)) fresh.userIds.push(request.userId);
     }

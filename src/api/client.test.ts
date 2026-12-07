@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { api, getAuthToken, setAuthToken, setDeviceIdProvider } from './client';
+import { createApi, getAuthToken, setAuthToken, setDeviceIdProvider } from './client';
 import { ApiError } from './errors';
-import { registerHandlers, resetHandlers, setMockLatency } from '../mock/router';
+import { mockTransport, registerHandlers, resetHandlers, setMockLatency } from '../mock/router';
 import type { ApiRequest } from './transport';
+
+const api = createApi(mockTransport);
 
 beforeEach(() => {
   setMockLatency(0);

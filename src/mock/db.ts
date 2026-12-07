@@ -35,6 +35,7 @@ import type {
   VisitDto,
   VitalsDto,
 } from '../dto';
+import { getDeviceId } from '../lib/device';
 import { buildSeed } from './seed';
 
 declare global {
@@ -49,7 +50,8 @@ export function mockNow(): Date {
 }
 
 export const DB_KEY = 'karun_db_v1';
-export const DEVICE_KEY = 'karun_device_id';
+
+export { getDeviceId };
 
 /** A login account (staff or patient); the password stays inside the mock and is never put in a DTO. */
 export interface MockUser {
@@ -75,6 +77,8 @@ export interface MockMembership extends StaffMembershipDto {
 export interface MockSession {
   token: string;
   userId: string;
+  /** Device the staff session was opened on (bound to it); absent for patients. */
+  deviceId?: string;
   activeHospitalId?: string;
   createdAt: IsoInstant;
 }
@@ -161,17 +165,6 @@ export function newToken(): string {
   const c = globalThis.crypto;
   if (c?.randomUUID) return `${c.randomUUID()}${c.randomUUID()}`.replace(/-/g, '');
   return Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');
-}
-
-/** The id of this browser, created on first use and kept in localStorage `karun_device_id`. */
-export function getDeviceId(): string {
-  const s = storage();
-  let id = s.getItem(DEVICE_KEY);
-  if (!id) {
-    id = uid('dev');
-    s.setItem(DEVICE_KEY, id);
-  }
-  return id;
 }
 
 /** Reads the database (seeding it on first run). Always a fresh copy: mutate it freely, call `saveDb` to keep. */
