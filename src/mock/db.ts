@@ -36,6 +36,7 @@ import type {
   VitalsDto,
 } from '../dto';
 import { getDeviceId } from '../lib/device';
+import { MOCK_DB_KEY } from '../api/reset';
 import { buildSeed } from './seed';
 
 declare global {
@@ -49,7 +50,7 @@ export function mockNow(): Date {
   return globalThis.__karunNow?.() ?? new Date();
 }
 
-export const DB_KEY = 'karun_db_v1';
+export const DB_KEY = MOCK_DB_KEY;
 
 export { getDeviceId };
 

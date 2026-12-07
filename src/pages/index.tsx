@@ -102,7 +102,7 @@ export default function Home() {
       <section className="container section">
         <div className="cta-band reveal">
           <div><h2>Hospital staff?</h2><p>Register walk-in patients, allocate times and run the live queue for your hospital.</p></div>
-          <Link className="btn btn-light btn-lg" href="/staff"><Roll>Staff sign in</Roll></Link>
+          <Link className="btn btn-light btn-lg" href="/login"><Roll>Staff sign in</Roll></Link>
         </div>
       </section>
     </>
