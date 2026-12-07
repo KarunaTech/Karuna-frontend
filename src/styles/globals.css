@@ -462,6 +462,7 @@ textarea.input { resize: vertical; }
 .demo-acc b { color: var(--navy); }
 .demo-acc:hover { border-color: var(--cyan-300); background: var(--cyan-50); }
 .demo-acc span { color: var(--muted); }
+.form-error { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--raspberry-50); color: var(--raspberry); font-size: .88rem; }
 
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
 .toolbar > .input { width: auto; }
