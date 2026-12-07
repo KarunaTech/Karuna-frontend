@@ -11,7 +11,17 @@ describe('money', () => {
     expect(toPaisa('12.345')).toBe(1235);
     expect(toPaisa(10)).toBe(1000);
   });
-  it('throws on NaN', () => {
+  it('rounds exactly', () => {
+    expect(toPaisa('1.005')).toBe(101);
+    expect(toPaisa(1.005)).toBe(101);
+    expect(toPaisa('-2.5')).toBe(-250);
+    expect(toPaisa('0.004')).toBe(0);
+  });
+  it('throws on NaN or empty', () => {
+    expect(() => toPaisa('')).toThrow();
+    expect(() => toPaisa(NaN)).toThrow();
+  });
+  it('throws on NaN string', () => {
     expect(() => toPaisa('abc')).toThrow();
   });
 });
