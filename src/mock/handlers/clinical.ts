@@ -256,7 +256,10 @@ function orderLabs(ctx: MockCtx, visitId: string, body: OrderLabsRequest): LabOr
 function resultLab(ctx: MockCtx, labOrderId: string, body: ResultLabRequest): LabOrderDto {
   const lab = ctx.db.labOrders.find((l) => l.id === labOrderId);
   if (!lab) fail(404, 'NOT_FOUND', 'Lab order not found');
-  const visit = openVisitFor(ctx, lab.visitId);
+  // Results arrive after the consultation, so a closed visit is fine; the visit's doctor is still required.
+  const visit = visitOrThrow(ctx.db, lab.visitId);
+  requireVisitDoctor(ctx, appointmentOf(ctx.db, visit));
+  if (lab.status === 'RESULTED') invalid({ labOrderId: 'This lab order already has a result' });
   if (typeof body?.resultText !== 'string' || !body.resultText.trim()) invalid({ resultText: 'Result is required' });
   lab.status = 'RESULTED';
   lab.resultText = body.resultText.trim();

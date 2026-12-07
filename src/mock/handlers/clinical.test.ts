@@ -187,6 +187,16 @@ describe('prescription and labs', () => {
     expect((await errorOf(() => api.clinical.orderLabs({ visitId: visit.id }, { tests: [] }))).code).toBe('VALIDATION');
   });
 
+  it('resultLab works after closeVisit, but only once per order', async () => {
+    const { visit } = await openVisit();
+    const lab = await api.clinical.orderLabs({ visitId: visit.id }, { tests: ['CBC'] });
+    await api.clinical.closeVisit({ visitId: visit.id });
+    const done = await api.clinical.resultLab({ labOrderId: lab.id }, { resultText: 'Normal' });
+    expect(done).toMatchObject({ status: 'RESULTED', resultText: 'Normal' });
+    expect((await errorOf(() => api.clinical.resultLab({ labOrderId: lab.id }, { resultText: 'Changed' }))).code).toBe('VALIDATION');
+    expect(loadDb().labOrders.find((l) => l.id === lab.id)!.resultText).toBe('Normal');
+  });
+
   it('resultLab is for the visit doctor only', async () => {
     const { visit } = await openVisit();
     const lab = await api.clinical.orderLabs({ visitId: visit.id }, { tests: ['CBC'] });
