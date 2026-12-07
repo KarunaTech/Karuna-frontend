@@ -34,7 +34,7 @@ export default function AdminTab({ me, hid }: StaffCtx) {
     const blob = new Blob([Store.exportData()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `medibook-backup-${Store.today()}.json`;
+    a.download = `karun-backup-${Store.today()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };

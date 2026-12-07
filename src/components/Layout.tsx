@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { BRAND } from '@/lib/brand';
 import { useStore } from '@/lib/hooks';
 import { currentUser } from '@/lib/session';
 import { useModal } from './Modal';
@@ -49,7 +50,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <div className="container topbar-inner">
           <Link href={user ? '/staff' : '/'} className="brand">
             <span className="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg></span>
-            <span>Medi<em className="serif">Book</em></span>
+            <span>{BRAND}</span>
           </Link>
           <nav id="nav" aria-label="Main">
             {!mounted ? null : user ? (
@@ -67,7 +68,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main id="app" ref={main}>{mounted && !blocked ? children : null}</main>
 
       <footer className="footer">
-        <div className="container">© {mounted ? new Date().getFullYear() : ''} MediBook · Front-end demo — all data is stored in this browser only.</div>
+        <div className="container">© {mounted ? new Date().getFullYear() : ''} {BRAND} · Front-end demo — all data is stored in this browser only.</div>
       </footer>
     </>
   );
