@@ -1,4 +1,5 @@
 import NepaliDate from 'nepali-date-converter';
+import type { Weekday } from '../dto';
 
 /** Nepal Time is UTC+05:45. All math is on UTC values, never the browser timezone. */
 export const NPT_OFFSET_MIN = 345;
@@ -48,4 +49,14 @@ export function formatBs(date: string): string {
 export function formatDateBoth(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   return `${formatBs(date)} (${d} ${AD_MONTHS[m - 1]} ${y})`;
+}
+
+const WEEKDAYS: Weekday[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+
+/** Day of week of a Nepal calendar date (`YYYY-MM-DD`); pure date arithmetic, never the browser timezone. */
+export function nptWeekday(date: string): Weekday {
+  const [y, m, d] = date.split('-').map(Number);
+  const ms = Date.UTC(y, m - 1, d);
+  if (Number.isNaN(ms)) throw new Error(`Invalid Nepal date: ${date}`);
+  return WEEKDAYS[new Date(ms).getUTCDay()];
 }

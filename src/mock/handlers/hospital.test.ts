@@ -1,0 +1,198 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { api } from '../../api/client';
+import { loadDb } from '../db';
+import { errorOf, loginAs, setupMock } from '../testing';
+import { visibleDepartmentIds } from './hospital';
+
+beforeEach(setupMock);
+
+const hid = (code: string) => loadDb().hospitals.find((h) => h.code === code)!.id;
+const did = (code: string, name: string) => loadDb().departments.find((d) => d.hospitalId === hid(code) && d.name === name)!.id;
+const uidOf = (username: string) => loadDb().users.find((u) => u.username === username)!.id;
+const membership = (username: string, code: string) => loadDb().memberships.find((m) => m.userId === uidOf(username) && m.hospitalId === hid(code))!;
+
+describe('hospital.create / list / get / updateSettings', () => {
+  it('platform admin creates a hospital with default settings and a HOSPITAL_ADMIN user', async () => {
+    await loginAs('platform');
+    const r = await api.hospital.create({ code: 'BRT', name: 'Biratnagar Hospital', city: 'Biratnagar', address: 'Main Road', phone: '021-123456', adminName: 'Gita Rai', adminUsername: 'BRT.admin' });
+    expect(r.hospital).toMatchObject({ code: 'BRT', active: true, settings: { cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 } });
+    expect(r.admin).toMatchObject({ hospitalId: r.hospital.id, username: 'brt.admin', roles: ['HOSPITAL_ADMIN'], active: true });
+    expect(r.initialPassword.length).toBeGreaterThanOrEqual(8);
+    expect(JSON.stringify(r)).not.toContain('"password"');
+    const m = loadDb().memberships.find((x) => x.userId === r.admin.id)!;
+    expect(m).toMatchObject({ hospitalId: r.hospital.id, roles: ['HOSPITAL_ADMIN'] });
+    expect(await api.hospital.list()).toHaveLength(4);
+    expect(loadDb().auditLogs.some((a) => a.entity === 'Hospital' && a.entityId === r.hospital.id)).toBe(true);
+  });
+
+  it('rejects duplicate hospital codes and usernames, and non-platform callers', async () => {
+    await loginAs('platform');
+    const body = { code: 'KTM', name: 'x', city: 'x', address: 'x', phone: '1', adminName: 'A', adminUsername: 'newadmin' };
+    expect((await errorOf(() => api.hospital.create(body))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.create({ ...body, code: 'NEW', adminUsername: 'ktm.admin' }))).code).toBe('VALIDATION');
+    await loginAs('ktm.admin');
+    expect((await errorOf(() => api.hospital.create({ ...body, code: 'NEW' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.hospital.list())).code).toBe('FORBIDDEN');
+  });
+
+  it('staff read only their own hospital', async () => {
+    await loginAs('ktm.admin');
+    expect((await api.hospital.get({ hospitalId: hid('KTM') })).code).toBe('KTM');
+    expect((await errorOf(() => api.hospital.get({ hospitalId: hid('LTP') }))).code).toBe('TENANT_FORBIDDEN');
+  });
+
+  it('admin of hospital A reading hospital B departments gets TENANT_FORBIDDEN', async () => {
+    await loginAs('ktm.admin');
+    expect(await api.hospital.listDepartments({ hospitalId: hid('KTM') })).toHaveLength(4);
+    expect((await errorOf(() => api.hospital.listDepartments({ hospitalId: hid('LTP') }))).code).toBe('TENANT_FORBIDDEN');
+  });
+
+  it('updates and validates settings', async () => {
+    await loginAs('ktm.admin');
+    const h = await api.hospital.updateSettings({ hospitalId: hid('KTM') }, { cancelBeforeHours: 6, refundPercent: 50 });
+    expect(h.settings).toEqual({ cancelBeforeHours: 6, refundPercent: 50, slotHoldMinutes: 5 });
+    expect((await errorOf(() => api.hospital.updateSettings({ hospitalId: hid('KTM') }, { cancelBeforeHours: -1, refundPercent: 101 }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.updateSettings({ hospitalId: hid('LTP') }, { cancelBeforeHours: 6, refundPercent: 50 }))).code).toBe('TENANT_FORBIDDEN');
+    await loginAs('ktm.head.cardio');
+    expect((await errorOf(() => api.hospital.updateSettings({ hospitalId: hid('KTM') }, { cancelBeforeHours: 6, refundPercent: 50 }))).code).toBe('FORBIDDEN');
+  });
+});
+
+describe('departments and department heads', () => {
+  it('admin creates a department; duplicate names fail', async () => {
+    await loginAs('ktm.admin');
+    const d = await api.hospital.createDepartment({ hospitalId: hid('KTM') }, { name: 'Neurology' });
+    expect(d).toMatchObject({ hospitalId: hid('KTM'), name: 'Neurology' });
+    expect(d.headUserId).toBeUndefined();
+    expect((await errorOf(() => api.hospital.createDepartment({ hospitalId: hid('KTM') }, { name: ' neurology ' }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.createDepartment({ hospitalId: hid('KTM') }, { name: '' }))).code).toBe('VALIDATION');
+  });
+
+  it('appointHead grants DEPT_HEAD and takes it from the previous head', async () => {
+    await loginAs('ktm.admin');
+    const cardio = did('KTM', 'Cardiology');
+    const peds = did('KTM', 'Pediatrics');
+    // the pediatrics head also takes over cardiology: keeps DEPT_HEAD with both departments
+    let d = await api.hospital.appointHead({ hospitalId: hid('KTM'), departmentId: cardio }, { userId: uidOf('ktm.head.peds') });
+    expect(d.headUserId).toBe(uidOf('ktm.head.peds'));
+    expect(membership('ktm.head.peds', 'KTM').headOfDepartmentIds.sort()).toEqual([cardio, peds].sort());
+    // the old cardiology head heads nothing now and loses the role
+    const old = membership('ktm.head.cardio', 'KTM');
+    expect(old.headOfDepartmentIds).toEqual([]);
+    expect(old.roles).not.toContain('DEPT_HEAD');
+    // a receptionist becomes head of a new department and keeps the receptionist role
+    const neuro = await api.hospital.createDepartment({ hospitalId: hid('KTM') }, { name: 'Neurology' });
+    d = await api.hospital.appointHead({ hospitalId: hid('KTM'), departmentId: neuro.id }, { userId: uidOf('ktm.desk1') });
+    expect(membership('ktm.desk1', 'KTM').roles.sort()).toEqual(['DEPT_HEAD', 'RECEPTIONIST']);
+    // moving the head away from a department the first head still shares keeps the role
+    await api.hospital.appointHead({ hospitalId: hid('KTM'), departmentId: peds }, { userId: uidOf('ktm.head.gm') });
+    expect(membership('ktm.head.peds', 'KTM').roles).toContain('DEPT_HEAD');
+    expect(membership('ktm.head.peds', 'KTM').headOfDepartmentIds).toEqual([cardio]);
+    expect(loadDb().auditLogs.filter((a) => a.entity === 'Department' && a.action === 'APPOINT_HEAD').length).toBeGreaterThan(0);
+  });
+
+  it('rejects heads from another hospital, other hospitals departments and non-admins', async () => {
+    await loginAs('ktm.admin');
+    const cardio = did('KTM', 'Cardiology');
+    expect((await errorOf(() => api.hospital.appointHead({ hospitalId: hid('KTM'), departmentId: cardio }, { userId: uidOf('ltp.admin') }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.appointHead({ hospitalId: hid('KTM'), departmentId: did('LTP', 'Dermatology') }, { userId: uidOf('ktm.desk1') }))).code).toBe('NOT_FOUND');
+    await loginAs('ktm.head.cardio');
+    expect((await errorOf(() => api.hospital.appointHead({ hospitalId: hid('KTM'), departmentId: cardio }, { userId: uidOf('ktm.desk1') }))).code).toBe('FORBIDDEN');
+  });
+});
+
+describe('desks', () => {
+  it('admin creates a desk without links and renames it, but cannot edit links', async () => {
+    await loginAs('ktm.admin');
+    const desk = await api.hospital.createDesk({ hospitalId: hid('KTM') }, { name: 'Emergency Desk' });
+    expect(desk).toMatchObject({ name: 'Emergency Desk', departmentIds: [], hospitalId: hid('KTM') });
+    const renamed = await api.hospital.updateDesk({ hospitalId: hid('KTM'), deskId: desk.id }, { name: 'ER Desk' });
+    expect(renamed.name).toBe('ER Desk');
+    expect((await errorOf(() => api.hospital.setDeskDepartments({ hospitalId: hid('KTM'), deskId: desk.id }, { departmentIds: [did('KTM', 'Cardiology')] }))).code).toBe('FORBIDDEN');
+    expect(await api.hospital.listDesks({ hospitalId: hid('KTM') })).toHaveLength(3);
+    expect((await errorOf(() => api.hospital.updateDesk({ hospitalId: hid('KTM'), deskId: 'desk-ltp-1' }, { name: 'x' }))).code).toBe('NOT_FOUND');
+  });
+
+  it('a head links and unlinks only their own department; other links stay', async () => {
+    await loginAs('ktm.admin');
+    const desk = await api.hospital.createDesk({ hospitalId: hid('KTM') }, { name: 'Emergency Desk' });
+    const cardio = did('KTM', 'Cardiology');
+    const peds = did('KTM', 'Pediatrics');
+    await loginAs('ktm.head.cardio');
+    const params = { hospitalId: hid('KTM'), deskId: desk.id };
+    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [cardio] })).departmentIds).toEqual([cardio]);
+    // head of Cardiology cannot link a desk to Pediatrics
+    expect((await errorOf(() => api.hospital.setDeskDepartments(params, { departmentIds: [cardio, peds] }))).code).toBe('FORBIDDEN');
+    await loginAs('ktm.head.peds');
+    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [peds] })).departmentIds.sort()).toEqual([cardio, peds].sort());
+    await loginAs('ktm.head.cardio');
+    // removing own link leaves Pediatrics untouched
+    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [peds] })).departmentIds).toEqual([peds]);
+    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [] })).departmentIds).toEqual([peds]);
+    expect(loadDb().auditLogs.some((a) => a.entity === 'ReceptionDesk' && a.entityId === desk.id && a.action === 'UPDATE')).toBe(true);
+  });
+
+  it('a head of another hospital cannot touch the desk', async () => {
+    await loginAs('ltp.head.derma');
+    expect((await errorOf(() => api.hospital.setDeskDepartments({ hospitalId: hid('KTM'), deskId: 'desk-ktm-1' }, { departmentIds: [] }))).code).toBe('TENANT_FORBIDDEN');
+  });
+
+  it('desk visibility is the union of the departments of the receptionist desks', async () => {
+    await loginAs('pkr.admin');
+    const h = hid('PKR');
+    const d1 = await api.hospital.createDesk({ hospitalId: h }, { name: 'D1' });
+    const d2 = await api.hospital.createDesk({ hospitalId: h }, { name: 'D2' });
+    const gm = did('PKR', 'General Medicine');
+    const ent = did('PKR', 'ENT');
+    const peds = did('PKR', 'Pediatrics');
+    await loginAs('pkr.head.gm');
+    await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d1.id }, { departmentIds: [gm] });
+    await loginAs('pkr.head.ent');
+    await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d1.id }, { departmentIds: [gm, ent] });
+    await loginAs('pkr.head.peds');
+    await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d2.id }, { departmentIds: [peds] });
+    await loginAs('pkr.admin');
+    const staff = await api.hospital.createStaff({ hospitalId: h }, { name: 'Test Receptionist', username: 'pkr.test', password: 'secret123', roles: ['RECEPTIONIST'], deskIds: [d1.id, d2.id] });
+    expect(staff.deskIds).toEqual([d1.id, d2.id]);
+    expect(visibleDepartmentIds(loadDb(), staff.id, h).sort()).toEqual([gm, ent, peds].sort());
+    const only2 = await api.hospital.assignDesks({ hospitalId: h, userId: staff.id }, { deskIds: [d2.id] });
+    expect(only2.deskIds).toEqual([d2.id]);
+    expect(visibleDepartmentIds(loadDb(), staff.id, h)).toEqual([peds]);
+    expect(visibleDepartmentIds(loadDb(), staff.id, hid('KTM'))).toEqual([]);
+  });
+});
+
+describe('staff', () => {
+  it('creates, lists and updates staff; DEPT_HEAD can only come from appointHead', async () => {
+    await loginAs('ktm.admin');
+    const h = hid('KTM');
+    const s = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Pharmacist', username: 'KTM.pharma2', password: 'secret123', roles: ['PHARMACIST'], phone: '9800000000' });
+    expect(s).toMatchObject({ hospitalId: h, username: 'ktm.pharma2', roles: ['PHARMACIST'], active: true, deskIds: [] });
+    expect(JSON.stringify(s)).not.toContain('secret123');
+    expect((await api.hospital.listStaff({ hospitalId: h })).some((x) => x.id === s.id)).toBe(true);
+    expect((await api.hospital.updateStaff({ hospitalId: h, userId: s.id }, { name: 'Renamed', active: false })).active).toBe(false);
+    expect((await errorOf(() => api.hospital.updateStaff({ hospitalId: h, userId: s.id }, { roles: ['PHARMACIST', 'DEPT_HEAD'] }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', username: 'x1', password: 'secret123', roles: ['DEPT_HEAD'] }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', username: 'ktm.admin', password: 'secret123', roles: ['PHARMACIST'] }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', username: 'x2', password: 'secret123', roles: ['DOCTOR'] }))).code).toBe('VALIDATION');
+    // a head keeps DEPT_HEAD when roles are edited
+    const head = uidOf('ktm.head.cardio');
+    const kept = await api.hospital.updateStaff({ hospitalId: h, userId: head }, { roles: ['RECEPTIONIST'] });
+    expect(kept.roles.sort()).toEqual(['DEPT_HEAD', 'RECEPTIONIST']);
+  });
+
+  it('creates a doctor login that points to an existing profile', async () => {
+    await loginAs('pkr.admin');
+    const s = await api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'Dr. Binod Khadka', username: 'dr.khadka', password: 'secret123', roles: ['DOCTOR'], doctorProfileId: 'dp-khadka' });
+    expect(s.doctorProfileId).toBe('dp-khadka');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'X', username: 'dr.nobody', password: 'secret123', roles: ['DOCTOR'], doctorProfileId: 'nope' }))).code).toBe('VALIDATION');
+  });
+
+  it('staff of another hospital are out of reach', async () => {
+    await loginAs('ktm.admin');
+    expect((await errorOf(() => api.hospital.listStaff({ hospitalId: hid('LTP') }))).code).toBe('TENANT_FORBIDDEN');
+    expect((await errorOf(() => api.hospital.updateStaff({ hospitalId: hid('KTM'), userId: uidOf('ltp.admin') }, { name: 'x' }))).code).toBe('NOT_FOUND');
+    expect((await errorOf(() => api.hospital.assignDesks({ hospitalId: hid('KTM'), userId: uidOf('ktm.desk1') }, { deskIds: ['desk-ltp-1'] }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.assignDesks({ hospitalId: hid('KTM'), userId: uidOf('ktm.pharma') }, { deskIds: ['desk-ktm-1'] }))).code).toBe('VALIDATION');
+  });
+});
