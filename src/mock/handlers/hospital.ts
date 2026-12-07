@@ -21,6 +21,7 @@ import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireHospital, requireRoleIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
+import { membershipActive } from '../db';
 import type { MockDb, MockMembership, MockUser } from '../db';
 
 /** Roles a hospital admin may hand out; DEPT_HEAD only comes from `appointHead`. */
@@ -34,7 +35,7 @@ export function visibleDepartmentIds(db: MockDb, userId: string, hospitalId: str
   if (!membership) return [];
   const out = new Set<string>();
   for (const desk of db.desks) {
-    if (desk.hospitalId === hospitalId && membership.deskIds.includes(desk.id)) for (const d of desk.departmentIds) out.add(d);
+    if (desk.hospitalId === hospitalId && membershipActive(membership) && membership.deskIds.includes(desk.id)) for (const d of desk.departmentIds) out.add(d);
   }
   return [...out];
 }
@@ -66,7 +67,7 @@ function toStaffDto(m: MockMembership, user: MockUser): StaffDto {
     username: user.username ?? '',
     roles: [...m.roles],
     deskIds: [...m.deskIds],
-    active: user.active,
+    active: membershipActive(m),
   };
   if (user.phone) dto.phone = user.phone;
   if (m.doctorProfileId) dto.doctorProfileId = m.doctorProfileId;
@@ -160,7 +161,7 @@ function appointHead(ctx: MockCtx, hospitalId: string, departmentId: string, bod
   if (!dept) fail(404, 'NOT_FOUND', 'Department not found');
   const target = ctx.db.memberships.find((m) => m.hospitalId === hospitalId && m.userId === body?.userId);
   const user = ctx.db.users.find((u) => u.id === body?.userId);
-  if (!target || !user || user.kind !== 'STAFF' || !user.active) invalid({ userId: 'Choose an active staff member of this hospital' });
+  if (!target || !user || user.kind !== 'STAFF' || !user.active || !membershipActive(target)) invalid({ userId: 'Choose an active staff member of this hospital' });
 
   if (dept.headUserId && dept.headUserId !== body.userId) {
     const prev = ctx.db.memberships.find((m) => m.hospitalId === hospitalId && m.userId === dept.headUserId);
@@ -229,9 +230,39 @@ function validateDesks(db: MockDb, hospitalId: string, deskIds: string[]): strin
   return undefined;
 }
 
+/** A doctor login needs an APPROVED profile with an assignment (active or not) in this hospital. */
+function doctorLinkError(db: MockDb, hospitalId: string, profileId: string | undefined): string | undefined {
+  const profile = db.doctorProfiles.find((p) => p.id === profileId);
+  if (!profile) return 'Choose an existing doctor profile';
+  if (profile.status !== 'APPROVED') return 'The doctor profile must be approved';
+  if (!db.assignments.some((a) => a.doctorProfileId === profile.id && a.hospitalId === hospitalId)) return 'The doctor is not assigned to a department of this hospital';
+  return undefined;
+}
+
+/** A doctor whose profile already has a login gets a membership here on that login; its password is never touched. */
+function attachDoctor(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): StaffDto | undefined {
+  if (!body?.roles?.includes('DOCTOR') || !body.doctorProfileId) return undefined;
+  const existing = ctx.db.memberships.find((m) => m.doctorProfileId === body.doctorProfileId && m.roles.includes('DOCTOR'));
+  if (!existing) return undefined;
+  const errors: Record<string, string> = {};
+  const docError = doctorLinkError(ctx.db, hospitalId, body.doctorProfileId);
+  if (docError) errors.doctorProfileId = docError;
+  if (ctx.db.memberships.some((m) => m.userId === existing.userId && m.hospitalId === hospitalId)) errors.doctorProfileId = 'This doctor already has a login in this hospital';
+  const roles = [...new Set(body.roles)];
+  if (roles.some((r) => r !== 'DOCTOR' && r !== 'PHARMACIST')) errors.roles = 'This role cannot be given here';
+  if (Object.keys(errors).length > 0) invalid(errors);
+  const user = ctx.db.users.find((u) => u.id === existing.userId) as MockUser;
+  const membership: MockMembership = { userId: user.id, hospitalId, roles, deskIds: [], headOfDepartmentIds: [], doctorProfileId: body.doctorProfileId };
+  ctx.db.memberships.push(membership);
+  audit(ctx, 'CREATE', 'Staff', user.id, undefined, { hospitalId });
+  return toStaffDto(membership, user);
+}
+
 function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): StaffDto {
   requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
   hospitalOrThrow(ctx.db, hospitalId);
+  const attached = attachDoctor(ctx, hospitalId, body);
+  if (attached) return attached;
   const errors: Record<string, string> = { ...checkRoles(body?.roles) };
   const username = body?.username?.trim().toLowerCase() ?? '';
   if (!body?.name?.trim()) errors.name = 'Name is required';
@@ -243,7 +274,8 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   if (deskError) errors.deskIds = deskError;
   else if (deskIds.length > 0 && !body.roles?.includes('RECEPTIONIST')) errors.deskIds = 'Only receptionists work at desks';
   if (body?.roles?.includes('DOCTOR')) {
-    if (!body.doctorProfileId || !ctx.db.doctorProfiles.some((p) => p.id === body.doctorProfileId)) errors.doctorProfileId = 'Choose an existing doctor profile';
+    const docError = doctorLinkError(ctx.db, hospitalId, body.doctorProfileId);
+    if (docError) errors.doctorProfileId = docError;
   } else if (body?.doctorProfileId) errors.doctorProfileId = 'Only doctors have a doctor profile';
   if (Object.keys(errors).length > 0) invalid(errors);
 
@@ -275,7 +307,7 @@ function updateStaff(ctx: MockCtx, hospitalId: string, userId: string, body: Upd
     if (!roles.includes('RECEPTIONIST')) membership.deskIds = [];
   }
   if (body?.name !== undefined) user.name = body.name.trim();
-  if (body?.active !== undefined) user.active = body.active;
+  if (body?.active !== undefined) membership.active = body.active;
   audit(ctx, 'UPDATE', 'Staff', user.id, undefined, { hospitalId });
   return toStaffDto(membership, user);
 }

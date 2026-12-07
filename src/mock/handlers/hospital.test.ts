@@ -181,11 +181,59 @@ describe('staff', () => {
     expect(kept.roles.sort()).toEqual(['DEPT_HEAD', 'RECEPTIONIST']);
   });
 
-  it('creates a doctor login that points to an existing profile', async () => {
+  it('refuses a doctor login for a profile that is not approved or not assigned here', async () => {
     await loginAs('pkr.admin');
-    const s = await api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'Dr. Binod Khadka', username: 'dr.khadka', password: 'secret123', roles: ['DOCTOR'], doctorProfileId: 'dp-khadka' });
-    expect(s.doctorProfileId).toBe('dp-khadka');
-    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'X', username: 'dr.nobody', password: 'secret123', roles: ['DOCTOR'], doctorProfileId: 'nope' }))).code).toBe('VALIDATION');
+    const mk = (doctorProfileId: string, username = 'dr.x') =>
+      api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'X', username, password: 'secret123', roles: ['DOCTOR'], doctorProfileId });
+    expect((await errorOf(() => mk('nope'))).code).toBe('VALIDATION');
+    expect((await errorOf(() => mk('dp-khadka'))).code).toBe('VALIDATION'); // pending
+    expect((await errorOf(() => mk('dp-shrestha'))).code).toBe('VALIDATION'); // approved, but only at KTM
+    expect((await errorOf(() => mk('dp-neupane'))).code).toBe('VALIDATION'); // rejected
+    expect(loadDb().users.some((u) => u.username === 'dr.x')).toBe(false);
+  });
+
+  it('attaches a membership to the existing doctor login and keeps its password', async () => {
+    await loginAs('ltp.head.gm');
+    await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
+    await loginAs('ltp.admin');
+    const body = { name: 'Other Name', username: 'hijack', password: 'newpass99', roles: ['DOCTOR' as const], doctorProfileId: 'dp-poudel' };
+    const staff = await api.hospital.createStaff({ hospitalId: hid('LTP') }, body);
+    expect(staff).toMatchObject({ id: uidOf('dr.poudel'), hospitalId: hid('LTP'), username: 'dr.poudel', roles: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
+    const db = loadDb();
+    expect(db.users.some((u) => u.username === 'hijack')).toBe(false);
+    expect(db.users.find((u) => u.id === uidOf('dr.poudel'))).toMatchObject({ password: 'demo123', name: 'Dr. Bikash Poudel' });
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: hid('LTP') }, body))).code).toBe('VALIDATION');
+    const s = await loginAs('dr.poudel'); // the old password still works
+    expect(s.memberships.map((m) => m.hospitalId).sort()).toEqual([hid('KTM'), hid('LTP')].sort());
+    expect((await errorOf(() => loginAs('hijack'))).code).toBe('UNAUTHENTICATED');
+  });
+
+  it('deactivating staff is per hospital', async () => {
+    await loginAs('dr.adhikari');
+    await loginAs('ktm.admin');
+    const res = await api.hospital.updateStaff({ hospitalId: hid('KTM'), userId: uidOf('dr.adhikari') }, { active: false });
+    expect(res.active).toBe(false);
+    expect(membership('dr.adhikari', 'LTP').active).not.toBe(false);
+    const s = await loginAs('dr.adhikari');
+    expect(s.memberships.map((m) => m.hospitalId)).toEqual([hid('LTP')]);
+    expect(s.activeHospitalId).toBe(hid('LTP'));
+    expect((await api.doctor.listAssignments({ doctorProfileId: 'dp-adhikari' })).length).toBeGreaterThan(0);
+    // reactivating brings the membership back
+    await loginAs('ktm.admin');
+    expect((await api.hospital.updateStaff({ hospitalId: hid('KTM'), userId: uidOf('dr.adhikari') }, { active: true })).active).toBe(true);
+    expect((await loginAs('dr.adhikari')).memberships).toHaveLength(2);
+  });
+
+  it('deactivating the only membership blocks login and ends the session', async () => {
+    const pharma = await loginAs('ktm.pharma');
+    await loginAs('ktm.admin');
+    await api.hospital.updateStaff({ hospitalId: hid('KTM'), userId: uidOf('ktm.pharma') }, { active: false });
+    expect((await errorOf(() => loginAs('ktm.pharma'))).code).toBe('FORBIDDEN');
+    const { setAuthToken } = await import('../../api/client');
+    setAuthToken(pharma.token);
+    expect((await errorOf(() => api.hospital.get({ hospitalId: hid('KTM') }))).code).toBe('UNAUTHENTICATED');
+    // the platform admin has no memberships and is unaffected
+    expect((await loginAs('platform')).user.globalRoles).toContain('PLATFORM_ADMIN');
   });
 
   it('staff of another hospital are out of reach', async () => {

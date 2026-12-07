@@ -538,13 +538,13 @@ A staff member of one hospital.
 
 #### CreateStaffRequest
 
-Creates a staff user in a hospital.
+Creates a staff user in a hospital. For a `DOCTOR` whose profile already has a login, no user is created: the existing login gets a membership in this hospital and `username` and `password` are ignored (the password is never changed).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | required | Display name. |
-| `username` | string | required | Login username; unique platform-wide. |
-| `password` | string | required | Initial password. |
+| `username` | string | required | Login username; unique platform-wide (ignored when attaching an existing doctor login). |
+| `password` | string | required | Initial password (ignored when attaching an existing doctor login). |
 | `roles` | [Role](#role)[] | required | Roles in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). |
 | `phone` | string | optional | Mobile number. |
 | `deskIds` | string[] | optional | Reception desks, for receptionists. |
