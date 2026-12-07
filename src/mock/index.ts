@@ -1,6 +1,8 @@
 // Mock backend entry point: registers every handler file and is loaded lazily by src/api/client.ts in mock mode only.
 // Pages never import this module; src/api does.
 import { authHandlers } from './handlers/auth';
+import { billingHandlers } from './handlers/billing';
+import { bookingHandlers } from './handlers/booking';
 import { deviceHandlers } from './handlers/devices';
 import { doctorHandlers } from './handlers/doctor';
 import { hospitalHandlers } from './handlers/hospital';
@@ -8,7 +10,7 @@ import { registerHandlers } from './router';
 
 /** Registers all mock handlers (later tasks add their handler files here). */
 export function registerMockHandlers(): void {
-  registerHandlers({ ...authHandlers, ...deviceHandlers, ...hospitalHandlers, ...doctorHandlers });
+  registerHandlers({ ...authHandlers, ...deviceHandlers, ...hospitalHandlers, ...doctorHandlers, ...bookingHandlers, ...billingHandlers });
 }
 
 registerMockHandlers();
