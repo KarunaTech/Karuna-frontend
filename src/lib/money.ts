@@ -8,8 +8,14 @@ export function formatNpr(paisa: number): string {
 }
 
 export function toPaisa(rupees: string | number): number {
-  const n = typeof rupees === 'number' ? rupees : Number(String(rupees).trim().replace(/,/g, ''));
-  if (typeof rupees === 'string' && rupees.trim() === '') throw new Error('Invalid amount');
-  if (!Number.isFinite(n)) throw new Error(`Invalid amount: ${rupees}`);
-  return Math.round(n * 100 + Number.EPSILON * Math.sign(n));
+  if (typeof rupees === 'number' && !Number.isFinite(rupees)) throw new Error(`Invalid amount: ${rupees}`);
+  let str = typeof rupees === 'number' ? String(rupees) : rupees;
+  if (typeof rupees === 'number' && /e/i.test(str)) str = rupees.toFixed(10);
+  str = str.trim().replace(/,/g, '');
+  const m = /^([+-])?(\d*)(?:\.(\d*))?$/.exec(str);
+  if (!m || (!m[2] && !m[3])) throw new Error(`Invalid amount: ${rupees}`);
+  const frac = m[3] ?? '';
+  let paisa = Number(m[2] || '0') * 100 + Number((frac + '00').slice(0, 2));
+  if (frac.length > 2 && frac.charCodeAt(2) >= 53) paisa += 1; // round half up on the third digit
+  return m[1] === '-' && paisa !== 0 ? -paisa : paisa;
 }
