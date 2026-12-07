@@ -2,7 +2,7 @@
 import { ApiError } from '../api/errors';
 import type { ApiRequest } from '../api/transport';
 import type { Role, SessionDto, StaffMembershipDto } from '../dto';
-import { CommitThenThrow, mockNow, withDb } from './db';
+import { CommitThenThrow, membershipActive, mockNow, withDb } from './db';
 import type { MockDb, MockUser } from './db';
 import type { Handler } from './router';
 
@@ -30,8 +30,8 @@ export function toUserDto(user: MockUser): SessionDto['user'] {
 
 export function membershipsOf(db: MockDb, userId: string): StaffMembershipDto[] {
   return db.memberships
-    .filter((m) => m.userId === userId)
-    .map(({ userId: _u, ...m }) => ({ ...m, roles: [...m.roles], deskIds: [...m.deskIds], headOfDepartmentIds: [...m.headOfDepartmentIds] }));
+    .filter((m) => m.userId === userId && membershipActive(m))
+    .map(({ userId: _u, active: _a, ...m }) => ({ ...m, roles: [...m.roles], deskIds: [...m.deskIds], headOfDepartmentIds: [...m.headOfDepartmentIds] }));
 }
 
 export function buildSession(db: MockDb, user: MockUser, token: string, activeHospitalId?: string): SessionDto {
@@ -47,10 +47,16 @@ export function deviceUsable(db: MockDb, userId: string, deviceId: string): bool
   return records.some((d) => d.status === 'ACTIVE' && d.userIds.includes(userId));
 }
 
+/** A staff user needs one active membership (the platform admin has none and needs none). */
+export function hasWorkplace(db: MockDb, user: MockUser): boolean {
+  return user.globalRoles.includes('PLATFORM_ADMIN') || db.memberships.some((m) => m.userId === user.id && membershipActive(m));
+}
+
 function makeCtx(db: MockDb, req: ApiRequest): MockCtx {
   const row = req.token ? db.sessions.find((s) => s.token === req.token) : undefined;
   let user = row ? db.users.find((u) => u.id === row.userId && u.active) ?? null : null;
   // Staff sessions are bound to the device they logged in on and die with it.
+  if (row && user && user.kind === 'STAFF' && !hasWorkplace(db, user)) user = null;
   if (row && user && user.kind === 'STAFF' && (row.deviceId !== req.deviceId || !deviceUsable(db, user.id, row.deviceId))) user = null;
   return {
     db,

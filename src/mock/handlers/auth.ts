@@ -1,8 +1,8 @@
 import type { OkDto, OtpSentDto, PatientDto, PatientOtpRequest, PatientOtpVerifyRequest, SessionDto, StaffLoginRequest } from '../../dto';
 import { audit } from '../audit';
-import { buildSession, defineHandler, fail, invalid, refuse, requireSession } from '../ctx';
+import { buildSession, defineHandler, fail, hasWorkplace, invalid, refuse, requireSession } from '../ctx';
 import type { MockCtx } from '../ctx';
-import { newToken, uid } from '../db';
+import { membershipActive, newToken, uid } from '../db';
 import type { MockDb, MockUser } from '../db';
 
 /** The mock SMS code; always this value. */
@@ -21,7 +21,8 @@ function checkDevice(ctx: MockCtx, user: MockUser, deviceId: string): string | u
   const records = ctx.db.devices.filter((d) => d.id === deviceId);
   // A block anywhere blocks the browser everywhere.
   const blocked = records.some((d) => d.status === 'BLOCKED');
-  const active = blocked ? undefined : records.find((d) => d.status === 'ACTIVE' && d.userIds.includes(user.id));
+  const isPlatform = user.globalRoles.includes('PLATFORM_ADMIN');
+  const active = blocked ? undefined : records.find((d) => d.status === 'ACTIVE' && d.userIds.includes(user.id) && (isPlatform || worksAt(ctx.db, user.id, d.hospitalId)));
   if (active) return user.globalRoles.includes('PLATFORM_ADMIN') ? undefined : active.hospitalId;
   const hospitalId = ctx.db.memberships.find((m) => m.userId === user.id)?.hospitalId;
   audit(ctx, 'LOGIN_REFUSED', 'Device', deviceId, undefined, { userId: user.id, hospitalId, deviceId });
@@ -30,6 +31,10 @@ function checkDevice(ctx: MockCtx, user: MockUser, deviceId: string): string | u
     blocked ? 'DEVICE_BLOCKED' : 'DEVICE_NOT_REGISTERED',
     blocked ? 'This device is blocked' : 'This device is not registered for your account',
   );
+}
+
+function worksAt(db: MockDb, userId: string, hospitalId: string): boolean {
+  return db.memberships.some((m) => m.userId === userId && m.hospitalId === hospitalId && membershipActive(m));
 }
 
 function staffLogin(ctx: MockCtx, body: StaffLoginRequest): SessionDto {
@@ -42,7 +47,7 @@ function staffLogin(ctx: MockCtx, body: StaffLoginRequest): SessionDto {
   const name = body.username.trim().toLowerCase();
   const user = ctx.db.users.find((u) => u.kind === 'STAFF' && u.username === name);
   if (!user || user.password !== body.password) fail(401, 'UNAUTHENTICATED', 'Wrong username or password');
-  if (!user.active) fail(403, 'FORBIDDEN', 'This account is disabled');
+  if (!user.active || !hasWorkplace(ctx.db, user)) fail(403, 'FORBIDDEN', 'This account is disabled');
 
   const hospitalId = checkDevice(ctx, user, body.deviceId);
   const session = startSession(ctx, user, hospitalId, body.deviceId);

@@ -144,13 +144,13 @@ export interface StaffDto {
   doctorProfileId?: string;
 }
 
-/** Creates a staff user in a hospital. */
+/** Creates a staff user in a hospital. For a `DOCTOR` whose profile already has a login, no user is created: the existing login gets a membership in this hospital and `username` and `password` are ignored (the password is never changed). */
 export interface CreateStaffRequest {
   /** Display name. */
   name: string;
-  /** Login username; unique platform-wide. */
+  /** Login username; unique platform-wide (ignored when attaching an existing doctor login). */
   username: string;
-  /** Initial password. */
+  /** Initial password (ignored when attaching an existing doctor login). */
   password: string;
   /** Roles in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). */
   roles: Role[];
