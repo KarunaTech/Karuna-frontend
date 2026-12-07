@@ -1,4 +1,4 @@
-/* Original flat illustrations for the "health concern" cards (120×120, MediBook palette). Static, trusted SVG markup. */
+/* Original flat illustrations for the "health concern" cards (120×120, Karun palette). Static, trusted SVG markup. */
 const N = '#00006e'; // navy outline
 const C = '#00c3f0'; // cyan
 const C3 = '#5bd6f5'; // light cyan

@@ -1,5 +1,5 @@
 /*
- * MediBook data layer.
+ * Karun data layer.
  * There is no server or database: everything is kept in the browser's localStorage.
  * Every write re-reads the latest saved data first, so two open tabs (e.g. a patient
  * tab and a front-desk tab) cannot double-book the same slot.
@@ -10,7 +10,7 @@ import type {
   Appointment, Data, Department, Doctor, Hospital, Leave, Pick, Role, Session, Slot, Source, Staff, Status, WorkStatus,
 } from './types';
 
-const KEY = 'medibook_data_v1';
+const KEY = 'karun_data_v1';
 const VERSION = 1;
 export const MAX_ADVANCE_DAYS = 30; // how far ahead anyone can book
 export const SEARCH_DAYS = 14; // window used for "next available" searches
@@ -199,7 +199,7 @@ function read(): Data {
       if (d && d.version === VERSION) return d;
     }
   } catch (e) {
-    console.warn('MediBook: saved data could not be read, starting fresh.', e);
+    console.warn('Karun: saved data could not be read, starting fresh.', e);
   }
   const fresh = seed();
   localStorage.setItem(KEY, JSON.stringify(fresh));
@@ -627,7 +627,7 @@ export function exportData() {
 export function importData(text: string) {
   const d = JSON.parse(text);
   const keys = ['hospitals', 'departments', 'doctors', 'staff', 'leaves', 'appointments'] as const;
-  if (!d || d.version !== VERSION || !keys.every((k) => Array.isArray(d[k]))) throw new Error('This is not a valid MediBook backup file.');
+  if (!d || d.version !== VERSION || !keys.every((k) => Array.isArray(d[k]))) throw new Error('This is not a valid Karun backup file.');
   cache = d;
   write();
 }

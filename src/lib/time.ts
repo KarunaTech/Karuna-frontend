@@ -1,0 +1,51 @@
+import NepaliDate from 'nepali-date-converter';
+
+/** Nepal Time is UTC+05:45. All math is on UTC values, never the browser timezone. */
+export const NPT_OFFSET_MIN = 345;
+
+const BS_MONTHS = ['Baisakh', 'Jestha', 'Asar', 'Shrawan', 'Bhadra', 'Asoj', 'Kartik', 'Mangsir', 'Poush', 'Magh', 'Falgun', 'Chaitra'];
+const AD_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A Date whose UTC fields read as Nepal wall-clock time. */
+function nptShift(instant: string | Date): Date {
+  const ms = (instant instanceof Date ? instant : new Date(instant)).getTime();
+  if (Number.isNaN(ms)) throw new Error(`Invalid instant: ${String(instant)}`);
+  return new Date(ms + NPT_OFFSET_MIN * 60000);
+}
+
+export function nptDate(instant: string): string {
+  const d = nptShift(instant);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+export function nptTime(instant: string): string {
+  const d = nptShift(instant);
+  const h = d.getUTCHours();
+  return `${h % 12 || 12}:${pad(d.getUTCMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+export function nptToday(now: Date = new Date()): string {
+  return nptDate(now.toISOString());
+}
+
+export function instantFromNpt(date: string, hhmm: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = hhmm.split(':').map(Number);
+  const ms = Date.UTC(y, m - 1, d, hh, mm) - NPT_OFFSET_MIN * 60000;
+  if (Number.isNaN(ms)) throw new Error(`Invalid Nepal date/time: ${date} ${hhmm}`);
+  return new Date(ms).toISOString();
+}
+
+export function formatBs(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  // The converter reads local date fields, so build the Date from local components.
+  const bs = new NepaliDate(new Date(y, m - 1, d));
+  return `${bs.getYear()} ${BS_MONTHS[bs.getMonth()]} ${bs.getDate()}`;
+}
+
+export function formatDateBoth(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${formatBs(date)} (${d} ${AD_MONTHS[m - 1]} ${y})`;
+}

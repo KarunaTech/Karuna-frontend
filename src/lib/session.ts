@@ -2,8 +2,8 @@
 import * as Store from './store';
 import type { Staff } from './types';
 
-const SKEY = 'medibook_session';
-const HKEY = 'medibook_hospital';
+const SKEY = 'karun_session';
+const HKEY = 'karun_hospital';
 
 export function currentUser(): Staff | null {
   if (typeof window === 'undefined') return null;
