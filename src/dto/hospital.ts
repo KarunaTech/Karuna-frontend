@@ -1,0 +1,181 @@
+import type { Role } from './common';
+
+/** A hospital (tenant). */
+export interface HospitalDto {
+  /** Hospital id. */
+  id: string;
+  /** Short unique code, e.g. `BIR`; used in appointment refs. */
+  code: string;
+  /** Hospital name. */
+  name: string;
+  /** City, e.g. Kathmandu. */
+  city: string;
+  /** Street address. */
+  address: string;
+  /** Contact phone. */
+  phone: string;
+  /** Inactive hospitals are hidden from patients and cannot take bookings. */
+  active: boolean;
+  /** Booking, cancellation and refund settings. */
+  settings: HospitalSettingsDto;
+}
+
+/** Per-hospital booking rules (spec §3 rules 3 and 6). */
+export interface HospitalSettingsDto {
+  /** Free cancellation (with refund) is allowed up to this many hours before the start. */
+  cancelBeforeHours: number;
+  /** Percent (0–100) of the paid amount refunded on a timely cancellation. */
+  refundPercent: number;
+  /** How long a slot hold lasts, in minutes. Fixed at 5 in Phase 1. */
+  slotHoldMinutes: number;
+}
+
+/** Creates a hospital together with its first hospital admin user. */
+export interface CreateHospitalRequest {
+  /** Short unique code. */
+  code: string;
+  /** Hospital name. */
+  name: string;
+  /** City. */
+  city: string;
+  /** Street address. */
+  address: string;
+  /** Contact phone. */
+  phone: string;
+  /** Initial settings; defaults are 24 h, 100 %, 5 min. */
+  settings?: UpdateHospitalSettingsRequest;
+  /** Name of the hospital admin user to create. */
+  adminName: string;
+  /** Username of the hospital admin user to create. */
+  adminUsername: string;
+}
+
+/** Result of creating a hospital. */
+export interface CreateHospitalResultDto {
+  /** The new hospital. */
+  hospital: HospitalDto;
+  /** The new hospital admin. */
+  admin: StaffDto;
+  /** One-time initial password for the admin; shown once. */
+  initialPassword: string;
+}
+
+/** Changes the cancellation and refund settings. */
+export interface UpdateHospitalSettingsRequest {
+  /** Hours before start until which a cancellation is refunded. */
+  cancelBeforeHours: number;
+  /** Percent (0–100) refunded on a timely cancellation. */
+  refundPercent: number;
+}
+
+/** A department of a hospital. */
+export interface DepartmentDto {
+  /** Department id. */
+  id: string;
+  /** Hospital id. */
+  hospitalId: string;
+  /** Department name, e.g. Cardiology. */
+  name: string;
+  /** Staff user who heads the department. */
+  headUserId?: string;
+}
+
+/** Creates a department. */
+export interface CreateDepartmentRequest {
+  /** Department name; unique within the hospital. */
+  name: string;
+}
+
+/** Appoints or changes the department head; the user gets the `DEPT_HEAD` role. */
+export interface AppointHeadRequest {
+  /** Staff user id of the new head (member of the same hospital). */
+  userId: string;
+}
+
+/** A reception desk and the departments it serves. */
+export interface ReceptionDeskDto {
+  /** Desk id. */
+  id: string;
+  /** Hospital id. */
+  hospitalId: string;
+  /** Desk name, e.g. "OPD counter 1". */
+  name: string;
+  /** Departments whose appointments this desk sees and can check in. */
+  departmentIds: string[];
+}
+
+/** Creates a reception desk. */
+export interface CreateDeskRequest {
+  /** Desk name. */
+  name: string;
+  /** Departments served from the start. */
+  departmentIds?: string[];
+}
+
+/** Renames a reception desk. */
+export interface UpdateDeskRequest {
+  /** New desk name. */
+  name: string;
+}
+
+/** Sets the departments a desk serves. A department head may add or remove only their own departments. */
+export interface SetDeskDepartmentsRequest {
+  /** Full list of department ids served by the desk after the change. */
+  departmentIds: string[];
+}
+
+/** A staff member of one hospital. */
+export interface StaffDto {
+  /** User id. */
+  id: string;
+  /** Hospital id. */
+  hospitalId: string;
+  /** Display name. */
+  name: string;
+  /** Login username. */
+  username: string;
+  /** Roles in this hospital. */
+  roles: Role[];
+  /** Reception desks the user works at. */
+  deskIds: string[];
+  /** Inactive staff cannot log in. */
+  active: boolean;
+  /** Mobile number. */
+  phone?: string;
+  /** Doctor profile, for users with the `DOCTOR` role. */
+  doctorProfileId?: string;
+}
+
+/** Creates a staff user in a hospital. */
+export interface CreateStaffRequest {
+  /** Display name. */
+  name: string;
+  /** Login username; unique platform-wide. */
+  username: string;
+  /** Initial password. */
+  password: string;
+  /** Roles in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). */
+  roles: Role[];
+  /** Mobile number. */
+  phone?: string;
+  /** Reception desks, for receptionists. */
+  deskIds?: string[];
+  /** Links the user to an existing doctor profile (for `DOCTOR`). */
+  doctorProfileId?: string;
+}
+
+/** Changes a staff member's name, roles or active flag. */
+export interface UpdateStaffRequest {
+  /** New display name. */
+  name?: string;
+  /** New roles in this hospital. */
+  roles?: Role[];
+  /** Activates or deactivates the user. */
+  active?: boolean;
+}
+
+/** Sets the reception desks a receptionist works at (several allowed). */
+export interface AssignDesksRequest {
+  /** Full list of desk ids after the change. */
+  deskIds: string[];
+}
