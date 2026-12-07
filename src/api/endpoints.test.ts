@@ -125,3 +125,15 @@ describe('endpoint registry', () => {
     }
   });
 });
+
+describe('typed client', () => {
+  it('has exactly one api function per registry endpoint', async () => {
+    const { api } = await import('./client');
+    const built = Object.entries(api).flatMap(([mod, ops]) => Object.keys(ops).map((op) => `${mod}.${op}`));
+    expect(built.sort()).toEqual(Object.keys(ENDPOINTS).sort());
+    for (const id of Object.keys(ENDPOINTS)) {
+      const [mod, op] = id.split('.');
+      expect(typeof (api as unknown as Record<string, Record<string, unknown>>)[mod][op]).toBe('function');
+    }
+  });
+});
