@@ -68,6 +68,17 @@ describe('holds', () => {
     expect((await api.booking.createHold({ assignmentId: 'as-adhikari-1', start: slotAt('10:00'), patientId: p2 })).id).toBeTruthy();
   });
 
+  it('confirming a hold long after it lapsed still says HOLD_EXPIRED', async () => {
+    const p1 = await asPatient(PT1);
+    const hold = await api.booking.createHold({ assignmentId: 'as-adhikari-1', start: slotAt('10:00'), patientId: p1 });
+    setNow('2026-12-06T02:00:00.000Z'); // two hours later
+    await asPatient(PT2);
+    await api.booking.createHold({ assignmentId: 'as-adhikari-1', start: slotAt('11:00'), patientId: 'pt-2' }); // other traffic
+    await asPatient(PT1);
+    expect((await errorOf(() => api.booking.confirm({ holdId: hold.id, payment: { method: 'ESEWA' } }))).code).toBe('HOLD_EXPIRED');
+    expect((await errorOf(() => api.booking.confirm({ holdId: hold.id, payment: { method: 'ESEWA' } }))).code).toBe('NOT_FOUND');
+  });
+
   it('release frees the slot; patients hold only for themselves; past and off-grid starts are refused', async () => {
     const p1 = await asPatient(PT1);
     const hold = await api.booking.createHold({ assignmentId: 'as-adhikari-1', start: slotAt('10:00'), patientId: p1 });
@@ -132,6 +143,22 @@ describe('TOKEN mode', () => {
     expect(res.appointment.tokenNo).toBe(1);
     const after = await api.booking.availability({ assignmentId: 'as-karki-1' }, { date: SUN });
     expect(after.slots[0].state).toBe('BOOKED');
+  });
+});
+
+describe('TOKEN session lifetime', () => {
+  it('issues a token mid-session and refuses once the session has ended', async () => {
+    const start = slotAt('09:00', SUN);
+    setNow('2026-12-06T04:30:00.000Z'); // 10:15 NPT, session 09:00-12:00 running
+    const p1 = await asPatient(PT1);
+    const day = await api.booking.availability({ assignmentId: 'as-karki-1' }, { date: SUN });
+    expect(day.slots[0].state).toBe('FREE');
+    const hold = await api.booking.createHold({ assignmentId: 'as-karki-1', start, patientId: p1 });
+    expect(hold.tokenNo).toBe(1);
+    setNow('2026-12-06T06:15:00.000Z'); // 12:00 NPT, session over
+    const over = await api.booking.availability({ assignmentId: 'as-karki-1' }, { date: SUN });
+    expect(over.slots.every((s) => s.state === 'PAST')).toBe(true);
+    expect((await errorOf(() => api.booking.createHold({ assignmentId: 'as-karki-1', start, patientId: p1 }))).code).toBe('VALIDATION');
   });
 });
 

@@ -197,7 +197,7 @@ function slotsOn(db: MockDb, a: DoctorAssignmentDto, date: string, now: Date): S
   const holds = liveHolds(db, a.id, now);
   return raws.map((raw) => {
     let state: SlotState;
-    if (ms(raw.start) <= now.getTime()) state = 'PAST';
+    if (ms(a.mode === 'TOKEN' ? raw.end : raw.start) <= now.getTime()) state = 'PAST';
     else if (appts.some((x) => sameSlot(x, raw)) || busyElsewhere(db, a, raw.start, raw.end, now)) state = 'BOOKED';
     else if (holds.some((h) => sameSlot(h, raw))) state = 'HELD';
     else state = 'FREE';
@@ -305,12 +305,10 @@ function createHold(ctx: MockCtx, body: CreateHoldRequest): SlotHoldDto {
   }
   if (!body.start || Number.isNaN(ms(body.start))) invalid({ start: 'Choose a slot' });
   checkWindow(now, nptDate(body.start), 'start');
-  if (ms(body.start) <= now.getTime()) invalid({ start: 'This time has already passed' });
   const candidates = rawSlots(ctx.db, assignment, nptDate(body.start)).filter((r) => r.start === body.start);
   if (candidates.length === 0) invalid({ start: 'This is not a bookable time' });
-
-  // Housekeeping: forget holds that lapsed over an hour ago (recent ones stay so confirming says HOLD_EXPIRED).
-  ctx.db.holds = ctx.db.holds.filter((h) => ms(h.expiresAt) > now.getTime() - 3600000);
+  // SLOT: the start must be in the future. TOKEN: the session stays issuable until its end.
+  if (ms(assignment.mode === 'TOKEN' ? candidates[0].end : body.start) <= now.getTime()) invalid({ start: 'This time has already passed' });
 
   const appts = activeAppointments(ctx.db, assignment.id);
   const holds = liveHolds(ctx.db, assignment.id, now);

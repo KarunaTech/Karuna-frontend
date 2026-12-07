@@ -48,7 +48,7 @@ export function applyRefund(ctx: MockCtx, invoice: InvoiceDto, payment: PaymentD
 
 function recordPayment(ctx: MockCtx, invoiceId: string, body: RecordPaymentRequest): InvoiceDetailDto {
   const invoice = invoiceOrThrow(ctx.db, invoiceId);
-  requireInvoiceAccess(ctx, invoice, 'RECEPTIONIST', 'PHARMACIST');
+  requireRoleIn(ctx, invoice.hospitalId, 'RECEPTIONIST', 'PHARMACIST');
   const errors: Record<string, string> = {};
   if (!METHODS.includes(body?.method)) errors.method = 'Choose a payment method';
   const balance = invoice.totalPaisa - invoice.paidPaisa;
@@ -70,7 +70,7 @@ function recordPayment(ctx: MockCtx, invoiceId: string, body: RecordPaymentReque
 
 function refund(ctx: MockCtx, invoiceId: string, body: RefundRequest): InvoiceDetailDto {
   const invoice = invoiceOrThrow(ctx.db, invoiceId);
-  requireInvoiceAccess(ctx, invoice, 'HOSPITAL_ADMIN', 'RECEPTIONIST');
+  requireRoleIn(ctx, invoice.hospitalId, 'HOSPITAL_ADMIN', 'RECEPTIONIST');
   const payment = ctx.db.payments.find((p) => p.id === body?.paymentId && p.invoiceId === invoiceId);
   if (!payment) fail(404, 'NOT_FOUND', 'Payment not found on this invoice');
   const errors: Record<string, string> = {};
