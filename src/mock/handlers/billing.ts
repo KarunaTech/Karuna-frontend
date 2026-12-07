@@ -1,5 +1,5 @@
 // Mock handlers: invoices, desk/counter payments and refunds. Money is integer paisa.
-import type { InvoiceDetailDto, InvoiceDto, InvoiceQuery, PaymentDto, RecordPaymentRequest, RefundDto, RefundRequest, Role } from '../../dto';
+import type { InvoiceDetailDto, InvoiceDto, InvoiceLineDto, InvoiceQuery, PaymentDto, RecordPaymentRequest, RefundDto, RefundRequest, Role } from '../../dto';
 import { nptDate } from '../../lib/time';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireRoleIn } from '../ctx';
@@ -34,6 +34,14 @@ function detail(db: MockDb, invoice: InvoiceDto): InvoiceDetailDto {
 /** What is left to refund of a payment. */
 export function refundable(db: MockDb, payment: PaymentDto): number {
   return payment.amountPaisa - db.refunds.filter((r) => r.paymentId === payment.id).reduce((s, r) => s + r.amountPaisa, 0);
+}
+
+/** Adds lines to an invoice and recomputes the total (integer paisa) and the status; a balance left reopens it as UNPAID. */
+export function addInvoiceLines(invoice: InvoiceDto, lines: InvoiceLineDto[]): void {
+  invoice.lines.push(...lines);
+  invoice.totalPaisa = invoice.lines.reduce((sum, l) => sum + l.amountPaisa, 0);
+  if (invoice.paidPaisa < invoice.totalPaisa) invoice.status = 'UNPAID';
+  else if (invoice.status === 'UNPAID') invoice.status = 'PAID';
 }
 
 /** Refunds `amount` of `payment` and updates the invoice. The caller has validated the amount. */
