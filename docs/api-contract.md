@@ -7,7 +7,7 @@
 - **Base path:** every path below is relative to `/api/v1` (e.g. `GET /api/v1/hospitals/{hospitalId}/departments`).
 - **Auth:** `Authorization: Bearer <token>` with the `token` from `SessionDto` (staff login or patient OTP). `PUBLIC` endpoints need no token; paths under `/public/**` are all public.
 - **Staff device:** every staff request also sends `X-Device-Id: <deviceId>`; the device must be registered and `ACTIVE` for the hospital, else `403 DEVICE_NOT_REGISTERED` / `403 DEVICE_BLOCKED`. Patients may use any device.
-- **Tenant scope:** staff endpoints acting on a hospital collection carry `{hospitalId}` in the path; endpoints addressed by an entity id derive the hospital from that entity. Either way, data of a hospital the session is not a member of → `403 TENANT_FORBIDDEN`.
+- **Tenant scope:** (1) Endpoints addressed by a hospital-owned entity (`/appointments/{appointmentId}`, `/invoices/{invoiceId}`, `/stock-batches/{batchId}`, `/medicine-orders/{orderId}`, `/doctor-leaves/{leaveId}`, `/visits/{visitId}`, `/lab-orders/{labOrderId}`, `/devices/{deviceId}`, `/device-change-requests/{requestId}`, `/departments/{departmentId}/…`, `/assignments/{assignmentId}/…`) take the hospital from that entity, and the server checks it against the caller's memberships. (2) Endpoints that create, list or search hospital-scoped data without such an entity are nested under `/hospitals/{hospitalId}/…`: patients, patient history, leave creation, devices and device change requests, desks, staff, invoice lists, pharmacy lists and receiving, lab tests, audit and reports. The server checks the path hospital against the caller's memberships. (3) Doctor profiles are global (`/doctor-profiles/{doctorProfileId}/…`); their assignment, leave and appointment lists return only rows from hospitals the caller belongs to, or all of a doctor's own hospitals when the doctor asks. (4) Patient-own endpoints (`/me/…`) and `/public/**` are not hospital-scoped. A staff call on data of a hospital the caller is not a member of → `403 TENANT_FORBIDDEN`.
 - **Roles:** the roles column lists who may call the endpoint; others get `403 FORBIDDEN`.
 - **Request DTO:** for `POST`/`PUT`/`PATCH` it is the JSON body; for `GET`/`DELETE` its fields are query parameters (e.g. `?page=0&size=20`). Path placeholders are strings.
 - **Money:** integers in **paisa** (`MoneyPaisa`, 1 NPR = 100 paisa); never floats or rupees.
@@ -46,12 +46,12 @@
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `devices.list` | GET | `/devices` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Lists staff devices. Platform admin: any hospital; hospital admin: own hospital only. |
-| `devices.register` | POST | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [RegisterDeviceRequest](#registerdevicerequest) | [DeviceDto](#devicedto) | Registers a device so the listed staff can log in from it. |
-| `devices.block` | POST | `/devices/{deviceId}/block` | PLATFORM_ADMIN, HOSPITAL_ADMIN | — | [DeviceDto](#devicedto) | Blocks a device; logins from it fail with 403 DEVICE_BLOCKED. |
-| `devices.requestChange` | POST | `/device-change-requests` | HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | [CreateDeviceChangeRequest](#createdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Staff asks to move their login to a new device. |
-| `devices.listChangeRequests` | GET | `/device-change-requests` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Lists device change requests. Hospital admin: own hospital only. |
-| `devices.reviewChange` | POST | `/device-change-requests/{requestId}/review` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [ReviewDeviceChangeRequest](#reviewdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Approves (registers the new device, retires the old) or rejects a device change. |
+| `devices.list` | GET | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Lists the staff devices of a hospital (hospital admin: own hospital only). |
+| `devices.register` | POST | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN | [RegisterDeviceRequest](#registerdevicerequest) | [DeviceDto](#devicedto) | Platform admin registers a device so the listed staff can log in from it. |
+| `devices.block` | POST | `/devices/{deviceId}/block` | PLATFORM_ADMIN | — | [DeviceDto](#devicedto) | Platform admin blocks a device; logins from it fail with 403 DEVICE_BLOCKED. |
+| `devices.requestChange` | POST | `/hospitals/{hospitalId}/device-change-requests` | HOSPITAL_ADMIN | [CreateDeviceChangeRequest](#createdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. Reviewed by the platform admin. |
+| `devices.listChangeRequests` | GET | `/hospitals/{hospitalId}/device-change-requests` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Lists the device change requests of a hospital (hospital admin: own hospital only). |
+| `devices.reviewChange` | POST | `/device-change-requests/{requestId}/review` | PLATFORM_ADMIN | [ReviewDeviceChangeRequest](#reviewdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Platform admin approves (registers the new device, retires the old) or rejects a device change. |
 
 ### Hospital setup (`hospital`)
 
@@ -65,9 +65,9 @@
 | `hospital.createDepartment` | POST | `/hospitals/{hospitalId}/departments` | HOSPITAL_ADMIN | [CreateDepartmentRequest](#createdepartmentrequest) | [DepartmentDto](#departmentdto) | Creates a department. |
 | `hospital.appointHead` | PUT | `/hospitals/{hospitalId}/departments/{departmentId}/head` | HOSPITAL_ADMIN | [AppointHeadRequest](#appointheadrequest) | [DepartmentDto](#departmentdto) | Appoints or changes the department head; grants DEPT_HEAD to the new head and removes it from the old one if they head nothing else. |
 | `hospital.listDesks` | GET | `/hospitals/{hospitalId}/desks` | HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [ReceptionDeskDto](#receptiondeskdto)[] | Lists reception desks with the departments they serve. |
-| `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | HOSPITAL_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk. |
+| `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | HOSPITAL_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk with no department links (department heads add them). |
 | `hospital.updateDesk` | PUT | `/hospitals/{hospitalId}/desks/{deskId}` | HOSPITAL_ADMIN | [UpdateDeskRequest](#updatedeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Renames a reception desk. |
-| `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | HOSPITAL_ADMIN, DEPT_HEAD | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Sets the departments a desk serves. A department head may add or remove only their own departments (else 403 FORBIDDEN). |
+| `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | DEPT_HEAD | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Department head sets which of their own departments the desk serves; links to departments they do not head stay unchanged, and trying to change them → 403 FORBIDDEN. |
 | `hospital.listStaff` | GET | `/hospitals/{hospitalId}/staff` | HOSPITAL_ADMIN, DEPT_HEAD | — | [StaffDto](#staffdto)[] | Lists the staff of a hospital. |
 | `hospital.createStaff` | POST | `/hospitals/{hospitalId}/staff` | HOSPITAL_ADMIN | [CreateStaffRequest](#createstaffrequest) | [StaffDto](#staffdto) | Creates a staff user with roles in this hospital. |
 | `hospital.updateStaff` | PATCH | `/hospitals/{hospitalId}/staff/{userId}` | HOSPITAL_ADMIN | [UpdateStaffRequest](#updatestaffrequest) | [StaffDto](#staffdto) | Changes a staff member's name, roles or active flag. |
@@ -89,7 +89,7 @@
 | `doctor.review` | POST | `/doctor-profiles/{doctorProfileId}/review` | PLATFORM_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorProfileDto](#doctorprofiledto) | Approves or rejects a PENDING profile, or suspends an APPROVED one. |
 | `doctor.listAssignments` | GET | `/doctor-profiles/{doctorProfileId}/assignments` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorAssignmentDto](#doctorassignmentdto)[] | All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital. |
 | `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | HOSPITAL_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
-| `doctor.addLeave` | POST | `/doctor-profiles/{doctorProfileId}/leaves` | DEPT_HEAD | [AddLeaveRequest](#addleaverequest) | [DoctorLeaveDto](#doctorleavedto) | Adds a leave day at the head's hospital; slots on that day become unavailable. |
+| `doctor.addLeave` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/leaves` | DEPT_HEAD | [AddLeaveRequest](#addleaverequest) | [DoctorLeaveDto](#doctorleavedto) | Adds a leave day at the hospital in the path (the head's hospital); slots on that day become unavailable. |
 | `doctor.removeLeave` | DELETE | `/doctor-leaves/{leaveId}` | DEPT_HEAD | — | [OkDto](#okdto) | Removes a leave day. |
 
 ### Booking (`booking`)
@@ -142,7 +142,7 @@
 | `clinical.resultLab` | POST | `/lab-orders/{labOrderId}/result` | DOCTOR | [ResultLabRequest](#resultlabrequest) | [LabOrderDto](#laborderdto) | Enters the result of a lab order (→ RESULTED). |
 | `clinical.closeVisit` | POST | `/visits/{visitId}/close` | DOCTOR | — | [VisitDto](#visitdto) | Closes the visit; the appointment becomes COMPLETED. |
 | `clinical.listLabTests` | GET | `/hospitals/{hospitalId}/lab-tests` | DOCTOR | — | [LabTestDto](#labtestdto)[] | Lab tests the hospital offers, with prices. |
-| `clinical.patientHistory` | GET | `/patients/{patientId}/history` | DOCTOR | — | [PatientHistoryDto](#patienthistorydto) | A patient's visits at this hospital, plus other hospitals only with an active consent. Audited. |
+| `clinical.patientHistory` | GET | `/hospitals/{hospitalId}/patients/{patientId}/history` | DOCTOR | — | [PatientHistoryDto](#patienthistorydto) | A patient's visits at the asking hospital (path), plus other hospitals only with an active consent granted to it. Audited. |
 | `clinical.myRecords` | GET | `/me/records` | PATIENT | — | [PatientHistoryDto](#patienthistorydto) | The patient's own records across all hospitals. |
 | `clinical.listConsents` | GET | `/me/consents` | PATIENT | — | [ConsentDto](#consentdto)[] | The patient's consents. |
 | `clinical.grantConsent` | POST | `/me/consents` | PATIENT | [GrantConsentRequest](#grantconsentrequest) | [ConsentDto](#consentdto) | Lets a hospital read the patient's records from other hospitals. |
@@ -166,18 +166,19 @@
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `admin.auditLog` | GET | `/audit-logs` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [AuditQuery](#auditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Audit log, newest first. Hospital admin: own hospital only. |
+| `admin.auditLog` | GET | `/hospitals/{hospitalId}/audit-logs` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [AuditQuery](#auditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Audit log of one hospital, newest first (hospital admin: own hospital only). |
+| `admin.platformAuditLog` | GET | `/audit-logs` | PLATFORM_ADMIN | [PlatformAuditQuery](#platformauditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Platform-wide audit log, newest first, including entries without a hospital (e.g. refused logins). |
 | `admin.notifications` | GET | `/notifications` | PLATFORM_ADMIN | [NotificationQuery](#notificationquery) | [PageResponse](#pageresponse)&lt;[NotificationDto](#notificationdto)&gt; | SMS / WhatsApp outbox, newest first. |
-| `admin.report` | GET | `/reports` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [ReportQuery](#reportquery) | [ReportDto](#reportdto) | Appointments by department and doctor, revenue by method, no-show rate. Hospital admin: own hospital only. |
+| `admin.report` | GET | `/hospitals/{hospitalId}/reports` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [ReportQuery](#reportquery) | [ReportDto](#reportdto) | Appointments by department and doctor, revenue by method and no-show rate for a period (hospital admin: own hospital only). |
 | `admin.resetDemo` | POST | `/admin/reset-demo` | PLATFORM_ADMIN | — | [OkDto](#okdto) | Re-seeds the demo data (mock backend only; the Java backend may return 404). |
 
 ### Patients (`patients`)
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `patients.search` | GET | `/patients` | RECEPTIONIST, DOCTOR, PHARMACIST | [PatientSearchQuery](#patientsearchquery) | [PageResponse](#pageresponse)&lt;[PatientDto](#patientdto)&gt; | Staff look-up of patients by phone or name (audited). |
-| `patients.create` | POST | `/patients` | RECEPTIONIST | [CreatePatientRequest](#createpatientrequest) | [PatientDto](#patientdto) | Registers a patient at the desk. Phone already registered → 422 VALIDATION. |
-| `patients.get` | GET | `/patients/{patientId}` | RECEPTIONIST, DOCTOR, PHARMACIST | — | [PatientDto](#patientdto) | Gets a patient (audited). |
+| `patients.search` | GET | `/hospitals/{hospitalId}/patients` | RECEPTIONIST, DOCTOR, PHARMACIST | [PatientSearchQuery](#patientsearchquery) | [PageResponse](#pageresponse)&lt;[PatientDto](#patientdto)&gt; | Staff look-up of patients by phone or name from a hospital (audited). Patient accounts are global; the path names the asking hospital. |
+| `patients.create` | POST | `/hospitals/{hospitalId}/patients` | RECEPTIONIST | [CreatePatientRequest](#createpatientrequest) | [PatientDto](#patientdto) | Registers a patient at a hospital desk. Phone already registered → 422 VALIDATION. |
+| `patients.get` | GET | `/hospitals/{hospitalId}/patients/{patientId}` | RECEPTIONIST, DOCTOR, PHARMACIST | — | [PatientDto](#patientdto) | Gets a patient from a hospital (audited). |
 | `patients.me` | GET | `/me/patient` | PATIENT | — | [PatientDto](#patientdto) | The logged-in patient's own details. |
 | `patients.updateMe` | PUT | `/me/patient` | PATIENT | [UpdatePatientRequest](#updatepatientrequest) | [PatientDto](#patientdto) | The patient edits name, date of birth and gender. |
 
@@ -342,22 +343,21 @@ Registers a device for a hospital.
 
 #### DeviceQuery
 
-Filters for the device list.
+Filters for the device list of one hospital.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `hospitalId` | string | optional | Hospital to list; required for hospital admins (own hospital only). |
 | `status` | [DeviceStatus](#devicestatus) | optional | Only devices with this status. |
 
 #### DeviceChangeRequestDto
 
-Staff request to move their login to a new device.
+Request, raised by a hospital admin for a staff member, to move that member's login to a new device; reviewed by the platform admin.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `id` | string | required | Request id. |
 | `hospitalId` | string | required | Hospital of the device. |
-| `userId` | string | required | Staff user asking. |
+| `userId` | string | required | Staff user whose device changes. |
 | `oldDeviceId` | string | required | Device being replaced. |
 | `newDeviceId` | string | required | Device id of the new browser. |
 | `newDeviceLabel` | string | required | Label for the new device. |
@@ -368,11 +368,11 @@ Staff request to move their login to a new device.
 
 #### CreateDeviceChangeRequest
 
-Creates a device change request.
+Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `hospitalId` | string | required | Hospital of the device. |
+| `userId` | string | required | Staff user whose device changes (member of the hospital in the path). |
 | `oldDeviceId` | string | required | Device being replaced. |
 | `newDeviceId` | string | required | Device id of the new browser. |
 | `newDeviceLabel` | string | required | Label for the new device. |
@@ -389,11 +389,10 @@ Approves or rejects a device change; approval registers the new device and retir
 
 #### DeviceChangeQuery
 
-Filters for device change requests.
+Filters for the device change requests of one hospital.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `hospitalId` | string | optional | Hospital to list; required for hospital admins. |
 | `status` | [DeviceChangeStatus](#devicechangestatus) | optional | Only requests in this state. |
 
 ### Hospital setup (`src/dto/hospital.ts`)
@@ -497,12 +496,11 @@ A reception desk and the departments it serves.
 
 #### CreateDeskRequest
 
-Creates a reception desk.
+Creates a reception desk with no department links; department heads link their departments afterwards.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | required | Desk name. |
-| `departmentIds` | string[] | optional | Departments served from the start. |
 
 #### UpdateDeskRequest
 
@@ -514,7 +512,7 @@ Renames a reception desk.
 
 #### SetDeskDepartmentsRequest
 
-Sets the departments a desk serves. A department head may add or remove only their own departments.
+Sets the departments a desk serves (department head only). The head may add or remove only departments they head; links to other departments are left unchanged.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -548,7 +546,7 @@ Creates a staff user in a hospital.
 | `roles` | [Role](#role)[] | required | Roles in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). |
 | `phone` | string | optional | Mobile number. |
 | `deskIds` | string[] | optional | Reception desks, for receptionists. |
-| `doctorProfileId` | string | optional | Links the user to an existing doctor profile (for `DOCTOR`). |
+| `doctorProfileId` | string | optional | Doctor profile this login belongs to; required with the `DOCTOR` role (the only way to create a doctor login). |
 
 #### UpdateStaffRequest
 
@@ -597,7 +595,7 @@ A doctor's platform-wide profile (one per NMC number).
 
 #### CreateDoctorProfileRequest
 
-Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the department.
+Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the department. Profiles are global; the doctor's login is created separately with `hospital.createStaff` (`DOCTOR` role + `doctorProfileId`).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -606,8 +604,6 @@ Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the 
 | `qualifications` | string | required | Degrees. |
 | `specialty` | string | optional | Speciality. |
 | `photoUrl` | string | optional | Photo URL. |
-| `username` | string | optional | Username for the doctor's staff login; creates a `DOCTOR` user in this hospital when set. |
-| `password` | string | optional | Initial password for that login. |
 
 #### UpdateDoctorProfileRequest
 
@@ -724,11 +720,10 @@ A day the doctor does not work at a hospital.
 
 #### AddLeaveRequest
 
-Adds a leave day.
+Adds a leave day at the hospital in the path.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `hospitalId` | string | required | Hospital the leave applies to. |
 | `date` | [IsoDate](#isodate) | required | Nepal local date. |
 | `reason` | string | required | Reason. |
 
@@ -1519,11 +1514,25 @@ One audited read or write.
 
 #### AuditQuery
 
-Filters for the audit log. Hospital admins see only their hospital.
+Filters for the audit log of one hospital (the hospital is in the path).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `hospitalId` | string | optional | Only this hospital. |
+| `userId` | string | optional | Only this user. |
+| `patientId` | string | optional | Only this patient. |
+| `action` | string | optional | Only this action. |
+| `from` | [IsoInstant](#isoinstant) | optional | From (UTC instant, inclusive). |
+| `to` | [IsoInstant](#isoinstant) | optional | To (UTC instant, exclusive). |
+| `page` | number | optional | Zero-based page index. |
+| `size` | number | optional | Page size. |
+
+#### PlatformAuditQuery
+
+Filters for the platform-wide audit log (platform admin).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `hospitalId` | string | optional | Only this hospital; omit for all, including entries without a hospital such as refused logins. |
 | `userId` | string | optional | Only this user. |
 | `patientId` | string | optional | Only this patient. |
 | `action` | string | optional | Only this action. |
@@ -1545,11 +1554,10 @@ Filters for the notification outbox.
 
 #### ReportQuery
 
-Report period for one hospital.
+Report period; the hospital is in the path (`/hospitals/{hospitalId}/reports`).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `hospitalId` | string | required | Hospital id. |
 | `from` | [IsoDate](#isodate) | required | First Nepal local date (inclusive). |
 | `to` | [IsoDate](#isodate) | required | Last Nepal local date (inclusive). |
 

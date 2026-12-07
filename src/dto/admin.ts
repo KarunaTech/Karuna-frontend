@@ -24,9 +24,27 @@ export interface AuditLogDto {
   deviceId?: string;
 }
 
-/** Filters for the audit log. Hospital admins see only their hospital. */
+/** Filters for the audit log of one hospital (the hospital is in the path). */
 export interface AuditQuery {
-  /** Only this hospital. */
+  /** Only this user. */
+  userId?: string;
+  /** Only this patient. */
+  patientId?: string;
+  /** Only this action. */
+  action?: string;
+  /** From (UTC instant, inclusive). */
+  from?: IsoInstant;
+  /** To (UTC instant, exclusive). */
+  to?: IsoInstant;
+  /** Zero-based page index. */
+  page?: number;
+  /** Page size. */
+  size?: number;
+}
+
+/** Filters for the platform-wide audit log (platform admin). */
+export interface PlatformAuditQuery {
+  /** Only this hospital; omit for all, including entries without a hospital such as refused logins. */
   hospitalId?: string;
   /** Only this user. */
   userId?: string;
@@ -56,10 +74,8 @@ export interface NotificationQuery {
   size?: number;
 }
 
-/** Report period for one hospital. */
+/** Report period; the hospital is in the path (`/hospitals/{hospitalId}/reports`). */
 export interface ReportQuery {
-  /** Hospital id. */
-  hospitalId: string;
   /** First Nepal local date (inclusive). */
   from: IsoDate;
   /** Last Nepal local date (inclusive). */
