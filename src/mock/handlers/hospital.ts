@@ -7,6 +7,7 @@ import type {
   CreateHospitalRequest,
   CreateHospitalResultDto,
   CreateStaffRequest,
+  CreateStaffResultDto,
   DepartmentDto,
   HospitalDto,
   ReceptionDeskDto,
@@ -240,7 +241,7 @@ function doctorLinkError(db: MockDb, hospitalId: string, profileId: string | und
 }
 
 /** A doctor whose profile already has a login gets a membership here on that login; its password is never touched. */
-function attachDoctor(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): StaffDto | undefined {
+function attachDoctor(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): CreateStaffResultDto | undefined {
   if (!body?.roles?.includes('DOCTOR') || !body.doctorProfileId) return undefined;
   const existing = ctx.db.memberships.find((m) => m.doctorProfileId === body.doctorProfileId && m.roles.includes('DOCTOR'));
   if (!existing) return undefined;
@@ -255,10 +256,10 @@ function attachDoctor(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest
   const membership: MockMembership = { userId: user.id, hospitalId, roles, deskIds: [], headOfDepartmentIds: [], doctorProfileId: body.doctorProfileId };
   ctx.db.memberships.push(membership);
   audit(ctx, 'CREATE', 'Staff', user.id, undefined, { hospitalId });
-  return toStaffDto(membership, user);
+  return { staff: toStaffDto(membership, user), created: false };
 }
 
-function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): StaffDto {
+function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): CreateStaffResultDto {
   requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
   hospitalOrThrow(ctx.db, hospitalId);
   const attached = attachDoctor(ctx, hospitalId, body);
@@ -286,7 +287,7 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   ctx.db.users.push(user);
   ctx.db.memberships.push(membership);
   audit(ctx, 'CREATE', 'Staff', user.id, undefined, { hospitalId });
-  return toStaffDto(membership, user);
+  return { staff: toStaffDto(membership, user), created: true };
 }
 
 function updateStaff(ctx: MockCtx, hospitalId: string, userId: string, body: UpdateStaffRequest): StaffDto {

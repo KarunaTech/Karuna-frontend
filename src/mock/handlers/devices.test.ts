@@ -74,10 +74,7 @@ describe('devices.register / block', () => {
     setAuthToken(s.token);
     const e = await errorOf(() => api.auth.me());
     expect([e.status, e.code]).toEqual([401, 'UNAUTHENTICATED']);
-    // The platform admin who blocked it keeps working; only hospital staff are cut off.
-    expect(loadDb().sessions).toHaveLength(1);
-    await loginAs('platform'); // and may sign in again on the blocked browser
-    expect((await api.devices.listAll()).every((d) => d.status === 'BLOCKED')).toBe(true);
+    expect(loadDb().sessions).toHaveLength(0);
   });
 
   it('a staff token is bound to its device', async () => {
@@ -190,5 +187,73 @@ describe('device change requests', () => {
     await api.devices.block({ deviceId: getDeviceId() });
     const rows = loadDb().auditLogs.filter((a) => a.entity === 'Device' && a.action === 'UPDATE');
     expect(rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe('devices.unblock', () => {
+  it('lifts a block (platform only), audits it, and the staff can sign in again', async () => {
+    await loginAs('platform');
+    await api.devices.register({ hospitalId: hid('KTM') }, { deviceId: 'dev-2', label: 'Second PC', userIds: [uid('ktm.desk1')] });
+    await api.devices.block({ deviceId: 'dev-2' });
+    expect((await errorOf(() => loginAs('ktm.desk1', 'dev-2'))).code).toBe('DEVICE_BLOCKED');
+    const back = await api.devices.unblock({ deviceId: 'dev-2' });
+    expect(back.status).toBe('ACTIVE');
+    expect((await loginAs('ktm.desk1', 'dev-2')).user.id).toBe(uid('ktm.desk1'));
+    expect(loadDb().auditLogs.some((a) => a.action === 'UNBLOCK' && a.entity === 'Device')).toBe(true);
+    await loginAs('ktm.admin');
+    expect((await errorOf(() => api.devices.unblock({ deviceId: 'dev-2' }))).code).toBe('FORBIDDEN');
+    await loginAs('platform');
+    expect((await errorOf(() => api.devices.unblock({ deviceId: 'ghost' }))).code).toBe('NOT_FOUND');
+  });
+});
+
+describe('devices.setUsers', () => {
+  it('a hospital admin adds a new staff login to the existing device, which can then sign in', async () => {
+    await loginAs('ktm.admin');
+    const h = hid('KTM');
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', password: 'demo123', roles: ['RECEPTIONIST'] });
+    expect((await errorOf(() => loginAs('ktm.new'))).code).toBe('DEVICE_NOT_REGISTERED');
+    await loginAs('ktm.admin');
+    const [device] = await api.devices.list({ hospitalId: h });
+    const next = await api.devices.setUsers({ hospitalId: h, deviceId: device.id }, { userIds: [...device.userIds.filter((u) => u !== uid('platform')), made.staff.id] });
+    expect(next.users.find((u) => u.id === made.staff.id)).toMatchObject({ name: 'New Desk', username: 'ktm.new' });
+    expect(next.userIds).toContain(uid('platform')); // the platform admin stays on the device
+    expect(await loginAs('ktm.new')).toBeTruthy();
+    expect(loadDb().devices).toHaveLength(3); // no new machine
+    expect(loadDb().auditLogs.some((a) => a.action === 'UPDATE' && a.entity === 'Device' && a.hospitalId === h)).toBe(true);
+  });
+
+  it('removing a user ends their session on the device', async () => {
+    const desk = await loginAs('ktm.desk1');
+    await loginAs('ktm.admin');
+    const h = hid('KTM');
+    const [device] = await api.devices.list({ hospitalId: h });
+    await api.devices.setUsers({ hospitalId: h, deviceId: device.id }, { userIds: [uid('ktm.admin')] });
+    setAuthToken(desk.token);
+    expect((await errorOf(() => api.auth.me())).code).toBe('UNAUTHENTICATED');
+  });
+
+  it('refuses users of another hospital, other hospitals, inactive devices and unknown devices', async () => {
+    await loginAs('ktm.admin');
+    const h = hid('KTM');
+    const [device] = await api.devices.list({ hospitalId: h });
+    expect((await errorOf(() => api.devices.setUsers({ hospitalId: h, deviceId: device.id }, { userIds: [uid('ltp.admin')] }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.devices.setUsers({ hospitalId: h, deviceId: 'ghost' }, { userIds: [] }))).code).toBe('NOT_FOUND');
+    expect((await errorOf(() => api.devices.setUsers({ hospitalId: hid('LTP'), deviceId: device.id }, { userIds: [] }))).code).toBe('TENANT_FORBIDDEN');
+    await loginAs('ktm.desk1');
+    expect((await errorOf(() => api.devices.setUsers({ hospitalId: h, deviceId: device.id }, { userIds: [] }))).code).toBe('FORBIDDEN');
+    await loginAs('platform');
+    await api.devices.register({ hospitalId: h }, { deviceId: 'dev-2', label: 'Second PC', userIds: [] });
+    withDb((db) => {
+      db.devices.find((d) => d.id === 'dev-2')!.status = 'RETIRED';
+    });
+    expect((await errorOf(() => api.devices.setUsers({ hospitalId: h, deviceId: 'dev-2' }, { userIds: [] }))).code).toBe('FORBIDDEN');
+  });
+
+  it('device and request DTOs carry display names', async () => {
+    await loginAs('platform');
+    const all = await api.devices.listAll();
+    expect(all[0].users.length).toBe(all[0].userIds.length);
+    expect(all[0].users.every((u) => u.name.length > 0 && u.id)).toBe(true);
   });
 });

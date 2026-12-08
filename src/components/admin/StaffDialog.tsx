@@ -44,7 +44,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   const save = useMutation({
     mutationFn: async () => {
       if (person) {
-        return api.hospital.updateStaff({ hospitalId, userId: person.id }, { name: name.trim(), roles: heads ? [...roles, 'DEPT_HEAD'] : roles });
+        return { staff: await api.hospital.updateStaff({ hospitalId, userId: person.id }, { name: name.trim(), roles: heads ? [...roles, 'DEPT_HEAD'] : roles }), created: true };
       }
       return api.hospital.createStaff({ hospitalId }, {
         name: name.trim(),
@@ -56,17 +56,16 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
         doctorProfileId: roles.includes('DOCTOR') ? doctorProfileId || undefined : undefined,
       });
     },
-    onSuccess: (s) => {
+    onSuccess: ({ staff: s, created }) => {
       refresh();
       if (editing) {
         toast(t('staff.updated', { name: s.name }), 'success');
         onClose();
         return;
       }
-      // The mock (and the backend) attach an existing doctor login to this hospital instead of creating one.
-      const attached = s.username !== username.trim().toLowerCase();
-      toast(t(attached ? 'staff.attachedToast' : 'staff.createdToast', { name: s.name }), 'success');
-      setOutcome({ attached, name: s.name, username: s.username });
+      // The server attaches an existing doctor login to this hospital instead of creating one (created=false).
+      toast(t(created ? 'staff.createdToast' : 'staff.attachedToast', { name: s.name }), 'success');
+      setOutcome({ attached: !created, name: s.name, username: s.username });
     },
   });
 

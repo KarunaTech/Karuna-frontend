@@ -25,6 +25,7 @@ export default function PlatformDevices() {
     queryClient.invalidateQueries({ queryKey: ['platform', 'devices'] });
     queryClient.invalidateQueries({ queryKey: ['platform', 'device-changes'] });
   };
+  // Block, unblock and Reject run inside dialogs that show their own errors; Approve and Unblock show theirs on the page.
   const block = useMutation({
     mutationFn: (deviceId: string) => api.devices.block({ deviceId }),
     onSuccess: () => {
@@ -32,18 +33,26 @@ export default function PlatformDevices() {
       refresh();
     },
   });
-  const review = useMutation({
-    mutationFn: (v: { id: string; decision: DeviceChangeDecision; note?: string }) =>
-      api.devices.reviewChange({ requestId: v.id }, { decision: v.decision, note: v.note || undefined }),
-    onSuccess: (_r, v) => {
-      toast(t(v.decision === 'APPROVE' ? 'devices.approved' : 'devices.rejected'), 'success');
+  const unblock = useMutation({
+    mutationFn: (deviceId: string) => api.devices.unblock({ deviceId }),
+    onSuccess: () => {
+      toast(t('devices.unblocked'), 'success');
       refresh();
     },
   });
+  const reviewWith = (decision: DeviceChangeDecision) => ({
+    mutationFn: (v: { id: string; note?: string }) => api.devices.reviewChange({ requestId: v.id }, { decision, note: v.note || undefined }),
+    onSuccess: () => {
+      toast(t(decision === 'APPROVE' ? 'devices.approved' : 'devices.rejected'), 'success');
+      refresh();
+    },
+  });
+  const approve = useMutation(reviewWith('APPROVE'));
+  const reject = useMutation(reviewWith('REJECT'));
   const pending = (changes.data ?? []).filter((r) => r.status === 'PENDING');
   const rejectAsk = (id: string) => modal.open((close) => (
     <NoteDialog title={t('devices.rejectTitle')} label={t('devices.note')} required={false} danger submitLabel={t('doctors.reject')}
-      onSubmit={(note) => review.mutateAsync({ id, decision: 'REJECT', note })} onClose={close} />
+      onSubmit={(note) => reject.mutateAsync({ id, note })} onClose={close} />
   ));
 
   return (
@@ -55,14 +64,15 @@ export default function PlatformDevices() {
       <div className="toolbar">
         <button className="btn btn-primary" id="register-device" disabled={!hospitals.data} onClick={() => modal.open((close) => <RegisterDeviceDialog hospitals={hospitals.data ?? []} onClose={close} />)}>{t('devices.register')}</button>
       </div>
-      <ErrorText error={devices.error ?? changes.error ?? block.error ?? review.error} />
+      <ErrorText error={devices.error ?? changes.error ?? unblock.error ?? approve.error} />
       <h3 className="list-title">{t('devices.title')}</h3>
       <div className="panel">
         <DeviceTable
           devices={devices.data ?? []}
           hospitalName={hospitalName}
-          userName={(id) => id}
-          actions={(d) => d.status !== 'BLOCKED' && (
+          actions={(d) => d.status === 'BLOCKED' ? (
+            <button className="btn btn-outline btn-sm" data-unblock disabled={unblock.isPending} onClick={() => unblock.mutate(d.id)}>{t('devices.unblock')}</button>
+          ) : d.status === 'ACTIVE' && (
             <button className="btn btn-danger-ghost btn-sm" data-block onClick={() => modal.open((close) => (
               <ConfirmAction title={t('devices.blockTitle')} message={t('devices.blockMessage', { label: d.label })} confirmLabel={t('devices.block')} confirmId="block-confirm"
                 onConfirm={() => block.mutateAsync(d.id)} onClose={close} />
@@ -75,10 +85,9 @@ export default function PlatformDevices() {
         <ChangeTable
           requests={changes.data ?? []}
           hospitalName={hospitalName}
-          userName={(id) => id}
           actions={(r) => r.status === 'PENDING' && (
             <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn btn-primary btn-sm" data-approve disabled={review.isPending} onClick={() => review.mutate({ id: r.id, decision: 'APPROVE' })}>{t('doctors.approve')}</button>
+              <button className="btn btn-primary btn-sm" data-approve disabled={approve.isPending} onClick={() => approve.mutate({ id: r.id })}>{t('doctors.approve')}</button>
               <button className="btn btn-danger-ghost btn-sm" data-reject onClick={() => rejectAsk(r.id)}>{t('doctors.reject')}</button>
             </div>
           )}

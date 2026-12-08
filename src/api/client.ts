@@ -32,6 +32,7 @@ import type {
   CreateHospitalResultDto,
   CreatePatientRequest,
   CreateStaffRequest,
+  CreateStaffResultDto,
   DepartmentDoctorDto,
   DepartmentDto,
   DeskAppointmentsQuery,
@@ -91,6 +92,7 @@ import type {
   SaveNoteRequest,
   SavePrescriptionRequest,
   SessionDto,
+  SetDeviceUsersRequest,
   SetDeskDepartmentsRequest,
   SetStatusRequest,
   SlotHoldDto,
@@ -122,6 +124,8 @@ export interface ApiMap {
     list(params: { hospitalId: string }, query?: DeviceQuery): Promise<DeviceDto[]>;
     register(params: { hospitalId: string }, body: RegisterDeviceRequest): Promise<DeviceDto>;
     block(params: { deviceId: string }): Promise<DeviceDto>;
+    unblock(params: { deviceId: string }): Promise<DeviceDto>;
+    setUsers(params: { hospitalId: string; deviceId: string }, body: SetDeviceUsersRequest): Promise<DeviceDto>;
     requestChange(params: { hospitalId: string }, body: CreateDeviceChangeRequest): Promise<DeviceChangeRequestDto>;
     listChangeRequests(params: { hospitalId: string }, query?: DeviceChangeQuery): Promise<DeviceChangeRequestDto[]>;
     listAll(query?: DeviceQuery): Promise<DeviceDto[]>;
@@ -141,7 +145,7 @@ export interface ApiMap {
     updateDesk(params: { hospitalId: string; deskId: string }, body: UpdateDeskRequest): Promise<ReceptionDeskDto>;
     setDeskDepartments(params: { hospitalId: string; deskId: string }, body: SetDeskDepartmentsRequest): Promise<ReceptionDeskDto>;
     listStaff(params: { hospitalId: string }): Promise<StaffDto[]>;
-    createStaff(params: { hospitalId: string }, body: CreateStaffRequest): Promise<StaffDto>;
+    createStaff(params: { hospitalId: string }, body: CreateStaffRequest): Promise<CreateStaffResultDto>;
     updateStaff(params: { hospitalId: string; userId: string }, body: UpdateStaffRequest): Promise<StaffDto>;
     assignDesks(params: { hospitalId: string; userId: string }, body: AssignDesksRequest): Promise<StaffDto>;
   };

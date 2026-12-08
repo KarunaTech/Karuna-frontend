@@ -152,7 +152,9 @@ describe('desks', () => {
     await loginAs('pkr.head.peds');
     await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d2.id }, { departmentIds: [peds] });
     await loginAs('pkr.admin');
-    const staff = await api.hospital.createStaff({ hospitalId: h }, { name: 'Test Receptionist', username: 'pkr.test', password: 'secret123', roles: ['RECEPTIONIST'], deskIds: [d1.id, d2.id] });
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'Test Receptionist', username: 'pkr.test', password: 'secret123', roles: ['RECEPTIONIST'], deskIds: [d1.id, d2.id] });
+    expect(made.created).toBe(true);
+    const staff = made.staff;
     expect(staff.deskIds).toEqual([d1.id, d2.id]);
     expect(visibleDepartmentIds(loadDb(), staff.id, h).sort()).toEqual([gm, ent, peds].sort());
     const only2 = await api.hospital.assignDesks({ hospitalId: h, userId: staff.id }, { deskIds: [d2.id] });
@@ -166,7 +168,9 @@ describe('staff', () => {
   it('creates, lists and updates staff; DEPT_HEAD can only come from appointHead', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
-    const s = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Pharmacist', username: 'KTM.pharma2', password: 'secret123', roles: ['PHARMACIST'], phone: '9800000000' });
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Pharmacist', username: 'KTM.pharma2', password: 'secret123', roles: ['PHARMACIST'], phone: '9800000000' });
+    expect(made.created).toBe(true);
+    const s = made.staff;
     expect(s).toMatchObject({ hospitalId: h, username: 'ktm.pharma2', roles: ['PHARMACIST'], active: true, deskIds: [] });
     expect(JSON.stringify(s)).not.toContain('secret123');
     expect((await api.hospital.listStaff({ hospitalId: h })).some((x) => x.id === s.id)).toBe(true);
@@ -197,7 +201,9 @@ describe('staff', () => {
     await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
     await loginAs('ltp.admin');
     const body = { name: 'Other Name', username: 'hijack', password: 'newpass99', roles: ['DOCTOR' as const], doctorProfileId: 'dp-poudel' };
-    const staff = await api.hospital.createStaff({ hospitalId: hid('LTP') }, body);
+    const result = await api.hospital.createStaff({ hospitalId: hid('LTP') }, body);
+    expect(result.created).toBe(false); // attached, not created: the typed username and password were ignored
+    const staff = result.staff;
     expect(staff).toMatchObject({ id: uidOf('dr.poudel'), hospitalId: hid('LTP'), username: 'dr.poudel', roles: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
     const db = loadDb();
     expect(db.users.some((u) => u.username === 'hijack')).toBe(false);
@@ -206,6 +212,15 @@ describe('staff', () => {
     const s = await loginAs('dr.poudel'); // the old password still works
     expect(s.memberships.map((m) => m.hospitalId).sort()).toEqual([hid('KTM'), hid('LTP')].sort());
     expect((await errorOf(() => loginAs('hijack'))).code).toBe('UNAUTHENTICATED');
+  });
+
+  it('typing the real username of an existing doctor login still reports created=false', async () => {
+    await loginAs('ltp.head.gm');
+    await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
+    await loginAs('ltp.admin');
+    const r = await api.hospital.createStaff({ hospitalId: hid('LTP') }, { name: 'Dr. Bikash Poudel', username: 'dr.poudel', password: 'wrong-pass', roles: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
+    expect(r.created).toBe(false);
+    expect(loadDb().users.find((u) => u.username === 'dr.poudel')).toMatchObject({ password: 'demo123' });
   });
 
   it('deactivating staff is per hospital', async () => {

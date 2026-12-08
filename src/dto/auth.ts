@@ -100,6 +100,24 @@ export interface DeviceDto {
   registeredAt: IsoInstant;
   /** Staff users allowed to log in from this device. */
   userIds: string[];
+  /** The same users with display names, for screens. */
+  users: DeviceUserDto[];
+}
+
+/** A staff user listed on a device. */
+export interface DeviceUserDto {
+  /** User id. */
+  id: string;
+  /** Display name. */
+  name: string;
+  /** Login username. */
+  username: string;
+}
+
+/** Sets which staff of the hospital use a device. Adds no new machine: the device must already be active at the hospital. */
+export interface SetDeviceUsersRequest {
+  /** Full list of user ids after the change (each a member of the hospital in the path). */
+  userIds: string[];
 }
 
 /** Registers a device for a hospital. */
@@ -126,6 +144,8 @@ export interface DeviceChangeRequestDto {
   hospitalId: string;
   /** Staff user whose device changes. */
   userId: string;
+  /** Display name of that user. */
+  userName: string;
   /** Device being replaced. */
   oldDeviceId: string;
   /** Device id of the new browser. */

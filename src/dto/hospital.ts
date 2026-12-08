@@ -162,6 +162,14 @@ export interface CreateStaffRequest {
   doctorProfileId?: string;
 }
 
+/** Result of creating a staff login. */
+export interface CreateStaffResultDto {
+  /** The staff member in this hospital. */
+  staff: StaffDto;
+  /** True when a new login was created; false when an existing doctor login was attached to this hospital (its username and password were kept and the request's were ignored). */
+  created: boolean;
+}
+
 /** Changes a staff member's name, roles or active flag. */
 export interface UpdateStaffRequest {
   /** New display name. */
