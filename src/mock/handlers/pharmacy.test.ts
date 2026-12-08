@@ -60,6 +60,8 @@ describe('pharmacy', () => {
     const batches = loadDb().batches.filter((b) => b.medicineId === med.id);
     const moves = loadDb().movements.filter((m) => m.reason === 'DISPENSE' && batches.some((b) => b.id === m.batchId));
     expect(moves.map((m) => m.delta).sort((a, b) => a - b)).toEqual([-10, -5]);
+    expect(res.allocations.map((a) => [a.batchNo, a.qty])).toEqual([['SOON', 10], ['LATE', 5]]);
+    expect(res.allocations[0]).toMatchObject({ medicineId: med.id, expiry: expect.any(String) });
     expect(res.order.status).toBe('DISPENSED');
     expect(res.order.invoiceId).toBe(res.invoice.id);
     const line = res.invoice.lines.find((l) => l.kind === 'MEDICINE')!;

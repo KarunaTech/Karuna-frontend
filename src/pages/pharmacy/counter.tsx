@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { api } from '@/api';
 import ErrorText from '@/components/ErrorText';
 import PharmacyPage, { useMedicines } from '@/components/pharmacy/PharmacyPage';
-import { DispenseResult, dispenseWithAllocation, type DispenseOutcome } from '@/components/pharmacy/dispense';
+import { DispenseResult } from '@/components/pharmacy/dispense';
 import RxBadge from '@/components/pharmacy/RxBadge';
 import PatientPicker from '@/components/reception/PatientPicker';
 import { useToast } from '@/components/Toast';
-import type { PatientDto } from '@/dto';
+import type { DispenseResultDto, PatientDto } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { formatNpr } from '@/lib/money';
@@ -21,13 +21,13 @@ function Counter() {
   const [patient, setPatient] = useState<PatientDto | null>(null);
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState<{ medicineId: string; qty: string }[]>([]);
-  const [outcome, setOutcome] = useState<DispenseOutcome | null>(null);
+  const [outcome, setOutcome] = useState<DispenseResultDto | null>(null);
   const meds = medicines.data ?? [];
   const q = search.trim().toLowerCase();
   const found = q ? meds.filter((m) => m.name.toLowerCase().includes(q) && !lines.some((l) => l.medicineId === m.id)).slice(0, 8) : [];
 
   const sell = useMutation({
-    mutationFn: () => dispenseWithAllocation(hospitalId, () => api.pharmacy.dispenseOverCounter({ hospitalId }, { patientId: patient?.id, lines: lines.map((l) => ({ medicineId: l.medicineId, qty: Number(l.qty) })) })),
+    mutationFn: () => api.pharmacy.dispenseOverCounter({ hospitalId }, { patientId: patient?.id, lines: lines.map((l) => ({ medicineId: l.medicineId, qty: Number(l.qty) })) }),
     onSuccess: (r) => {
       setOutcome(r);
       setLines([]);
@@ -83,7 +83,7 @@ function Counter() {
           <button type="button" id="counter-sell" className="btn btn-primary" disabled={sell.isPending || !patient || lines.length === 0} onClick={() => sell.mutate()}>{t('counter.sell')}</button>
         </div>
       </div>
-      {outcome && <DispenseResult outcome={outcome} medicines={meds} />}
+      {outcome && <DispenseResult result={outcome} medicines={meds} />}
     </>
   );
 }

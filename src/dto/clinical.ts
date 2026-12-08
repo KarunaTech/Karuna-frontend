@@ -6,7 +6,7 @@ export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 /** Lab order state. */
 export type LabOrderStatus = 'ORDERED' | 'RESULTED';
 
-/** A patient; one account across all hospitals. A hospital may read a patient by id only once the patient has an appointment or visit there (otherwise NOT_FOUND). */
+/** A patient; one account across all hospitals. A hospital may read a patient by id only once the patient has an appointment, visit, invoice or medicine order there (otherwise NOT_FOUND). */
 export interface PatientDto {
   /** Patient id (equals the patient's `UserDto.id`). */
   id: string;
@@ -280,6 +280,8 @@ export interface PatientHistoryDto {
   patient: PatientDto;
   /** Visits, newest first. */
   visits: VisitSummaryDto[];
+  /** Other hospitals whose records are readable because the patient has an active consent for the asking hospital. Empty means no consent (only the asking hospital's visits are returned); non-empty with no visits from them means consent exists but nothing was recorded elsewhere. */
+  sharedFromHospitalIds: string[];
 }
 
 /** One past visit with its clinical content. */

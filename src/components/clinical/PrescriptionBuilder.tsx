@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api } from '@/api';
 import type { MedicineDto, PrescriptionDto, PrescriptionLineDto } from '@/dto';
 import { t } from '@/i18n';
+import { useReportDirty, type DirtyReporter } from './dirty';
 import ErrorText from '../ErrorText';
 import RxBadge from '../pharmacy/RxBadge';
 import { useVisitAction } from './useVisitAction';
@@ -12,7 +13,7 @@ type Line = { medicineId: string; dose: string; frequency: string; days: string;
 
 const fromDto = (l: PrescriptionLineDto): Line => ({ medicineId: l.medicineId, dose: l.dose, frequency: l.frequency, days: String(l.days), qty: String(l.qty) });
 
-export default function PrescriptionBuilder({ hospitalId, visitId, prescription, closed }: { hospitalId: string; visitId: string; prescription?: PrescriptionDto; closed: boolean }) {
+export default function PrescriptionBuilder({ hospitalId, visitId, prescription, closed, onDirty }: { hospitalId: string; visitId: string; prescription?: PrescriptionDto; closed: boolean; onDirty?: DirtyReporter }) {
   const medicines = useQuery({ queryKey: ['hospital', hospitalId, 'medicines'], queryFn: () => api.pharmacy.listMedicines({ hospitalId }) });
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState<Line[]>(() => (prescription?.lines ?? []).map(fromDto));
@@ -21,6 +22,10 @@ export default function PrescriptionBuilder({ hospitalId, visitId, prescription,
     () => api.clinical.savePrescription({ visitId }, { lines: lines.map((l) => ({ medicineId: l.medicineId, dose: l.dose, frequency: l.frequency, days: Number(l.days), qty: Number(l.qty) })) }),
     () => t('visit.rxSaved'),
   );
+  const saved = (prescription?.lines ?? []).map(fromDto);
+  useReportDirty(onDirty, !closed && JSON.stringify(lines) !== JSON.stringify(saved));
+  // A closed visit shows only what was saved, never the local draft.
+  const shown = closed ? saved : lines;
   const all = medicines.data ?? [];
   const byId = new Map(all.map((m) => [m.id, m]));
   const q = search.trim().toLowerCase();
@@ -50,8 +55,8 @@ export default function PrescriptionBuilder({ hospitalId, visitId, prescription,
           )}
         </>
       )}
-      {lines.length === 0 && <p className="muted">{t('visit.rxNone')}</p>}
-      {lines.map((l) => {
+      {shown.length === 0 && <p className="muted">{t('visit.rxNone')}</p>}
+      {shown.map((l) => {
         const m = byId.get(l.medicineId);
         return (
           <div key={l.medicineId} className="panel" data-rx-line={l.medicineId} style={{ marginTop: 10 }}>

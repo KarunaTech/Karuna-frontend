@@ -168,4 +168,20 @@ export interface DispenseResultDto {
   order: MedicineOrderDto;
   /** Invoice for the medicines. */
   invoice: InvoiceDto;
+  /** Which batches the stock was taken from, first-expiry-first. */
+  allocations: DispenseAllocationDto[];
+}
+
+/** Units taken from one batch while dispensing. */
+export interface DispenseAllocationDto {
+  /** Batch id. */
+  batchId: string;
+  /** Supplier batch number. */
+  batchNo: string;
+  /** Medicine id. */
+  medicineId: string;
+  /** Batch expiry date. */
+  expiry: IsoDate;
+  /** Units taken. */
+  qty: number;
 }

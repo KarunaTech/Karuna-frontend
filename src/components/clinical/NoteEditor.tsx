@@ -3,18 +3,20 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '@/api';
 import { t } from '@/i18n';
+import { useReportDirty, type DirtyReporter } from './dirty';
 import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
 import ErrorText from '../ErrorText';
 import { useVisitAction } from './useVisitAction';
 
-export default function NoteEditor({ hospitalId, visitId, closed }: { hospitalId: string; visitId: string; closed: boolean }) {
+export default function NoteEditor({ hospitalId, visitId, closed, onDirty }: { hospitalId: string; visitId: string; closed: boolean; onDirty?: DirtyReporter }) {
   const versions = useQuery({ queryKey: ['hospital', hospitalId, 'visit', visitId, 'notes'], queryFn: () => api.clinical.noteVersions({ visitId }) });
   const list = versions.data ?? [];
   const latest = list[0];
   // The draft starts from the latest version and is then the doctor's own until a save.
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? latest?.text ?? '';
-  const save = useVisitAction(hospitalId, (body: string) => api.clinical.saveNote({ visitId }, { text: body }), (n) => t('visit.noteSaved', { n: n.version }), () => setDraft(null));
+  const save = useVisitAction(hospitalId, (body: string) => api.clinical.saveNote({ visitId }, { text: body }), (n) => t('visit.noteSaved', { n: n.version }), (n) => setDraft((d) => (d === n.text ? null : d))); // text typed while the save was pending stays
+  useReportDirty(onDirty, !closed && draft !== null && draft !== (latest?.text ?? ''));
 
   return (
     <div>

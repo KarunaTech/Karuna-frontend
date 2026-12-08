@@ -215,7 +215,8 @@ function commitDispense(ctx: MockCtx, order: MedicineOrderDto, wanted: { medicin
   audit(ctx, newOrder ? 'CREATE' : 'UPDATE', 'MedicineOrder', order.id, order.patientId, extra);
   for (const t of takes) audit(ctx, 'UPDATE', 'StockBatch', t.batch.id, undefined, extra);
   audit(ctx, created ? 'CREATE' : 'UPDATE', 'Invoice', invoice.id, order.patientId, extra);
-  return { order, invoice };
+  const allocations = takes.map((x) => ({ batchId: x.batch.id, batchNo: x.batch.batchNo, medicineId: x.batch.medicineId, expiry: x.batch.expiry, qty: x.qty }));
+  return { order, invoice, allocations };
 }
 
 function dispense(ctx: MockCtx, orderId: string): DispenseResultDto {

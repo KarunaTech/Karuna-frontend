@@ -294,21 +294,23 @@ function summarise(db: MockDb, visit: VisitDto): VisitSummaryDto {
   return summary;
 }
 
-function historyOf(db: MockDb, patientId: string, allowed: (visit: VisitDto) => boolean): PatientHistoryDto {
+function historyOf(db: MockDb, patientId: string, allowed: (visit: VisitDto) => boolean, sharedFromHospitalIds: string[] = []): PatientHistoryDto {
   const patient = db.patients.find((p) => p.id === patientId);
   if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
   const visits = db.visits
     .filter((v) => v.patientId === patientId && allowed(v))
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     .map((v) => summarise(db, v));
-  return { patient, visits };
+  return { patient, visits, sharedFromHospitalIds };
 }
 
 /** Controller rule 4: own-hospital visits always; other hospitals only under an active consent granted to this hospital. */
 function patientHistory(ctx: MockCtx, hospitalId: string, patientId: string): PatientHistoryDto {
   requireRoleIn(ctx, hospitalId, 'DOCTOR');
   const shared = ctx.db.consents.some((c) => c.patientId === patientId && c.grantedToHospitalId === hospitalId && c.active);
-  const history = historyOf(ctx.db, patientId, (v) => v.hospitalId === hospitalId || shared);
+  // An active consent covers the patient's records at every other hospital; no consent means an empty list.
+  const sharedFrom = shared ? ctx.db.hospitals.filter((h) => h.id !== hospitalId).map((h) => h.id) : [];
+  const history = historyOf(ctx.db, patientId, (v) => v.hospitalId === hospitalId || shared, sharedFrom);
   audit(ctx, 'READ', 'PatientHistory', patientId, patientId, { hospitalId });
   return history;
 }

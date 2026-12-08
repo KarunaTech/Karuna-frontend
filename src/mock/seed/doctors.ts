@@ -47,7 +47,7 @@ const DOCTORS: DoctorSpec[] = [
   { surname: 'adhikari', name: 'Dr. Sunita Adhikari', nmc: '6310', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
     assignments: [
       { hospital: 'KTM', dept: 'gm', feePaisa: 60000, mode: 'SLOT', schedule: sched(['SUNDAY', 'MONDAY', 'WEDNESDAY', 'FRIDAY'], slot('09:00', '13:00', 15)) },
-      { hospital: 'LTP', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(TT, slot('14:00', '17:00', 15)) },
+      { hospital: 'LTP', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(['MONDAY', 'TUESDAY', 'THURSDAY'], slot('14:00', '17:00', 15)) },
     ] },
   { surname: 'poudel', name: 'Dr. Bikash Poudel', nmc: '10234', qualifications: 'MBBS, MD (Internal Medicine)', specialty: 'General Physician', status: 'APPROVED',
     assignments: [{ hospital: 'KTM', dept: 'gm', feePaisa: 50000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('10:00', '14:00', 30)) }] },

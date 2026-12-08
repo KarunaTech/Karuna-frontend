@@ -214,6 +214,7 @@ describe('history and consent', () => {
     const own = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' });
     expect(own.patient.id).toBe('pt-2');
     expect(own.visits).toEqual([]);
+    expect(own.sharedFromHospitalIds).toEqual([]);
 
     await asPatient('9851100002');
     const consent = await api.clinical.grantConsent({ hospitalId: 'hos-ktm' });
@@ -221,6 +222,8 @@ describe('history and consent', () => {
     await loginAs('dr.shrestha');
     const shared = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' });
     expect(shared.visits).toHaveLength(2);
+    expect(shared.sharedFromHospitalIds).toEqual(expect.arrayContaining(['hos-ltp']));
+    expect(shared.sharedFromHospitalIds).not.toContain('hos-ktm');
     expect(new Set(hospitalsOf(shared))).toEqual(new Set(['hos-ltp']));
     expect(shared.visits[0].hospitalName).toBeTruthy();
     expect(shared.visits[0].visit.startedAt >= shared.visits[1].visit.startedAt).toBe(true);
