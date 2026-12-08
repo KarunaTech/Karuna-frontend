@@ -327,6 +327,108 @@ try {
   await page.goto(`${BASE}/platform`);
   await page.waitForURL('**/hospital', { timeout: 15000 });
   console.log('ok: hospital admin pages load and platform pages are closed to them');
+
+  // ---- Task 12: department head and reception portals. A fixed Monday noon keeps Dr. Rai's ENT session open. ----
+  await context.addInitScript(() => { globalThis.__karunNow = () => new Date('2026-12-07T07:00:00.000Z'); });
+  const signOut = async (pg) => {
+    await pg.click('#logout');
+    await pg.waitForURL('**/login', { timeout: 15000 });
+  };
+  // Receptionist books a walk-in for Ramesh Koirala with Dr. Rai (ENT) and pays `method`; ends on the slip.
+  const bookWalkIn = async (pg, method) => {
+    await pg.goto(`${BASE}/reception/book`);
+    await pg.fill('#patient-search input[name=query]', '9841100001');
+    await pg.click('#patient-find');
+    await pg.locator('[data-patient]').first().click({ timeout: 15000 });
+    await pg.locator('#book-dept option[value="dep-pkr-ent"]').waitFor({ state: 'attached', timeout: 15000 });
+    await pg.selectOption('#book-dept', 'dep-pkr-ent');
+    await pg.locator('[data-assignment="as-rai-1"]').click({ timeout: 15000 });
+    await pg.locator('#picker .slot:not([disabled])').first().click({ timeout: 15000 });
+    await pg.locator(`input[name=method][value=${method}]`).check();
+    await pg.click('#book-confirm');
+    await pg.locator('.slip').waitFor({ timeout: 15000 });
+  };
+
+  // 16. Head creates a doctor (new NMC number), sets fee and schedule, submits; platform approves; patients find the doctor.
+  await freshDemo(page);
+  await staffLogin(page, 'pkr.head.gm');
+  await page.waitForURL('**/department', { timeout: 30000 });
+  await page.click('#new-doctor');
+  await page.fill('#nmc-form input[name=nmc]', '99999');
+  await page.click('#nmc-find');
+  await page.getByText(en['doctor.nmcNotFound']).waitFor({ timeout: 15000 });
+  await page.fill('#doctor-form input[name=name]', 'Dr. Smoke Test');
+  await page.fill('#doctor-form input[name=qualifications]', 'MBBS');
+  await page.fill('#doctor-form input[name=specialty]', 'Physician');
+  await page.click('#doctor-save');
+  const mine = page.locator('[data-doctor-row]', { hasText: 'Dr. Smoke Test' });
+  await mine.waitFor({ timeout: 15000 });
+  await mine.locator('[data-schedule]').click();
+  await page.fill('#schedule-form input[name=fee]', '600');
+  for (const d of ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']) await page.check(`#schedule-form input[name=day-${d}]`);
+  await page.check('#schedule-form input[name=active]');
+  await page.click('#schedule-save');
+  await page.getByText(en['schedule.saved']).first().waitFor({ timeout: 15000 });
+  await mine.locator('[data-submit]').click();
+  await mine.locator('[data-profile-status]', { hasText: en['dprofile.PENDING'] }).waitFor({ timeout: 15000 });
+  await shots(page, 'department');
+  await signOut(page);
+  await staffLogin(page, 'platform');
+  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.goto(`${BASE}/platform/doctors`);
+  await page.locator('[data-doctor]', { hasText: 'Dr. Smoke Test' }).locator('[data-approve]').click({ timeout: 15000 });
+  await page.locator('[data-doctor]', { hasText: 'Dr. Smoke Test' }).waitFor({ state: 'detached', timeout: 15000 });
+  await page.click('#logout');
+  await page.goto(`${BASE}/doctors`);
+  await page.fill('#f-q', 'Smoke');
+  await page.click('#finder button[type=submit]');
+  await page.locator('#f-results .doc-result').first().waitFor({ timeout: 15000 });
+  if (!(await page.locator('#f-results').innerText()).includes('Dr. Smoke Test')) throw new Error('new doctor missing from patient search');
+  console.log('ok: head creates a doctor, platform approves, patients can book them');
+
+  // 17 + 18. A desk books a walk-in with cash and the invoice is PAID; the head then unlinks ENT from desk 1 and that desk no longer sees ENT.
+  await freshDemo(page);
+  await staffLogin(page, 'pkr.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await bookWalkIn(page, 'CASH');
+  if (!(await page.locator('.slip').innerText()).includes(en['invoice.PAID'])) throw new Error('cash walk-in slip should show a paid invoice');
+  await page.goto(`${BASE}/reception/billing`);
+  await page.locator('[data-invoice]', { hasText: 'Ramesh Koirala' }).getByText(en['invoice.PAID']).first().waitFor({ timeout: 15000 });
+  console.log('ok: walk-in cash booking records the payment and the invoice is PAID');
+  await page.goto(`${BASE}/reception`);
+  await page.locator('[data-appt]', { hasText: 'Dr. Nirmala Rai' }).waitFor({ timeout: 15000 });
+  await signOut(page);
+  await staffLogin(page, 'pkr.head.ent');
+  await page.waitForURL('**/department', { timeout: 30000 });
+  await page.goto(`${BASE}/department/desks`);
+  const deskA = page.locator('[data-desk="desk-pkr-1"]');
+  await deskA.waitFor({ timeout: 15000 });
+  await deskA.locator('input[name=dept][value="dep-pkr-ent"]').uncheck();
+  await deskA.locator('[data-save-desk]').click();
+  await page.getByText(en['deskLinks.saved']).first().waitFor({ timeout: 15000 });
+  await signOut(page);
+  await staffLogin(page, 'pkr.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.getByText(en['reception.noneToday']).waitFor({ timeout: 15000 });
+  if ((await page.locator('[data-appt]').count()) !== 0) throw new Error('desk 1 still lists ENT appointments');
+  console.log('ok: unlinking ENT hides its appointments from the desk-1 receptionist');
+
+  // 19. Check-in, then call next moves the patient to "with doctor" on the live queue.
+  await freshDemo(page);
+  await staffLogin(page, 'pkr.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await bookWalkIn(page, 'CASH');
+  await page.goto(`${BASE}/reception`);
+  await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-checkin]').click({ timeout: 15000 });
+  await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).getByText(en['status.CHECKED_IN']).waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/reception/queue`);
+  const queue = page.locator('[data-queue="as-rai-1"]');
+  await queue.getByText('Ramesh Koirala').waitFor({ timeout: 15000 });
+  await queue.locator('[data-call-next]').click();
+  await queue.locator('[data-with-doctor]').getByText('Ramesh Koirala').waitFor({ timeout: 15000 });
+  await queue.locator('[data-with-doctor]').getByText(en['status.IN_CONSULTATION']).first().waitFor({ timeout: 15000 });
+  await shots(page, 'reception-queue');
+  console.log('ok: check-in then call next moves the patient to with doctor');
 } catch (e) {
   failed = true;
   console.error(`FAIL: ${e.message}`);

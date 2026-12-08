@@ -8,12 +8,13 @@ import { clinicalHandlers } from './handlers/clinical';
 import { deviceHandlers } from './handlers/devices';
 import { doctorHandlers } from './handlers/doctor';
 import { hospitalHandlers } from './handlers/hospital';
+import { patientHandlers } from './handlers/patients';
 import { pharmacyHandlers } from './handlers/pharmacy';
 import { registerHandlers } from './router';
 
 /** Registers all mock handlers (later tasks add their handler files here). */
 export function registerMockHandlers(): void {
-  registerHandlers({ ...authHandlers, ...deviceHandlers, ...hospitalHandlers, ...doctorHandlers, ...bookingHandlers, ...billingHandlers, ...clinicalHandlers, ...pharmacyHandlers, ...adminHandlers });
+  registerHandlers({ ...authHandlers, ...deviceHandlers, ...hospitalHandlers, ...doctorHandlers, ...bookingHandlers, ...billingHandlers, ...clinicalHandlers, ...pharmacyHandlers, ...adminHandlers, ...patientHandlers });
 }
 
 registerMockHandlers();
