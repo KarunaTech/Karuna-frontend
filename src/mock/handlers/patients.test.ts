@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { api } from '../../api/client';
+import { saveDb } from '../db';
 import { errorOf, loadDb, loginAs, setupMock } from '../testing';
 
 beforeEach(() => setupMock());
@@ -46,5 +47,42 @@ describe('patients', () => {
   it('get of an unknown patient is NOT_FOUND', async () => {
     await loginAs('ktm.desk1');
     expect((await errorOf(() => api.patients.get({ hospitalId: 'hos-ktm', patientId: 'nope' }))).code).toBe('NOT_FOUND');
+  });
+});
+
+describe('patient privacy', () => {
+  async function seenOnlyAtPkr() {
+    await loginAs('pkr.desk1');
+    const p = await api.patients.create({ hospitalId: 'hos-pkr' }, { name: 'Zebulon Quill', phone: '9800000077' });
+    const db = loadDb();
+    const appt = { ...db.appointments[0], id: 'appt-x', hospitalId: 'hos-pkr', patientId: p.id };
+    db.appointments.push(appt);
+    saveDb(db);
+    return p;
+  }
+
+  it('a name search lists only patients seen at the asking hospital; the exact phone finds anyone', async () => {
+    const p = await seenOnlyAtPkr();
+    await loginAs('ktm.desk1');
+    expect((await api.patients.search({ hospitalId: 'hos-ktm' }, { q: 'zebulon' })).items).toHaveLength(0);
+    expect((await api.patients.search({ hospitalId: 'hos-ktm' }, { phone: '98000' })).items).toHaveLength(0);
+    expect((await api.patients.search({ hospitalId: 'hos-ktm' }, { phone: '9800000077' })).items.map((x) => x.id)).toEqual([p.id]);
+    await loginAs('pkr.desk1');
+    expect((await api.patients.search({ hospitalId: 'hos-pkr' }, { q: 'zebulon' })).items.map((x) => x.id)).toEqual([p.id]);
+  });
+
+  it('too short queries are VALIDATION', async () => {
+    await loginAs('ktm.desk1');
+    expect((await errorOf(() => api.patients.search({ hospitalId: 'hos-ktm' }, { q: 'a' }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.patients.search({ hospitalId: 'hos-ktm' }, { phone: '9' }))).code).toBe('VALIDATION');
+  });
+
+  it('search and get write audit rows with the hospital', async () => {
+    await loginAs('ktm.desk1');
+    await api.patients.search({ hospitalId: 'hos-ktm' }, { phone: '9841100001' });
+    await api.patients.get({ hospitalId: 'hos-ktm', patientId: 'pt-1' });
+    const rows = loadDb().auditLogs.filter((a) => a.entity === 'Patient' && a.hospitalId === 'hos-ktm');
+    expect(rows.some((a) => a.action === 'SEARCH')).toBe(true);
+    expect(rows.some((a) => a.action === 'READ' && a.entityId === 'pt-1')).toBe(true);
   });
 });

@@ -36,6 +36,13 @@ function Today({ desk }: { desk: ReceptionDeskDto }) {
     enabled: !!date,
     refetchInterval: LIVE_MS,
   });
+  // Counts come from the whole day of this desk, not from the filtered page below.
+  const day = useQuery({
+    queryKey: ['hospital', hospitalId, 'desk-appointments', desk.id, date, 'all-for-counts'],
+    queryFn: () => api.booking.deskAppointments({ hospitalId }, { date, deskId: desk.id, size: 100 }),
+    enabled: !!date,
+    refetchInterval: LIVE_MS,
+  });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
   const checkIn = useMutation({
     mutationFn: (a: AppointmentDto) => api.booking.checkIn({ appointmentId: a.id }),
@@ -52,7 +59,7 @@ function Today({ desk }: { desk: ReceptionDeskDto }) {
     },
   });
   const rows = list.data?.items ?? [];
-  const count = (s: AppointmentStatus) => rows.filter((a) => a.status === s).length;
+  const count = (s: AppointmentStatus) => (day.data?.items ?? []).filter((a) => a.status === s).length;
 
   return (
     <>

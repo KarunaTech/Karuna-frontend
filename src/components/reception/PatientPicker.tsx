@@ -59,6 +59,7 @@ export default function PatientPicker({ onPick }: { onPick: (p: PatientDto) => v
         <button type="submit" id="patient-find" className="btn btn-primary" disabled={!query.trim() || find.isPending}>{t('patient.find')}</button>
         <button type="button" id="new-patient" className="btn btn-ghost" onClick={startCreate}>{t('patient.new')}</button>
       </form>
+      <p className="muted small">{t('patient.searchHint')}</p>
       <ErrorText error={find.error} />
       {results && (
         <div className="chips" id="patient-results">

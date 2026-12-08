@@ -50,7 +50,7 @@ function Doctors({ department }: { department: DepartmentDto }) {
                     <td>{profile.nmcNumber}</td>
                     <td>
                       <span className={`badge ${STATUS_CLASS[profile.status]}`} data-profile-status>{t(`dprofile.${profile.status}`)}</span>
-                      {' '}<span className={`badge ${assignment.active ? 'b-green' : 'b-gray'}`}>{assignment.active ? t('doctor.bookable') : t('doctor.notBookable')}</span>
+                      {' '}<span className={`badge ${assignment.active && profile.status === 'APPROVED' ? 'b-green' : assignment.active ? 'b-amber' : 'b-gray'}`}>{assignment.active ? t(profile.status === 'APPROVED' ? 'doctor.bookable' : 'doctor.awaitingApproval') : t('doctor.notBookable')}</span>
                       {profile.reviewNote && <><br /><small className="muted">{t('doctor.reviewNote')}: {profile.reviewNote}</small></>}
                     </td>
                     <td>{formatNpr(assignment.feePaisa)} · {t(`schedule.mode.${assignment.mode}`)}<br /><small className="muted">{scheduleText(assignment.schedule)}</small></td>
