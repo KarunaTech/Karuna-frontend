@@ -257,7 +257,7 @@ export const ENDPOINT_LIST = [
   { id: 'patients.create', method: 'POST', path: '/hospitals/{hospitalId}/patients', request: 'CreatePatientRequest', response: 'PatientDto', roles: [RC],
     summary: 'Registers a patient at a hospital desk. Phone already registered → 422 VALIDATION.' },
   { id: 'patients.get', method: 'GET', path: '/hospitals/{hospitalId}/patients/{patientId}', response: 'PatientDto', roles: [RC, DR, PH],
-    summary: 'Gets a patient from a hospital (audited). Only patients with an appointment or visit at that hospital are returned; anyone else is 404 NOT_FOUND.' },
+    summary: 'Gets a patient from a hospital (audited). Only patients with an appointment, visit, invoice or medicine order at that hospital are returned; anyone else is 404 NOT_FOUND.' },
   { id: 'patients.me', method: 'GET', path: '/me/patient', response: 'PatientDto', roles: [PT],
     summary: 'The logged-in patient\'s own details.' },
   { id: 'patients.updateMe', method: 'PUT', path: '/me/patient', request: 'UpdatePatientRequest', response: 'PatientDto', roles: [PT],

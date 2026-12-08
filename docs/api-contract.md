@@ -182,7 +182,7 @@
 |---|---|---|---|---|---|---|
 | `patients.search` | GET | `/hospitals/{hospitalId}/patients` | RECEPTIONIST, DOCTOR, PHARMACIST | [PatientSearchQuery](#patientsearchquery) | [PageResponse](#pageresponse)&lt;[PatientDto](#patientdto)&gt; | Staff look-up of patients by phone or name from a hospital (audited). Patient accounts are global; the path names the asking hospital. |
 | `patients.create` | POST | `/hospitals/{hospitalId}/patients` | RECEPTIONIST | [CreatePatientRequest](#createpatientrequest) | [PatientDto](#patientdto) | Registers a patient at a hospital desk. Phone already registered → 422 VALIDATION. |
-| `patients.get` | GET | `/hospitals/{hospitalId}/patients/{patientId}` | RECEPTIONIST, DOCTOR, PHARMACIST | — | [PatientDto](#patientdto) | Gets a patient from a hospital (audited). Only patients with an appointment or visit at that hospital are returned; anyone else is 404 NOT_FOUND. |
+| `patients.get` | GET | `/hospitals/{hospitalId}/patients/{patientId}` | RECEPTIONIST, DOCTOR, PHARMACIST | — | [PatientDto](#patientdto) | Gets a patient from a hospital (audited). Only patients with an appointment, visit, invoice or medicine order at that hospital are returned; anyone else is 404 NOT_FOUND. |
 | `patients.me` | GET | `/me/patient` | PATIENT | — | [PatientDto](#patientdto) | The logged-in patient's own details. |
 | `patients.updateMe` | PUT | `/me/patient` | PATIENT | [UpdatePatientRequest](#updatepatientrequest) | [PatientDto](#patientdto) | The patient edits name, date of birth and gender. |
 
@@ -1130,7 +1130,7 @@ Filters for the invoice list.
 
 #### PatientDto
 
-A patient; one account across all hospitals. A hospital may read a patient by id only once the patient has an appointment or visit there (otherwise NOT_FOUND).
+A patient; one account across all hospitals. A hospital may read a patient by id only once the patient has an appointment, visit, invoice or medicine order there (otherwise NOT_FOUND).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -1385,6 +1385,7 @@ A patient's record across hospitals (only hospitals the caller may read).
 |---|---|---|---|
 | `patient` | [PatientDto](#patientdto) | required | The patient. |
 | `visits` | [VisitSummaryDto](#visitsummarydto)[] | required | Visits, newest first. |
+| `sharedFromHospitalIds` | string[] | required | Other hospitals whose records are readable because the patient has an active consent for the asking hospital. Empty means no consent (only the asking hospital's visits are returned); non-empty with no visits from them means consent exists but nothing was recorded elsewhere. |
 
 #### VisitSummaryDto
 
@@ -1553,6 +1554,19 @@ Outcome of dispensing: stock taken first-expiry-first-out and a `MEDICINE` invoi
 |---|---|---|---|
 | `order` | [MedicineOrderDto](#medicineorderdto) | required | The dispensed order. |
 | `invoice` | [InvoiceDto](#invoicedto) | required | Invoice for the medicines. |
+| `allocations` | [DispenseAllocationDto](#dispenseallocationdto)[] | required | Which batches the stock was taken from, first-expiry-first. |
+
+#### DispenseAllocationDto
+
+Units taken from one batch while dispensing.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `batchId` | string | required | Batch id. |
+| `batchNo` | string | required | Supplier batch number. |
+| `medicineId` | string | required | Medicine id. |
+| `expiry` | [IsoDate](#isodate) | required | Batch expiry date. |
+| `qty` | number | required | Units taken. |
 
 ### Platform admin (`src/dto/admin.ts`)
 

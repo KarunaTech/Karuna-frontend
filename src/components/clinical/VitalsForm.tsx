@@ -1,5 +1,6 @@
 /* Vitals of the visit; saving replaces the previous reading. */
 import { useState, type FormEvent } from 'react';
+import { useReportDirty, type DirtyReporter } from './dirty';
 import { api } from '@/api';
 import type { RecordVitalsRequest, VitalsDto } from '@/dto';
 import { t, type MessageKey } from '@/i18n';
@@ -9,9 +10,11 @@ import { useVisitAction } from './useVisitAction';
 
 const FIELDS = ['bpSys', 'bpDia', 'pulse', 'tempC', 'weightKg', 'spo2'] as const;
 
-export default function VitalsForm({ hospitalId, visitId, vitals, closed }: { hospitalId: string; visitId: string; vitals?: VitalsDto; closed: boolean }) {
+export default function VitalsForm({ hospitalId, visitId, vitals, closed, onDirty }: { hospitalId: string; visitId: string; vitals?: VitalsDto; closed: boolean; onDirty?: DirtyReporter }) {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f, vitals?.[f] === undefined ? '' : String(vitals[f])])));
   const save = useVisitAction(hospitalId, (body: RecordVitalsRequest) => api.clinical.recordVitals({ visitId }, body), () => t('visit.vitalsSaved'));
+
+  useReportDirty(onDirty, !closed && FIELDS.some((f) => values[f].trim() !== (vitals?.[f] === undefined ? '' : String(vitals[f]))));
 
   if (closed) {
     return vitals ? (

@@ -79,6 +79,16 @@ describe('patient privacy', () => {
     expect((await api.patients.get({ hospitalId: 'hos-pkr', patientId: p.id })).id).toBe(p.id);
   });
 
+  it('a patient whose only link is a pharmacy sale is known at that hospital', async () => {
+    await loginAs('pkr.desk1');
+    const p = await api.patients.create({ hospitalId: 'hos-pkr' }, { name: 'Counter Only', phone: '9800000088' });
+    await loginAs('ktm.pharma');
+    expect((await errorOf(() => api.patients.get({ hospitalId: 'hos-ktm', patientId: p.id }))).code).toBe('NOT_FOUND');
+    const med = (await api.pharmacy.listMedicines({ hospitalId: 'hos-ktm' })).find((m) => !m.prescriptionRequired)!;
+    await api.pharmacy.dispenseOverCounter({ hospitalId: 'hos-ktm' }, { patientId: p.id, lines: [{ medicineId: med.id, qty: 1 }] });
+    expect((await api.patients.get({ hospitalId: 'hos-ktm', patientId: p.id })).id).toBe(p.id);
+  });
+
   it('too short queries are VALIDATION', async () => {
     await loginAs('ktm.desk1');
     expect((await errorOf(() => api.patients.search({ hospitalId: 'hos-ktm' }, { q: 'a' }))).code).toBe('VALIDATION');

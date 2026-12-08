@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { api } from '@/api';
 import ErrorText from '@/components/ErrorText';
 import PharmacyPage, { useMedicines } from '@/components/pharmacy/PharmacyPage';
-import { DispenseResult, dispenseWithAllocation, type DispenseOutcome } from '@/components/pharmacy/dispense';
+import { DispenseResult } from '@/components/pharmacy/dispense';
 import RxBadge from '@/components/pharmacy/RxBadge';
 import { useToast } from '@/components/Toast';
-import type { MedicineOrderDto } from '@/dto';
+import type { DispenseResultDto, MedicineOrderDto } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
@@ -18,7 +18,8 @@ function Queue() {
   const hospitalId = useHospitalId();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [outcome, setOutcome] = useState<DispenseOutcome | null>(null);
+  const [outcome, setOutcome] = useState<DispenseResultDto | null>(null);
+  const [done, setDone] = useState<string[]>([]); // dispensed here: gone from the list at once, before the refetch
   const orders = useQuery({
     queryKey: ['hospital', hospitalId, 'medicine-orders', 'PENDING'],
     queryFn: () => api.pharmacy.orders({ hospitalId }, { status: 'PENDING' }),
@@ -27,15 +28,16 @@ function Queue() {
   });
   const medicines = useMedicines();
   const dispense = useMutation({
-    mutationFn: (o: MedicineOrderDto) => dispenseWithAllocation(hospitalId, () => api.pharmacy.dispense({ orderId: o.id })),
+    mutationFn: (o: MedicineOrderDto) => api.pharmacy.dispense({ orderId: o.id }),
     onSuccess: (r) => {
       setOutcome(r);
-      toast(t('pharmacy.dispensed', { name: r.result.order.patientName ?? '' }), 'success');
+      setDone((d) => [...d, r.order.id]);
+      toast(t('pharmacy.dispensed', { name: r.order.patientName ?? '' }), 'success');
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] }),
   });
   const meds = medicines.data ?? [];
-  const rows = orders.data ?? [];
+  const rows = (orders.data ?? []).filter((o) => !done.includes(o.id));
 
   return (
     <>
@@ -64,7 +66,7 @@ function Queue() {
         </div>
         {orders.isSuccess && rows.length === 0 && <div className="empty">{t('pharmacy.queueNone')}</div>}
       </div>
-      {outcome && <DispenseResult outcome={outcome} medicines={meds} />}
+      {outcome && <DispenseResult result={outcome} medicines={meds} />}
     </>
   );
 }

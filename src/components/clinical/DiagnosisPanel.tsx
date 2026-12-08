@@ -3,17 +3,19 @@ import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
 import type { DiagnosisDto } from '@/dto';
 import { t } from '@/i18n';
+import { useReportDirty, type DirtyReporter } from './dirty';
 import { bad } from '../admin/form';
 import ErrorText from '../ErrorText';
 import { useVisitAction } from './useVisitAction';
 
-export default function DiagnosisPanel({ hospitalId, visitId, diagnoses, closed }: { hospitalId: string; visitId: string; diagnoses: DiagnosisDto[]; closed: boolean }) {
+export default function DiagnosisPanel({ hospitalId, visitId, diagnoses, closed, onDirty }: { hospitalId: string; visitId: string; diagnoses: DiagnosisDto[]; closed: boolean; onDirty?: DirtyReporter }) {
   const [code, setCode] = useState('');
   const [text, setText] = useState('');
   const add = useVisitAction(hospitalId, () => api.clinical.addDiagnosis({ visitId }, { code: code.trim() || undefined, text: text.trim() }), () => t('visit.dxAdded'), () => {
     setCode('');
     setText('');
   });
+  useReportDirty(onDirty, !closed && (!!text.trim() || !!code.trim()));
   return (
     <div>
       <ul className="history" id="dx-list">

@@ -12,11 +12,13 @@ const GENDERS = ['MALE', 'FEMALE', 'OTHER'];
 
 const MIN_QUERY = 3;
 
-/** Patient ids with an appointment or a visit at this hospital. */
+/** Patient ids with an appointment, visit, invoice or medicine order at this hospital. */
 function knownHere(ctx: MockCtx, hospitalId: string): Set<string> {
   return new Set([
     ...ctx.db.appointments.filter((a) => a.hospitalId === hospitalId).map((a) => a.patientId),
     ...ctx.db.visits.filter((v) => v.hospitalId === hospitalId).map((v) => v.patientId),
+    ...ctx.db.invoices.filter((i) => i.hospitalId === hospitalId).map((i) => i.patientId),
+    ...ctx.db.medicineOrders.filter((o) => o.hospitalId === hospitalId).map((o) => o.patientId),
   ]);
 }
 

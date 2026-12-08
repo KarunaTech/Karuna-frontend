@@ -60,7 +60,12 @@ function History({ patientId }: { patientId: string }) {
               </>
             )}
           </div>
-          {others.length === 0 && (
+          {history.data.sharedFromHospitalIds.length > 0 && others.length === 0 && (
+            <div id="consent-granted" className="alloc-preview" role="note" style={{ marginTop: 14 }}>
+              <span>{t('history.consentNoVisits')}</span>
+            </div>
+          )}
+          {history.data.sharedFromHospitalIds.length === 0 && (
             <div id="no-consent" className="alloc-preview warn" role="note" style={{ marginTop: 14 }}>
               <span className="badge b-amber">{t('history.noConsentTitle')}</span>
               <span>{t('history.noConsent')}</span>

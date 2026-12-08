@@ -35,12 +35,12 @@ function Billing() {
   const rows = list.data?.items ?? [];
   const patientIds = [...new Set(rows.map((i) => i.patientId))];
   const patients = useQueries({
-    queries: patientIds.map((id) => ({ queryKey: ['hospital', hospitalId, 'patient', id], queryFn: () => api.patients.get({ hospitalId, patientId: id }), staleTime: 60_000 })),
+    queries: patientIds.map((id) => ({ queryKey: ['hospital', hospitalId, 'patient', id], queryFn: () => api.patients.get({ hospitalId, patientId: id }), staleTime: 60_000, retry: false })),
   });
-  // A patient only known through a pharmacy sale is not readable by id here (NOT_FOUND), so such invoices get a generic label.
+  // Only a lookup that finds nothing (NOT_FOUND) gets the generic label; other failures are shown above.
   const nameOf = (id: string) => {
     const q = patients[patientIds.indexOf(id)];
-    return q?.data?.name ?? (q?.isError ? t('billing.pharmacyCustomer') : '…');
+    return q?.data?.name ?? (q?.error instanceof ApiError && q.error.code === 'NOT_FOUND' ? t('billing.pharmacyCustomer') : '…');
   };
 
   return (
