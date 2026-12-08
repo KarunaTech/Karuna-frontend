@@ -137,3 +137,43 @@ describe('typed client', () => {
     }
   });
 });
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return sourceFiles(p);
+    return /\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [p] : [];
+  });
+}
+
+/** Endpoints that are in the registry but deliberately have no mock handler ("contract only, no reference implementation"). */
+const CONTRACT_ONLY: string[] = [];
+
+describe('registry coverage', () => {
+  it('every api.<module>.<op> used under src/pages and src/components exists in ENDPOINTS', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const used = new Map<string, string>();
+    for (const dir of ['pages', 'components']) {
+      for (const file of sourceFiles(join(root, dir))) {
+        const text = readFileSync(file, 'utf8');
+        for (const m of text.matchAll(/\bapi\.([a-z]+)\.([a-zA-Z]+)\b/g)) used.set(`${m[1]}.${m[2]}`, file);
+      }
+    }
+    expect(used.size).toBeGreaterThan(20);
+    const unknown = [...used].filter(([id]) => !(id in ENDPOINTS)).map(([id, f]) => `${id} (${f})`);
+    expect(unknown).toEqual([]);
+  });
+
+  it('every registry endpoint has a mock handler (or is listed as contract only)', async () => {
+    const mods = await Promise.all([
+      import('../mock/handlers/admin'), import('../mock/handlers/auth'), import('../mock/handlers/billing'),
+      import('../mock/handlers/booking'), import('../mock/handlers/clinical'), import('../mock/handlers/devices'),
+      import('../mock/handlers/doctor'), import('../mock/handlers/hospital'), import('../mock/handlers/patients'),
+      import('../mock/handlers/pharmacy'),
+    ]);
+    const handled = new Set(mods.flatMap((m) => Object.values(m).flatMap((v) => (v && typeof v === 'object' ? Object.keys(v) : []))));
+    const missing = Object.keys(ENDPOINTS).filter((id) => !handled.has(id) && !CONTRACT_ONLY.includes(id));
+    expect(missing).toEqual([]);
+    expect(CONTRACT_ONLY.filter((id) => handled.has(id))).toEqual([]);
+  });
+});
