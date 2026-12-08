@@ -192,6 +192,24 @@ export interface PrescriptionLineDto {
   qty: number;
 }
 
+/** A prescribed medicine with its name, for reading a record. */
+export interface PrescriptionLineSummaryDto extends PrescriptionLineDto {
+  /** Medicine name, e.g. Paracetamol. */
+  medicineName: string;
+  /** Strength, e.g. "500 mg". */
+  strength: string;
+}
+
+/** A prescription as shown in a visit record. */
+export interface PrescriptionSummaryDto {
+  /** Prescription id. */
+  id: string;
+  /** Visit id. */
+  visitId: string;
+  /** Prescribed medicines with names. */
+  lines: PrescriptionLineSummaryDto[];
+}
+
 /** Saves the prescription and creates a `PENDING` medicine order for the hospital pharmacy. */
 export interface SavePrescriptionRequest {
   /** Prescribed medicines. */
@@ -279,7 +297,7 @@ export interface VisitSummaryDto {
   /** Diagnoses. */
   diagnoses: DiagnosisDto[];
   /** Prescription. */
-  prescription?: PrescriptionDto;
+  prescription?: PrescriptionSummaryDto;
   /** Lab orders. */
   labOrders: LabOrderDto[];
 }

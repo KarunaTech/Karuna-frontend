@@ -23,15 +23,14 @@ export default function DoctorPage() {
   if (q.error || !q.data) {
     return <div className="empty"><ErrorText error={q.error} /><Link className="btn btn-ghost btn-sm" href="/doctors">{t('nav.findDoctors')}</Link></div>;
   }
-  const { profile, assignments, nextAvailable } = q.data;
+  const { profile, assignments } = q.data;
   const today = nptToday(now());
   const hits: DoctorHit[] = assignments.map((assignment) => ({
     profile,
     assignment,
     hospital: catalog.hospital(assignment.hospitalId),
     deptName: catalog.department(assignment.departmentId)?.name ?? '',
-    nextAvailable,
-    single: assignments.length === 1,
+    nextAvailable: assignment.nextAvailable,
   }));
 
   return (
@@ -47,7 +46,7 @@ export default function DoctorPage() {
             <span className="chip">{x.deptName}</span>
             <p className="small">{scheduleText(x.assignment.schedule)}<br /><b>{t('finder.fee')}:</b> {formatNpr(x.assignment.feePaisa)}</p>
             <div className="card-foot">
-              <span className={nextAvailable ? 'ok' : 'warn'}>{nextAvailable ? `${t('finder.nextFree')} ${relDay(nptDate(nextAvailable), today)}, ${nptTime(nextAvailable)}` : t('book.fullyBooked')}</span>
+              <span className={x.nextAvailable ? 'ok' : 'warn'}>{x.nextAvailable ? `${t('finder.nextFree')} ${relDay(nptDate(x.nextAvailable), today)}, ${nptTime(x.nextAvailable)}` : t('book.fullyBooked')}</span>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => startBooking(paramsFor(x))}>{t('book.choose')}</button>
             </div>
           </div>

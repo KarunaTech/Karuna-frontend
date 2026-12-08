@@ -48,7 +48,7 @@ function Visit({ v }: { v: VisitSummaryDto }) {
               <h4>{t('records.prescription')}</h4>
               <ul className="history">
                 {v.prescription.lines.map((l) => (
-                  <li key={l.medicineId}>{l.dose} · {l.frequency}<span>{t('records.days', { n: l.days })} · {t('records.qty', { n: l.qty })}</span></li>
+                  <li key={l.medicineId}>{l.medicineName}{l.strength ? ` ${l.strength}` : ''} · {l.dose} · {l.frequency}<span>{t('records.days', { n: l.days })} · {t('records.qty', { n: l.qty })}</span></li>
                 ))}
               </ul>
             </>

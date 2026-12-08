@@ -6,6 +6,7 @@ import type {
   AppointmentStatus,
   AvailabilityDto,
   AvailabilityQuery,
+  BookableAssignmentDto,
   BookingResultDto,
   CancelPreviewDto,
   CancelRequest,
@@ -236,6 +237,18 @@ function bookableAssignments(db: MockDb, profileId: string): Bookable[] {
     .filter((b): b is Bookable => !!b);
 }
 
+/** Each assignment carries its own next free time; the result carries the earliest of them. */
+function withNext(db: MockDb, profile: DoctorProfileDto, list: Bookable[], now: Date): DoctorSearchResultDto {
+  const assignments: BookableAssignmentDto[] = list.map((b) => {
+    const next = nextFree(db, b.assignment, now);
+    return next ? { ...b.assignment, nextAvailable: next } : { ...b.assignment };
+  });
+  const result: DoctorSearchResultDto = { profile, assignments };
+  const firsts = assignments.map((a) => a.nextAvailable).filter((x): x is string => !!x).sort();
+  if (firsts.length > 0) result.nextAvailable = firsts[0];
+  return result;
+}
+
 function searchDoctors(ctx: MockCtx, query: DoctorSearchQuery | undefined): DoctorSearchResultDto[] {
   const now = ctx.now();
   const words = (query?.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -254,9 +267,7 @@ function searchDoctors(ctx: MockCtx, query: DoctorSearchQuery | undefined): Doct
       return words.every((w) => hay.includes(w));
     });
     if (kept.length === 0) continue;
-    const result: DoctorSearchResultDto = { profile, assignments: kept.map((k) => k.assignment) };
-    const firsts = kept.map((k) => nextFree(ctx.db, k.assignment, now)).filter((x): x is string => !!x).sort();
-    if (firsts.length > 0) result.nextAvailable = firsts[0];
+    const result = withNext(ctx.db, profile, kept, now);
     results.push(result);
   }
   // Tier is deliberately ignored: only the next free time (then the name) orders the list.
@@ -271,10 +282,7 @@ function getDoctor(ctx: MockCtx, profileId: string): DoctorSearchResultDto {
   const profile = ctx.db.doctorProfiles.find((p) => p.id === profileId);
   const list = profile?.status === 'APPROVED' ? bookableAssignments(ctx.db, profileId) : [];
   if (!profile || list.length === 0) fail(404, 'NOT_FOUND', 'Doctor not found');
-  const result: DoctorSearchResultDto = { profile, assignments: list.map((b) => b.assignment) };
-  const firsts = list.map((b) => nextFree(ctx.db, b.assignment, ctx.now())).filter((x): x is string => !!x).sort();
-  if (firsts.length > 0) result.nextAvailable = firsts[0];
-  return result;
+  return withNext(ctx.db, profile, list, ctx.now());
 }
 
 function availability(ctx: MockCtx, assignmentId: string, query: AvailabilityQuery | undefined): AvailabilityDto {

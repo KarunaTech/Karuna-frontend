@@ -128,7 +128,13 @@ function ReschedulePanel({ appt, onClose }: { appt: AppointmentDto; onClose: () 
   const move = useMutation({
     mutationFn: async () => {
       const hold: SlotHoldDto = await api.booking.createHold({ assignmentId: appt.assignmentId, start: pick.start as string, patientId: session?.user.id ?? appt.patientId });
-      return api.booking.reschedule({ appointmentId: appt.id }, { holdId: hold.id });
+      try {
+        return await api.booking.reschedule({ appointmentId: appt.id }, { holdId: hold.id });
+      } catch (e) {
+        // The hold was only made for this move; give the slot back.
+        await api.booking.releaseHold({ holdId: hold.id }).catch(() => undefined);
+        throw e;
+      }
     },
     onSuccess: () => {
       toast(t('appt.moved'), 'success');

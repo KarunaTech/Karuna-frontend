@@ -264,6 +264,12 @@ describe('history and consent', () => {
     const mine = await api.clinical.myRecords();
     expect(mine.patient.id).toBe('pt-2');
     expect(hospitalsOf(mine)).toEqual(['hos-ltp', 'hos-ltp']);
+    await asPatient('9841100001');
+    const lines = (await api.clinical.myRecords()).visits.flatMap((v) => v.prescription?.lines ?? []);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.medicineName.length > 0)).toBe(true);
+    expect(lines.map((l) => l.medicineName)).toContain('Aspirin');
+    await asPatient('9851100002');
     await asPatient('9841100004');
     expect(new Set(hospitalsOf(await api.clinical.myRecords()))).toEqual(new Set(['hos-ktm', 'hos-pkr']));
   });
