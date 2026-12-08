@@ -93,10 +93,8 @@ export interface DoctorHit {
   assignment: DoctorAssignmentDto;
   hospital?: HospitalDto;
   deptName: string;
-  /** Earliest free start over all of the doctor's assignments. */
+  /** Earliest free start of this assignment. */
   nextAvailable?: IsoInstant;
-  /** The doctor works in only one place, so `nextAvailable` is for this assignment. */
-  single: boolean;
 }
 
 /** Bookable doctors (the API only returns approved profiles with an active assignment at an active hospital). */
@@ -112,8 +110,7 @@ export function useDoctorHits(query: DoctorSearchQuery, catalog: Catalog) {
       assignment,
       hospital: catalog.hospital(assignment.hospitalId),
       deptName: catalog.department(assignment.departmentId)?.name ?? '',
-      nextAvailable: r.nextAvailable,
-      single: r.assignments.length === 1,
+      nextAvailable: assignment.nextAvailable,
     }))),
     [q.data, catalog],
   );
@@ -123,7 +120,7 @@ export function useDoctorHits(query: DoctorSearchQuery, catalog: Catalog) {
 /** Doctors with a known next free start, soonest first; different departments come first so patients see variety. */
 export function nextOpenPicks(hits: DoctorHit[], max = 7): (DoctorHit & { nextAvailable: IsoInstant })[] {
   const all = hits
-    .filter((h): h is DoctorHit & { nextAvailable: IsoInstant } => h.single && !!h.nextAvailable)
+    .filter((h): h is DoctorHit & { nextAvailable: IsoInstant } => !!h.nextAvailable)
     .sort((a, b) => a.nextAvailable.localeCompare(b.nextAvailable));
   const picked: typeof all = [];
   const seen = new Set<string>();

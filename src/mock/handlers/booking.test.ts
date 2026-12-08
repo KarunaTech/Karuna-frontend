@@ -122,6 +122,25 @@ describe('double booking across hospitals', () => {
   });
 });
 
+describe('doctor at two hospitals', () => {
+  it('each assignment reports its own next free time', async () => {
+    edit((db) => {
+      // Adhikari works Mondays at LTP only from 11:00; KTM is fully booked by removing its sessions.
+      db.assignments.find((a) => a.id === 'as-adhikari-1')!.schedule = { days: [] };
+      db.assignments.find((a) => a.id === 'as-adhikari-2')!.schedule = { days: [{ weekday: 'TUESDAY', sessions: [{ start: '11:00', end: '12:00', slotMinutes: 20 }] }] };
+    });
+    const [r] = await api.booking.searchDoctors({ q: 'adhikari' });
+    const ktm = r.assignments.find((a) => a.id === 'as-adhikari-1')!;
+    const ltp = r.assignments.find((a) => a.id === 'as-adhikari-2')!;
+    expect(ktm.nextAvailable).toBeUndefined();
+    expect(ltp.nextAvailable).toBe(slotAt('11:00', '2026-12-08'));
+    expect(r.nextAvailable).toBe(ltp.nextAvailable);
+    const one = await api.booking.getDoctor({ doctorProfileId: 'dp-adhikari' });
+    expect(one.assignments.find((a) => a.id === 'as-adhikari-1')!.nextAvailable).toBeUndefined();
+    expect(one.assignments.find((a) => a.id === 'as-adhikari-2')!.nextAvailable).toBe(ltp.nextAvailable);
+  });
+});
+
 describe('TOKEN mode', () => {
   it('gives tokens 1..limit in order and refuses a full session', async () => {
     edit((db) => {

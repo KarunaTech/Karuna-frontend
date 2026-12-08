@@ -21,7 +21,8 @@ export default function Home() {
 
   const hs = catalog.hospitals;
   const today = nptToday(now());
-  const openToday = hits.filter((h) => h.nextAvailable && nptDate(h.nextAvailable) === today).length;
+  const doctorCount = new Set(hits.map((h) => h.profile.id)).size;
+  const openToday = new Set(hits.filter((h) => h.nextAvailable && nptDate(h.nextAvailable) === today).map((h) => h.profile.id)).size;
   const nexts = nextOpenPicks(hits);
   const perHospital = countByHospital(hits);
 
@@ -70,7 +71,7 @@ export default function Home() {
                 <div className="float-card fc-2 stats-card" aria-label={t('home.network')}>
                   <div><CountUp value={hs.length} /><span>{t('home.statHospitals')}</span></div>
                   <div><CountUp value={catalog.departments.length} /><span>{t('home.statDepartments')}</span></div>
-                  <div><CountUp value={hits.length} /><span>{t('home.statDoctors')}</span></div>
+                  <div><CountUp value={doctorCount} /><span>{t('home.statDoctors')}</span></div>
                 </div>
               }
             />

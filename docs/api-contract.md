@@ -752,6 +752,14 @@ Patient doctor search; only `APPROVED` profiles with an active assignment are re
 | `city` | string | optional | Only hospitals in this city. |
 | `date` | [IsoDate](#isodate) | optional | Only doctors working on this Nepal local date. |
 
+#### BookableAssignmentDto
+
+An assignment as a patient sees it: with its own earliest free time.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `nextAvailable` | [IsoInstant](#isoinstant) | optional | Earliest free slot or token start of this assignment over the next 14 days (UTC instant). |
+
 #### DoctorSearchResultDto
 
 One doctor in search results, sorted by next free time.
@@ -759,8 +767,8 @@ One doctor in search results, sorted by next free time.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `profile` | [DoctorProfileDto](#doctorprofiledto) | required | Approved profile. |
-| `assignments` | [DoctorAssignmentDto](#doctorassignmentdto)[] | required | Active assignments (optionally filtered by the query). |
-| `nextAvailable` | [IsoInstant](#isoinstant) | optional | Earliest free slot or token start over the next 14 days (UTC instant). |
+| `assignments` | [BookableAssignmentDto](#bookableassignmentdto)[] | required | Active assignments (optionally filtered by the query), each with its own next free time. |
+| `nextAvailable` | [IsoInstant](#isoinstant) | optional | Earliest free slot or token start over all listed assignments (UTC instant). |
 
 #### AvailabilityQuery
 
@@ -1252,6 +1260,25 @@ One prescribed medicine.
 | `days` | number | required | Number of days. |
 | `qty` | number | required | Total quantity to dispense. |
 
+#### PrescriptionLineSummaryDto
+
+A prescribed medicine with its name, for reading a record.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `medicineName` | string | required | Medicine name, e.g. Paracetamol. |
+| `strength` | string | required | Strength, e.g. "500 mg". |
+
+#### PrescriptionSummaryDto
+
+A prescription as shown in a visit record.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | required | Prescription id. |
+| `visitId` | string | required | Visit id. |
+| `lines` | [PrescriptionLineSummaryDto](#prescriptionlinesummarydto)[] | required | Prescribed medicines with names. |
+
 #### SavePrescriptionRequest
 
 Saves the prescription and creates a `PENDING` medicine order for the hospital pharmacy.
@@ -1340,7 +1367,7 @@ One past visit with its clinical content.
 | `note` | [ClinicalNoteDto](#clinicalnotedto) | optional | Latest note version. |
 | `vitals` | [VitalsDto](#vitalsdto) | optional | Vitals. |
 | `diagnoses` | [DiagnosisDto](#diagnosisdto)[] | required | Diagnoses. |
-| `prescription` | [PrescriptionDto](#prescriptiondto) | optional | Prescription. |
+| `prescription` | [PrescriptionSummaryDto](#prescriptionsummarydto) | optional | Prescription. |
 | `labOrders` | [LabOrderDto](#laborderdto)[] | required | Lab orders. |
 
 ### Pharmacy (`src/dto/pharmacy.ts`)

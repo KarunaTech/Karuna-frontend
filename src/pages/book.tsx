@@ -85,7 +85,7 @@ export default function BookPage() {
         {step === 1 && <StepHospital p={p} go={go} catalog={catalog} />}
         {step === 2 && <StepDoctor p={p} go={go} catalog={catalog} />}
         {step === 3 && <StepSlot p={p} go={go} catalog={catalog} notice={notice} clearNotice={() => setNotice(null)} onHold={setHold} />}
-        {step === 4 && hold && <StepPay p={p} catalog={catalog} hold={hold} onExpired={expired} onBack={() => { release(); go({ step: 3 }); }} onDone={setResult} />}
+        {step === 4 && hold && <StepPay p={p} catalog={catalog} hold={hold} onExpired={expired} onBack={() => { release(); go({ step: 3 }); }} onDone={(r) => { setHold(null); setResult(r); }} />}
         {step === 5 && result && (
           <StepDone result={result} onAgain={() => { setResult(null); setHold(null); router.push('/book'); window.scrollTo(0, 0); }} />
         )}
@@ -254,7 +254,7 @@ function StepSlot({ p, go, catalog, notice, clearNotice, onHold }: StepProps & {
       {notice && <p className="form-error" role="alert" id="hold-notice">{notice}</p>}
       <ErrorText error={error} />
       <div className="wizard-foot">
-        <button className="btn btn-primary btn-lg" id="to-details" disabled={!p.start || busy} onClick={onContinue}><Roll>{t('book.continue')}</Roll></button>
+        <button className="btn btn-primary btn-lg" id="to-details" disabled={!p.start || busy || !ready} onClick={onContinue}><Roll>{t('book.continue')}</Roll></button>
       </div>
     </>
   );
@@ -274,7 +274,7 @@ function StepPay({ p, catalog, hold, onExpired, onBack, onDone }: {
   const [method, setMethod] = useState<Choice>(ONLINE_METHODS[0]);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const fee = doctor.data?.assignments.find((a) => a.id === p.assignment)?.feePaisa ?? 0;
+  const fee = doctor.data?.assignments.find((a) => a.id === p.assignment)?.feePaisa;
 
   const confirm = async () => {
     setError(null);
@@ -299,9 +299,9 @@ function StepPay({ p, catalog, hold, onExpired, onBack, onDone }: {
       <HoldCountdown expiresAt={hold.expiresAt} onExpire={onExpired} />
       <form className="panel" id="pt-form" onSubmit={(e) => { e.preventDefault(); confirm(); }}>
         <p className="muted small">{t('book.bookingFor')} <b>{session?.user.name}</b>{session?.user.phone ? ` · ${session.user.phone}` : ''}</p>
-        <PaymentStep feePaisa={fee} method={method} onChange={setMethod} />
+        <PaymentStep feePaisa={fee ?? 0} method={method} onChange={setMethod} />
         <ErrorText error={error} />
-        <div className="wizard-foot"><button className="btn btn-primary btn-lg" id="confirm-booking" type="submit" disabled={busy}><Roll>{t('book.confirmPay', { fee: formatNpr(fee) })}</Roll></button></div>
+        <div className="wizard-foot"><button className="btn btn-primary btn-lg" id="confirm-booking" type="submit" disabled={busy || fee === undefined}><Roll>{fee === undefined ? t('common.loading') : t('book.confirmPay', { fee: formatNpr(fee) })}</Roll></button></div>
       </form>
     </>
   );

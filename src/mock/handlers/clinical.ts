@@ -282,7 +282,15 @@ function summarise(db: MockDb, visit: VisitDto): VisitSummaryDto {
   const vitals = db.vitals.find((v) => v.visitId === visit.id);
   if (vitals) summary.vitals = vitals;
   const prescription = db.prescriptions.find((p) => p.visitId === visit.id);
-  if (prescription) summary.prescription = prescription;
+  if (prescription) {
+    summary.prescription = {
+      ...prescription,
+      lines: prescription.lines.map((l) => {
+        const med = db.medicines.find((m) => m.id === l.medicineId);
+        return { ...l, medicineName: med?.name ?? l.medicineId, strength: med?.strength ?? '' };
+      }),
+    };
+  }
   return summary;
 }
 

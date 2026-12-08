@@ -110,7 +110,7 @@ const DoctorFinder = forwardRef<DoctorFinderHandle, { mode?: 'home' | 'page' }>(
   };
 
   const bookNext = (x: DoctorHit) => {
-    if (x.single && x.nextAvailable) startBooking(paramsFor(x, x.nextAvailable));
+    if (x.nextAvailable) startBooking(paramsFor(x, x.nextAvailable));
   };
   const seeTimes = (x: DoctorHit) => startBooking(paramsFor(x));
 
@@ -266,7 +266,7 @@ function DoctorResult({ x, i, onBook, onTimes }: { x: DoctorHit; i: number; onBo
         <Icon name="clock" /><NextFree x={x} />
       </div>
       <div className="dr-actions">
-        <button type="button" className="btn btn-primary btn-sm" disabled={!(x.single && x.nextAvailable)} onClick={onBook}>{t('finder.bookNext')}</button>
+        <button type="button" className="btn btn-primary btn-sm" disabled={!x.nextAvailable} onClick={onBook}>{t('finder.bookNext')}</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onTimes}>{t('finder.seeTimes')}</button>
       </div>
     </article>
@@ -281,7 +281,7 @@ function DoctorRow({ x, i, onTimes }: { x: DoctorHit; i: number; onTimes: () => 
   const av = useQuery({
     queryKey: ['public', 'availability', x.assignment.id, date],
     queryFn: () => api.booking.availability({ assignmentId: x.assignment.id }, { date: date as string }),
-    enabled: !!date && x.single,
+    enabled: !!date,
   });
   const times = [...new Set((av.data?.slots ?? []).filter((s) => s.state === 'FREE').map((s) => s.start))].slice(0, 3);
   return (

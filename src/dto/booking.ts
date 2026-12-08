@@ -34,13 +34,19 @@ export interface DoctorSearchQuery {
   date?: IsoDate;
 }
 
+/** An assignment as a patient sees it: with its own earliest free time. */
+export interface BookableAssignmentDto extends DoctorAssignmentDto {
+  /** Earliest free slot or token start of this assignment over the next 14 days (UTC instant). */
+  nextAvailable?: IsoInstant;
+}
+
 /** One doctor in search results, sorted by next free time. */
 export interface DoctorSearchResultDto {
   /** Approved profile. */
   profile: DoctorProfileDto;
-  /** Active assignments (optionally filtered by the query). */
-  assignments: DoctorAssignmentDto[];
-  /** Earliest free slot or token start over the next 14 days (UTC instant). */
+  /** Active assignments (optionally filtered by the query), each with its own next free time. */
+  assignments: BookableAssignmentDto[];
+  /** Earliest free slot or token start over all listed assignments (UTC instant). */
   nextAvailable?: IsoInstant;
 }
 
