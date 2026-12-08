@@ -12,7 +12,7 @@ import { ROLE_HOME, clearStoredSession, useSession } from '@/lib/session';
 export default function StaffLogin() {
   const router = useRouter();
   const toast = useToast();
-  const { session: current, roles, ready, login } = useSession();
+  const { session: current, roles, ready, login, logout, setActiveRole } = useSession();
   // A signed-in patient still gets the staff form; only staff sessions are routed on.
   const session = current?.user.kind === 'STAFF' ? current : null;
   const [username, setUsername] = useState('');
@@ -56,9 +56,14 @@ export default function StaffLogin() {
           {roles.map((r) => (
             <button key={r} type="button" className="btn btn-outline btn-block" onClick={() => {
               toast(t('login.welcome', { name: session.user.name }), 'success');
+              setActiveRole(r);
               router.push(ROLE_HOME[r]);
             }}><Roll>{t(`role.${r}`)}</Roll></button>
           ))}
+          <button type="button" id="picker-signout" className="btn btn-ghost btn-sm" onClick={() => {
+            logout();
+            toast(t('login.signedOut'));
+          }}>{t('nav.signOut')}</button>
         </div>
       </section>
     );

@@ -74,7 +74,10 @@ describe('devices.register / block', () => {
     setAuthToken(s.token);
     const e = await errorOf(() => api.auth.me());
     expect([e.status, e.code]).toEqual([401, 'UNAUTHENTICATED']);
-    expect(loadDb().sessions).toHaveLength(0);
+    // The platform admin who blocked it keeps working; only hospital staff are cut off.
+    expect(loadDb().sessions).toHaveLength(1);
+    await loginAs('platform'); // and may sign in again on the blocked browser
+    expect((await api.devices.listAll()).every((d) => d.status === 'BLOCKED')).toBe(true);
   });
 
   it('a staff token is bound to its device', async () => {

@@ -1,0 +1,150 @@
+/* Create or edit a staff login. DEPT_HEAD is never offered: it comes only from appointing a head. */
+import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { api } from '@/api';
+import type { DepartmentDto, ReceptionDeskDto, Role, StaffDto } from '@/dto';
+import { t } from '@/i18n';
+import { useHospitalId } from '@/lib/hospital-data';
+import ErrorText from '../ErrorText';
+import { Modal } from '../Modal';
+import { useToast } from '../Toast';
+import { bad } from './form';
+
+const ASSIGNABLE: Role[] = ['HOSPITAL_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
+
+/** Approved doctors with an assignment in one of this hospital's departments (what the API needs for a doctor login). */
+function useAssignableDoctors(departments: DepartmentDto[]) {
+  const lists = useQueries({
+    queries: departments.map((d) => ({ queryKey: ['hospital', d.hospitalId, 'department-doctors', d.id], queryFn: () => api.doctor.listForDepartment({ departmentId: d.id }) })),
+  });
+  const seen = new Map<string, { id: string; name: string; nmc: string }>();
+  for (const l of lists) {
+    for (const x of l.data ?? []) if (x.profile.status === 'APPROVED') seen.set(x.profile.id, { id: x.profile.id, name: x.profile.name, nmc: x.profile.nmcNumber });
+  }
+  return [...seen.values()];
+}
+
+export default function StaffDialog({ person, departments, desks, onClose }: { person?: StaffDto; departments: DepartmentDto[]; desks: ReceptionDeskDto[]; onClose: () => void }) {
+  const hospitalId = useHospitalId();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const editing = !!person;
+  const [name, setName] = useState(person?.name ?? '');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState(person?.phone ?? '');
+  const [roles, setRoles] = useState<Role[]>(person?.roles.filter((r) => r !== 'DEPT_HEAD') ?? []);
+  const [deskIds, setDeskIds] = useState<string[]>([]);
+  const [doctorProfileId, setDoctorProfileId] = useState('');
+  const [outcome, setOutcome] = useState<{ attached: boolean; name: string; username: string } | null>(null);
+  const doctors = useAssignableDoctors(editing ? [] : departments);
+  const heads = person?.roles.includes('DEPT_HEAD') ?? false;
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
+  const save = useMutation({
+    mutationFn: async () => {
+      if (person) {
+        return api.hospital.updateStaff({ hospitalId, userId: person.id }, { name: name.trim(), roles: heads ? [...roles, 'DEPT_HEAD'] : roles });
+      }
+      return api.hospital.createStaff({ hospitalId }, {
+        name: name.trim(),
+        username: username.trim(),
+        password,
+        roles,
+        phone: phone.trim() || undefined,
+        deskIds: roles.includes('RECEPTIONIST') ? deskIds : undefined,
+        doctorProfileId: roles.includes('DOCTOR') ? doctorProfileId || undefined : undefined,
+      });
+    },
+    onSuccess: (s) => {
+      refresh();
+      if (editing) {
+        toast(t('staff.updated', { name: s.name }), 'success');
+        onClose();
+        return;
+      }
+      // The mock (and the backend) attach an existing doctor login to this hospital instead of creating one.
+      const attached = s.username !== username.trim().toLowerCase();
+      toast(t(attached ? 'staff.attachedToast' : 'staff.createdToast', { name: s.name }), 'success');
+      setOutcome({ attached, name: s.name, username: s.username });
+    },
+  });
+
+  const toggle = <T,>(list: T[], v: T, on: boolean): T[] => (on ? [...list, v] : list.filter((x) => x !== v));
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate();
+  };
+
+  if (outcome) {
+    return (
+      <Modal title={t(outcome.attached ? 'staff.attachedTitle' : 'staff.createdTitle')}>
+        <p id="staff-outcome">{t(outcome.attached ? 'staff.attachedBody' : 'staff.createdBody', { name: outcome.name, username: outcome.username })}</p>
+        <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-primary" onClick={onClose}>{t('common.done')}</button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title={t(editing ? 'staff.editTitle' : 'staff.newTitle')}>
+      <form id="staff-form" onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 12 }}>
+        <label className="field"><span>{t('platform.f.name')}</span>
+          <input className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} {...bad(save.error, 'name')} />
+        </label>
+        {!editing && (
+          <>
+            <label className="field"><span>{t('login.username')}</span>
+              <input className="input" name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" {...bad(save.error, 'username')} />
+            </label>
+            <label className="field"><span>{t('login.password')}</span>
+              <input className="input" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" {...bad(save.error, 'password')} />
+            </label>
+            <label className="field"><span>{t('platform.f.phone')}</span>
+              <input className="input" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </label>
+          </>
+        )}
+        <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+          <span>{t('staff.roles')}</span>
+          <div className="btn-row">
+            {ASSIGNABLE.map((r) => (
+              <label key={r} className="chip" style={{ cursor: 'pointer' }}>
+                <input type="checkbox" name="role" value={r} checked={roles.includes(r)} disabled={editing && r === 'DOCTOR' && !person?.doctorProfileId} onChange={(e) => setRoles((l) => toggle(l, r, e.target.checked))} /> {t(`role.${r}`)}
+              </label>
+            ))}
+            {heads && <span className="chip"><input type="checkbox" checked disabled readOnly /> {t('role.DEPT_HEAD')}</span>}
+          </div>
+          <small className="muted">{t('staff.headHint')}</small>
+        </fieldset>
+        {!editing && roles.includes('RECEPTIONIST') && (
+          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+            <span>{t('desks.worksAt')}</span>
+            <div className="btn-row">
+              {desks.map((d) => (
+                <label key={d.id} className="chip" style={{ cursor: 'pointer' }}>
+                  <input type="checkbox" checked={deskIds.includes(d.id)} onChange={(e) => setDeskIds((l) => toggle(l, d.id, e.target.checked))} /> {d.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {!editing && roles.includes('DOCTOR') && (
+          <label className="field"><span>{t('staff.doctorProfile')}</span>
+            <select className="input" name="doctorProfileId" value={doctorProfileId} onChange={(e) => setDoctorProfileId(e.target.value)} {...bad(save.error, 'doctorProfileId')}>
+              <option value="">{t('staff.chooseDoctor')}</option>
+              {doctors.map((d) => <option key={d.id} value={d.id}>{d.name} ({t('doctors.nmc')} {d.nmc})</option>)}
+            </select>
+            <small className="muted">{t('staff.doctorHint')}</small>
+          </label>
+        )}
+        <ErrorText error={save.error} />
+        <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" id="staff-save" className="btn btn-primary" disabled={save.isPending}>{t('common.save')}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

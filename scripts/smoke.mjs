@@ -159,6 +159,151 @@ try {
   await page.locator('#picker').waitFor({ timeout: 15000 });
   await page.evaluate(() => { globalThis.__karunNow = undefined; });
   console.log('ok: expired hold returns to the slot step');
+
+  // ---- Task 11: platform and hospital admin portals. Each scenario starts from fresh demo data. ----
+  const freshDemo = async (pg) => {
+    await pg.goto(`${BASE}/login`);
+    await pg.evaluate(() => sessionStorage.clear());
+    await pg.reload();
+    await pg.click('#reset-demo');
+    await pg.waitForLoadState('load');
+  };
+
+  // 11. Platform approves the seeded pending profile; Reject needs a note; the doctor then appears in patient search.
+  await freshDemo(page);
+  await staffLogin(page, 'platform');
+  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.goto(`${BASE}/platform/doctors`);
+  const pending = page.locator('[data-doctor="dp-khadka"]');
+  await pending.waitFor({ timeout: 15000 });
+  for (const need of ['12980', 'MBBS, MD (General Practice)', 'Fewa Lake Medical Centre', 'General Medicine']) {
+    await pending.getByText(need).first().waitFor({ timeout: 15000 }); // names load after the queue
+  }
+  await pending.locator('[data-reject]').click();
+  await page.click('#review-submit');
+  await page.getByText(en['doctors.noteRequired']).waitFor({ timeout: 5000 });
+  await page.click('#review-cancel');
+  await shots(page, 'platform-doctors');
+  await pending.locator('[data-approve]').click();
+  await pending.waitFor({ state: 'detached', timeout: 15000 });
+  await page.click('#logout');
+  await page.goto(`${BASE}/doctors`);
+  await page.fill('#f-q', 'Khadka');
+  await page.click('#finder button[type=submit]');
+  await page.locator('#f-results .doc-result').first().waitFor({ timeout: 15000 });
+  if (!(await page.locator('#f-results').innerText()).includes('Binod Khadka')) throw new Error('approved doctor missing from search');
+  console.log('ok: platform approves the pending doctor and patients can find them');
+
+  // 11b. The hospital admin can now give the approved doctor a login (the profile has an assignment at that hospital).
+  await staffLogin(page, 'pkr.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/staff`);
+  await page.click('#new-staff');
+  await page.fill('#staff-form input[name=name]', 'Dr. Binod Khadka');
+  await page.fill('#staff-form input[name=username]', 'dr.khadka');
+  await page.fill('#staff-form input[name=password]', 'demo123');
+  await page.check('#staff-form input[name=role][value=DOCTOR]');
+  await page.selectOption('#staff-form select[name=doctorProfileId]', 'dp-khadka');
+  await page.click('#staff-save');
+  await page.locator('#staff-outcome').getByText('dr.khadka').waitFor({ timeout: 15000 });
+  await shots(page, 'hospital-staff');
+  console.log('ok: hospital admin creates the approved doctor login');
+
+  // 12. Platform blocks this browser's KTM device: ktm.desk1 is refused, the platform admin keeps working, reset restores it.
+  await freshDemo(page);
+  await staffLogin(page, 'platform');
+  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.goto(`${BASE}/platform/devices`);
+  const deviceId = await page.evaluate(() => localStorage.getItem('karun_device_id'));
+  const ktmDevice = page.locator(`[data-device="hos-ktm:${deviceId}"]`);
+  await ktmDevice.waitFor({ timeout: 15000 });
+  await ktmDevice.locator('[data-block]').click();
+  await page.click('#block-confirm');
+  await ktmDevice.getByText(en['device.BLOCKED']).waitFor({ timeout: 15000 });
+  const second = await context.newPage(); // same browser device, its own session storage
+  watch(second);
+  await second.goto(`${BASE}/login`);
+  await second.fill('input[name=username]', 'ktm.desk1');
+  await second.fill('input[name=password]', 'demo123');
+  await second.click('#login-form button[type=submit]');
+  await second.getByText(en['errors.DEVICE_BLOCKED']).waitFor({ timeout: 15000 });
+  await page.reload();
+  await page.locator(`[data-device="hos-ktm:${deviceId}"]`).waitFor({ timeout: 15000 });
+  await shots(page, 'platform-devices');
+  await page.goto(`${BASE}/platform`);
+  await page.click('#reset-demo-admin');
+  await page.click('#reset-confirm');
+  await page.getByText(en['platform.resetDone']).waitFor({ timeout: 15000 });
+  await second.click('#login-form button[type=submit]');
+  await second.waitForURL('**/reception', { timeout: 30000 });
+  await second.close();
+  console.log('ok: blocked device refuses staff, platform keeps working, reset restores');
+
+  // 13. Hospital admin appoints a new head; that user's login offers the department portal and lands on /department.
+  await freshDemo(page);
+  await staffLogin(page, 'ktm.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.locator('[data-dept="dep-ktm-peds"]').waitFor({ timeout: 15000 });
+  await page.selectOption('#head-dep-ktm-peds', 'usr-ktm-desk2');
+  await page.click('[data-appoint="dep-ktm-peds"]');
+  await page.locator('[data-dept="dep-ktm-peds"]').getByText('Roshan Karmacharya').waitFor({ timeout: 15000 });
+  await shots(page, 'hospital-departments');
+  await page.click('#logout');
+  await staffLogin(page, 'ktm.desk2');
+  await page.locator('#role-picker').waitFor({ timeout: 15000 });
+  await page.locator('#role-picker').getByRole('button', { name: en['role.DEPT_HEAD'] }).click();
+  await page.waitForURL('**/department', { timeout: 30000 });
+  const roleLabel = await page.locator('.sb-user small').innerText();
+  if (roleLabel !== en['role.DEPT_HEAD']) throw new Error(`sidebar should show the chosen role, saw ${roleLabel}`);
+  console.log('ok: new head lands on /department with the chosen role shown');
+
+  // 14. Changing refundPercent changes the patient's cancel preview.
+  await freshDemo(page);
+  await staffLogin(page, 'ktm.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/settings`);
+  await page.waitForFunction(() => document.querySelector('input[name=refundPercent]')?.value === '80', null, { timeout: 15000 }); // saved values loaded
+  await page.fill('input[name=refundPercent]', '55');
+  await page.click('#settings-save');
+  await page.getByText(en['settings.saved']).first().waitFor({ timeout: 15000 });
+  await page.click('#logout');
+  await page.goto(`${BASE}/patient/login`);
+  await page.fill('input[name=phone]', '9841100001');
+  await page.click('#otp-request button[type=submit]');
+  await page.fill('input[name=otp]', '123456');
+  await page.click('#otp-verify button[type=submit]');
+  await page.waitForURL('**/patient', { timeout: 30000 });
+  await page.goto(`${BASE}/book`);
+  await page.locator('#h-list .card-click', { hasText: 'Bagmati' }).first().click();
+  await page.locator('#doc-list .doc-card:not([disabled])').first().click();
+  await page.locator('#picker .slot:not([disabled])').first().click();
+  await page.click('#to-details');
+  await page.locator('input[name=method][value=ESEWA]').check();
+  await page.click('#confirm-booking');
+  await page.locator('.slip').waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/patient`);
+  await page.locator('.appt-card [data-cancel]').first().click();
+  await page.locator('#cancel-preview').getByText('55%').waitFor({ timeout: 15000 });
+  console.log('ok: refundPercent change shows in the cancel preview');
+
+  // 15. Hospital admin pages load (desks read-only links, staff, devices, reports).
+  await page.goto(`${BASE}/login`);
+  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => localStorage.removeItem('karun_patient_token'));
+  await staffLogin(page, 'ktm.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/desks`);
+  await page.getByText(en['desks.setByHead']).first().waitFor({ timeout: 15000 });
+  await shots(page, 'hospital-desks');
+  await page.goto(`${BASE}/hospital/staff`);
+  await page.getByText('Mina Rijal').waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/hospital/devices`);
+  await page.locator('[data-device]').first().waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/hospital/reports`);
+  await page.locator('#report-result').waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/platform`);
+  await page.waitForURL('**/hospital', { timeout: 15000 });
+  console.log('ok: hospital admin pages load and platform pages are closed to them');
 } catch (e) {
   failed = true;
   console.error(`FAIL: ${e.message}`);

@@ -24,7 +24,7 @@ function HospitalName({ id }: { id: string }) {
 export default function PortalLayout({ title, nav, children }: { title: string; nav: PortalNavItem[]; children: ReactNode }) {
   const router = useRouter();
   const toast = useToast();
-  const { session, roles, hospitalId, logout, switchHospital } = useSession();
+  const { session, activeRole, hospitalId, logout, switchHospital } = useSession();
   const memberships = session?.memberships ?? [];
   const names = useQueries({
     queries: memberships.length > 1
@@ -38,7 +38,7 @@ export default function PortalLayout({ title, nav, children }: { title: string; 
       <aside className="sidebar">
         <div className="sb-user">
           <Avatar name={session.user.name} small />
-          <div><b>{session.user.name}</b><small>{roles[0] ? t(`role.${roles[0]}`) : ''}</small></div>
+          <div><b>{session.user.name}</b><small>{activeRole ? t(`role.${activeRole}`) : ''}</small></div>
         </div>
         {memberships.length > 1 ? (
           <label className="field sb-hosp"><span>{t('nav.managingHospital')}</span>

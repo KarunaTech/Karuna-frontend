@@ -8,7 +8,7 @@ import type {
   ReviewDeviceChangeRequest,
 } from '../../dto';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireHospital } from '../ctx';
+import { defineHandler, fail, invalid, isPlatformUser, requireHospital } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
@@ -33,8 +33,8 @@ function isBlockedAnywhere(db: MockDb, deviceId: string): boolean {
   return db.devices.some((d) => d.id === deviceId && d.status === 'BLOCKED');
 }
 
-function endSessions(db: MockDb, deviceId: string, userId?: string): void {
-  db.sessions = db.sessions.filter((s) => !(s.deviceId === deviceId && (userId === undefined || s.userId === userId)));
+function endSessions(db: MockDb, deviceId: string, userId?: string, keepPlatform = false): void {
+  db.sessions = db.sessions.filter((s) => !(s.deviceId === deviceId && (userId === undefined || s.userId === userId) && !(keepPlatform && isPlatformUser(db, s.userId))));
 }
 
 function listDevices(ctx: MockCtx, hospitalId: string | undefined, q?: DeviceQuery): DeviceDto[] {
@@ -84,7 +84,7 @@ function block(ctx: MockCtx, deviceId: string): DeviceDto {
     d.status = 'BLOCKED';
     audit(ctx, 'UPDATE', 'Device', d.id, undefined, { hospitalId: d.hospitalId });
   }
-  endSessions(ctx.db, deviceId);
+  endSessions(ctx.db, deviceId, undefined, true);
   return all[0];
 }
 

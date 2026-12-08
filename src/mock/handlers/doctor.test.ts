@@ -65,6 +65,15 @@ describe('profile flow', () => {
     expect(actions).toEqual(['CREATE', 'SUBMIT', 'REVIEW', 'SUBMIT', 'REVIEW']);
   });
 
+  it('approving the seeded pending doctor alone makes them bookable (the assignment was set up already)', async () => {
+    expect(loadDb().assignments.find((a) => a.id === 'as-khadka-1')).toMatchObject({ active: true });
+    expect((await api.booking.searchDoctors()).map((r) => r.profile.id)).not.toContain('dp-khadka');
+    await loginAs('platform');
+    await api.doctor.review({ doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' });
+    expect(loadDb().assignments.find((a) => a.id === 'as-khadka-1')).toMatchObject({ active: true });
+    expect((await api.booking.searchDoctors()).map((r) => r.profile.id)).toContain('dp-khadka');
+  });
+
   it('suspends an approved profile and allows reinstating it', async () => {
     await loginAs('platform');
     expect((await errorOf(() => api.doctor.review({ doctorProfileId: 'dp-khadka' }, { decision: 'SUSPEND' }))).code).toBe('VALIDATION');

@@ -40,9 +40,15 @@ export function buildSession(db: MockDb, user: MockUser, token: string, activeHo
   return session;
 }
 
+export function isPlatformUser(db: MockDb, userId: string): boolean {
+  return db.users.some((u) => u.id === userId && u.globalRoles.includes('PLATFORM_ADMIN'));
+}
+
 /** A device may be used by a user when it is ACTIVE for them and not BLOCKED at any hospital. */
 export function deviceUsable(db: MockDb, userId: string, deviceId: string): boolean {
   const records = db.devices.filter((d) => d.id === deviceId);
+  // The platform operator is never locked out by a block (they need the console to undo it).
+  if (isPlatformUser(db, userId)) return records.some((d) => d.status !== 'RETIRED' && d.userIds.includes(userId));
   if (records.some((d) => d.status === 'BLOCKED')) return false;
   return records.some((d) => d.status === 'ACTIVE' && d.userIds.includes(userId));
 }
