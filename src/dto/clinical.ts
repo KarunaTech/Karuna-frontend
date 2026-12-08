@@ -6,7 +6,7 @@ export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 /** Lab order state. */
 export type LabOrderStatus = 'ORDERED' | 'RESULTED';
 
-/** A patient; one account across all hospitals. */
+/** A patient; one account across all hospitals. A hospital may read a patient by id only once the patient has an appointment or visit there (otherwise NOT_FOUND). */
 export interface PatientDto {
   /** Patient id (equals the patient's `UserDto.id`). */
   id: string;
