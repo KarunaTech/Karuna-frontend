@@ -209,47 +209,70 @@ try {
   await shots(page, 'hospital-staff');
   console.log('ok: hospital admin creates the approved doctor login');
 
-  // 12. Platform blocks this browser's KTM device: ktm.desk1 is refused, the platform admin keeps working, reset restores it.
+  // 12. Platform registers a second KTM device for ktm.desk1 and blocks it: that login is refused there, platform keeps
+  // working here (the platform session never uses the blocked id); unblocking lets the login through again.
   await freshDemo(page);
+  const ownDevice = await page.evaluate(() => localStorage.getItem('karun_device_id'));
+  const useDevice = async (id) => { await page.evaluate((v) => localStorage.setItem('karun_device_id', v), id); };
   await staffLogin(page, 'platform');
   await page.waitForURL('**/platform', { timeout: 30000 });
   await page.goto(`${BASE}/platform/devices`);
-  const deviceId = await page.evaluate(() => localStorage.getItem('karun_device_id'));
-  const ktmDevice = page.locator(`[data-device="hos-ktm:${deviceId}"]`);
-  await ktmDevice.waitFor({ timeout: 15000 });
-  await ktmDevice.locator('[data-block]').click();
+  await page.click('#register-device');
+  await page.fill('#register-form input[name=deviceId]', 'smoke-dev-2');
+  await page.fill('#register-form input[name=label]', 'Smoke PC 2');
+  await page.locator('#staff-picker input[value="usr-ktm-desk1"]').check({ timeout: 15000 });
+  await page.click('#register-submit');
+  const second = page.locator('[data-device="hos-ktm:smoke-dev-2"]');
+  await second.waitFor({ timeout: 15000 });
+  if (!(await second.innerText()).includes('Mina Rijal')) throw new Error('device table should show staff names');
+  await second.locator('[data-block]').click();
   await page.click('#block-confirm');
-  await ktmDevice.getByText(en['device.BLOCKED']).waitFor({ timeout: 15000 });
-  const second = await context.newPage(); // same browser device, its own session storage
-  watch(second);
-  await second.goto(`${BASE}/login`);
-  await second.fill('input[name=username]', 'ktm.desk1');
-  await second.fill('input[name=password]', 'demo123');
-  await second.click('#login-form button[type=submit]');
-  await second.getByText(en['errors.DEVICE_BLOCKED']).waitFor({ timeout: 15000 });
-  await page.reload();
-  await page.locator(`[data-device="hos-ktm:${deviceId}"]`).waitFor({ timeout: 15000 });
+  await second.getByText(en['device.BLOCKED']).waitFor({ timeout: 15000 });
   await shots(page, 'platform-devices');
-  await page.goto(`${BASE}/platform`);
-  await page.click('#reset-demo-admin');
-  await page.click('#reset-confirm');
-  await page.getByText(en['platform.resetDone']).waitFor({ timeout: 15000 });
-  await second.click('#login-form button[type=submit]');
-  await second.waitForURL('**/reception', { timeout: 30000 });
-  await second.close();
-  console.log('ok: blocked device refuses staff, platform keeps working, reset restores');
+  await page.click('#logout');
+  await useDevice('smoke-dev-2');
+  await staffLogin(page, 'ktm.desk1');
+  await page.getByText(en['errors.DEVICE_BLOCKED']).waitFor({ timeout: 15000 });
+  await useDevice(ownDevice);
+  await staffLogin(page, 'platform'); // the platform admin keeps working on its own device
+  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.goto(`${BASE}/platform/devices`);
+  await page.locator('[data-device="hos-ktm:smoke-dev-2"] [data-unblock]').click();
+  await page.locator('[data-device="hos-ktm:smoke-dev-2"]').getByText(en['device.ACTIVE']).waitFor({ timeout: 15000 });
+  await page.click('#logout');
+  await useDevice('smoke-dev-2');
+  await staffLogin(page, 'ktm.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await useDevice(ownDevice);
+  console.log('ok: blocked device refuses staff, platform keeps working, unblock restores');
 
-  // 13. Hospital admin appoints a new head; that user's login offers the department portal and lands on /department.
+  // 13. Hospital admin creates a brand-new login, adds it to the KTM device, appoints it head; that login lands on /department.
   await freshDemo(page);
   await staffLogin(page, 'ktm.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/staff`);
+  await page.click('#new-staff');
+  await page.fill('#staff-form input[name=name]', 'Smoke Head');
+  await page.fill('#staff-form input[name=username]', 'ktm.smokehead');
+  await page.fill('#staff-form input[name=password]', 'demo123');
+  await page.check('#staff-form input[name=role][value=PHARMACIST]');
+  await page.click('#staff-save');
+  await page.locator('#staff-outcome').getByText('ktm.smokehead').waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: en['common.done'] }).click();
+  await page.goto(`${BASE}/hospital/devices`);
+  await page.locator('[data-edit-users]').first().click();
+  await page.locator('#staff-picker label', { hasText: 'Smoke Head' }).locator('input').check({ timeout: 15000 });
+  await page.click('#device-users-save');
+  await page.getByText(en['devices.usersSaved']).first().waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/hospital`);
   await page.locator('[data-dept="dep-ktm-peds"]').waitFor({ timeout: 15000 });
-  await page.selectOption('#head-dep-ktm-peds', 'usr-ktm-desk2');
+  await page.locator('#head-dep-ktm-peds option', { hasText: 'Smoke Head' }).waitFor({ state: 'attached', timeout: 15000 });
+  await page.selectOption('#head-dep-ktm-peds', { label: 'Smoke Head' });
   await page.click('[data-appoint="dep-ktm-peds"]');
-  await page.locator('[data-dept="dep-ktm-peds"]').getByText('Roshan Karmacharya').waitFor({ timeout: 15000 });
+  await page.locator('[data-dept="dep-ktm-peds"]').getByText('Smoke Head').waitFor({ timeout: 15000 });
   await shots(page, 'hospital-departments');
   await page.click('#logout');
-  await staffLogin(page, 'ktm.desk2');
+  await staffLogin(page, 'ktm.smokehead');
   await page.locator('#role-picker').waitFor({ timeout: 15000 });
   await page.locator('#role-picker').getByRole('button', { name: en['role.DEPT_HEAD'] }).click();
   await page.waitForURL('**/department', { timeout: 30000 });

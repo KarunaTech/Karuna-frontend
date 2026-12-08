@@ -8,6 +8,7 @@ import ErrorText from '../ErrorText';
 import { Modal } from '../Modal';
 import { useToast } from '../Toast';
 import { bad } from './form';
+import StaffPicker from './StaffPicker';
 
 export default function RegisterDeviceDialog({ hospitals, onClose }: { hospitals: HospitalDto[]; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -15,9 +16,9 @@ export default function RegisterDeviceDialog({ hospitals, onClose }: { hospitals
   const [hospitalId, setHospitalId] = useState(hospitals[0]?.id ?? '');
   const [deviceId, setDeviceId] = useState(() => getDeviceId());
   const [label, setLabel] = useState('');
-  const [users, setUsers] = useState('');
+  const [users, setUsers] = useState<string[]>([]);
   const register = useMutation({
-    mutationFn: () => api.devices.register({ hospitalId }, { deviceId: deviceId.trim(), label: label.trim(), userIds: users.split(/[\s,]+/).filter(Boolean) }),
+    mutationFn: () => api.devices.register({ hospitalId }, { deviceId: deviceId.trim(), label: label.trim(), userIds: users }),
     onSuccess: () => {
       toast(t('devices.registered'), 'success');
       queryClient.invalidateQueries({ queryKey: ['platform', 'devices'] });
@@ -32,7 +33,7 @@ export default function RegisterDeviceDialog({ hospitals, onClose }: { hospitals
     <Modal title={t('devices.register')}>
       <form id="register-form" onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 12 }}>
         <label className="field"><span>{t('devices.hospital')}</span>
-          <select className="input" name="hospitalId" value={hospitalId} onChange={(e) => setHospitalId(e.target.value)}>
+          <select className="input" name="hospitalId" value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setUsers([]); }}>
             {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
           </select>
         </label>
@@ -43,10 +44,9 @@ export default function RegisterDeviceDialog({ hospitals, onClose }: { hospitals
         <label className="field"><span>{t('devices.label')}</span>
           <input className="input" name="label" value={label} onChange={(e) => setLabel(e.target.value)} {...bad(register.error, 'label')} />
         </label>
-        <label className="field"><span>{t('devices.users')}</span>
-          <textarea className="input" name="userIds" rows={2} value={users} onChange={(e) => setUsers(e.target.value)} {...bad(register.error, 'userIds')} />
-          <small className="muted">{t('devices.usersHint')}</small>
-        </label>
+        <div className="field"><span>{t('devices.users')}</span>
+          <StaffPicker hospitalId={hospitalId} selected={users} onChange={setUsers} />
+        </div>
         <ErrorText error={register.error} />
         <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>

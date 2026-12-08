@@ -77,7 +77,7 @@ export default function HospitalDesks() {
         <input className="input" name="name" aria-label={t('desks.name')} placeholder={t('desks.name')} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn btn-primary" type="submit" disabled={create.isPending}>{t('desks.add')}</button>
       </form>
-      <ErrorText error={desks.error ?? staff.error ?? create.error ?? rename.error ?? assign.error} />
+      <ErrorText error={desks.error ?? staff.error ?? create.error ?? assign.error} />
       <div className="panel">
         <div className="table-wrap">
           <table className="table">

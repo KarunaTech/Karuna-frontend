@@ -10,10 +10,9 @@ const CHANGE_BADGE = { PENDING: 'b-amber', APPROVED: 'b-green', REJECTED: 'b-red
 export const when = (instant: string) => `${formatDateBoth(nptDate(instant))} ${nptTime(instant)}`;
 
 /** Rows are keyed by hospital and id: the same browser id is registered at several hospitals. */
-export function DeviceTable({ devices, hospitalName, userName, actions }: {
+export function DeviceTable({ devices, hospitalName, actions }: {
   devices: DeviceDto[];
   hospitalName?: (id: string) => string;
-  userName: (id: string) => string;
   actions?: (d: DeviceDto) => ReactNode;
 }) {
   return (
@@ -29,7 +28,7 @@ export function DeviceTable({ devices, hospitalName, userName, actions }: {
               {hospitalName && <td>{hospitalName(d.hospitalId)}</td>}
               <td>{d.label}</td>
               <td><code>{d.id}</code></td>
-              <td title={d.userIds.map(userName).join(', ')}>{d.userIds.length > 4 ? t('devices.userCount', { n: d.userIds.length }) : d.userIds.map(userName).join(', ')}</td>
+              <td title={d.users.map((u) => u.name).join(', ')}>{d.users.length > 4 ? t('devices.userCount', { n: d.users.length }) : d.users.map((u) => u.name).join(', ')}</td>
               <td>{when(d.registeredAt)}</td>
               <td><span className={`badge ${DEVICE_BADGE[d.status]}`}>{t(`device.${d.status}`)}</span></td>
               {actions && <td className="right">{actions(d)}</td>}
@@ -42,10 +41,9 @@ export function DeviceTable({ devices, hospitalName, userName, actions }: {
   );
 }
 
-export function ChangeTable({ requests, hospitalName, userName, actions }: {
+export function ChangeTable({ requests, hospitalName, actions }: {
   requests: DeviceChangeRequestDto[];
   hospitalName?: (id: string) => string;
-  userName: (id: string) => string;
   actions?: (r: DeviceChangeRequestDto) => ReactNode;
 }) {
   return (
@@ -59,7 +57,7 @@ export function ChangeTable({ requests, hospitalName, userName, actions }: {
           {requests.map((r) => (
             <tr key={r.id} data-change={r.id}>
               {hospitalName && <td>{hospitalName(r.hospitalId)}</td>}
-              <td>{userName(r.userId)}</td>
+              <td>{r.userName}</td>
               <td><code>{r.oldDeviceId}</code></td>
               <td>{r.newDeviceLabel} <code>{r.newDeviceId}</code></td>
               <td>{r.reason}{r.reviewNote ? ` — ${r.reviewNote}` : ''}</td>

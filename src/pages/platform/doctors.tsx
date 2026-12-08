@@ -39,6 +39,16 @@ export default function PlatformDoctors() {
       queryClient.invalidateQueries({ queryKey: ['public'] });
     },
   });
+  // Reject and Suspend run in a dialog that shows its own error; Approve shows its error on the page.
+  const decide = useMutation({
+    mutationFn: (v: { id: string; decision: DoctorReviewDecision; note?: string }) =>
+      api.doctor.review({ doctorProfileId: v.id }, { decision: v.decision, note: v.note || undefined }),
+    onSuccess: (p, v) => {
+      toast(t(`doctors.done.${v.decision}`, { name: p.name }), 'success');
+      queryClient.invalidateQueries({ queryKey: ['platform', 'doctors'] });
+      queryClient.invalidateQueries({ queryKey: ['public'] });
+    },
+  });
   const ask = (id: string, decision: 'REJECT' | 'SUSPEND', name: string) => modal.open((close) => (
     <NoteDialog
       title={t(decision === 'REJECT' ? 'doctors.rejectTitle' : 'doctors.suspendTitle', { name })}
@@ -47,7 +57,7 @@ export default function PlatformDoctors() {
       required
       danger
       submitLabel={t(decision === 'REJECT' ? 'doctors.reject' : 'doctors.suspend')}
-      onSubmit={(note) => review.mutateAsync({ id, decision, note })}
+      onSubmit={(note) => decide.mutateAsync({ id, decision, note })}
       onClose={close}
     />
   ));

@@ -106,6 +106,10 @@ export interface MockLabTest extends LabTestDto {
   hospitalId: string;
 }
 
+/** Stored without the display names; handlers add them on the way out. */
+export type MockDevice = Omit<DeviceDto, 'users'>;
+export type MockDeviceChange = Omit<DeviceChangeRequestDto, 'userName'>;
+
 export interface MockDb {
   hospitals: HospitalDto[];
   departments: DepartmentDto[];
@@ -134,8 +138,8 @@ export interface MockDb {
   labTests: MockLabTest[];
   notifications: NotificationDto[];
   auditLogs: AuditLogDto[];
-  devices: DeviceDto[];
-  deviceChangeRequests: DeviceChangeRequestDto[];
+  devices: MockDevice[];
+  deviceChangeRequests: MockDeviceChange[];
   sessions: MockSession[];
   holds: MockHold[];
   otps: MockOtp[];

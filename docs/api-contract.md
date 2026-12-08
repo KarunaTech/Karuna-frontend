@@ -49,6 +49,8 @@
 | `devices.list` | GET | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Lists the staff devices of a hospital (hospital admin: own hospital only). |
 | `devices.register` | POST | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN | [RegisterDeviceRequest](#registerdevicerequest) | [DeviceDto](#devicedto) | Platform admin registers a device so the listed staff can log in from it. |
 | `devices.block` | POST | `/devices/{deviceId}/block` | PLATFORM_ADMIN | — | [DeviceDto](#devicedto) | Platform admin blocks a device; logins from it fail with 403 DEVICE_BLOCKED. |
+| `devices.unblock` | POST | `/devices/{deviceId}/unblock` | PLATFORM_ADMIN | — | [DeviceDto](#devicedto) | Platform admin lifts a block: the device is ACTIVE again at every hospital where it was blocked. |
+| `devices.setUsers` | PUT | `/hospitals/{hospitalId}/devices/{deviceId}/users` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [SetDeviceUsersRequest](#setdeviceusersrequest) | [DeviceDto](#devicedto) | Sets which staff of the hospital use a device. Hospital admin: only a device that is ACTIVE at their own hospital and only members of that hospital; adds no new machine. |
 | `devices.requestChange` | POST | `/hospitals/{hospitalId}/device-change-requests` | HOSPITAL_ADMIN | [CreateDeviceChangeRequest](#createdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. Reviewed by the platform admin. |
 | `devices.listChangeRequests` | GET | `/hospitals/{hospitalId}/device-change-requests` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Lists the device change requests of a hospital (hospital admin: own hospital only). |
 | `devices.listAll` | GET | `/devices` | PLATFORM_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Platform admin lists the staff devices of every hospital. |
@@ -70,8 +72,8 @@
 | `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | HOSPITAL_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk with no department links (department heads add them). |
 | `hospital.updateDesk` | PUT | `/hospitals/{hospitalId}/desks/{deskId}` | HOSPITAL_ADMIN | [UpdateDeskRequest](#updatedeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Renames a reception desk. |
 | `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | DEPT_HEAD | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Department head sets which of their own departments the desk serves; links to departments they do not head stay unchanged, and trying to change them → 403 FORBIDDEN. |
-| `hospital.listStaff` | GET | `/hospitals/{hospitalId}/staff` | HOSPITAL_ADMIN, DEPT_HEAD | — | [StaffDto](#staffdto)[] | Lists the staff of a hospital. |
-| `hospital.createStaff` | POST | `/hospitals/{hospitalId}/staff` | HOSPITAL_ADMIN | [CreateStaffRequest](#createstaffrequest) | [StaffDto](#staffdto) | Creates a staff user with roles in this hospital. |
+| `hospital.listStaff` | GET | `/hospitals/{hospitalId}/staff` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD | — | [StaffDto](#staffdto)[] | Lists the staff of a hospital. |
+| `hospital.createStaff` | POST | `/hospitals/{hospitalId}/staff` | HOSPITAL_ADMIN | [CreateStaffRequest](#createstaffrequest) | [CreateStaffResultDto](#createstaffresultdto) | Creates a staff user with roles in this hospital; for a doctor whose profile already has a login it attaches that login instead (created=false). |
 | `hospital.updateStaff` | PATCH | `/hospitals/{hospitalId}/staff/{userId}` | HOSPITAL_ADMIN | [UpdateStaffRequest](#updatestaffrequest) | [StaffDto](#staffdto) | Changes a staff member's name, roles or active flag. |
 | `hospital.assignDesks` | PUT | `/hospitals/{hospitalId}/staff/{userId}/desks` | HOSPITAL_ADMIN | [AssignDesksRequest](#assigndesksrequest) | [StaffDto](#staffdto) | Sets the desks a receptionist works at (several allowed). |
 
@@ -332,6 +334,25 @@ A staff device (browser) allowed to log in for one hospital.
 | `status` | [DeviceStatus](#devicestatus) | required | Device status; only `ACTIVE` devices may log in. |
 | `registeredAt` | [IsoInstant](#isoinstant) | required | When the device was registered (UTC instant). |
 | `userIds` | string[] | required | Staff users allowed to log in from this device. |
+| `users` | [DeviceUserDto](#deviceuserdto)[] | required | The same users with display names, for screens. |
+
+#### DeviceUserDto
+
+A staff user listed on a device.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | required | User id. |
+| `name` | string | required | Display name. |
+| `username` | string | required | Login username. |
+
+#### SetDeviceUsersRequest
+
+Sets which staff of the hospital use a device. Adds no new machine: the device must already be active at the hospital.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `userIds` | string[] | required | Full list of user ids after the change (each a member of the hospital in the path). |
 
 #### RegisterDeviceRequest
 
@@ -360,6 +381,7 @@ Request, raised by a hospital admin for a staff member, to move that member's lo
 | `id` | string | required | Request id. |
 | `hospitalId` | string | required | Hospital of the device. |
 | `userId` | string | required | Staff user whose device changes. |
+| `userName` | string | required | Display name of that user. |
 | `oldDeviceId` | string | required | Device being replaced. |
 | `newDeviceId` | string | required | Device id of the new browser. |
 | `newDeviceLabel` | string | required | Label for the new device. |
@@ -549,6 +571,15 @@ Creates a staff user in a hospital. For a `DOCTOR` whose profile already has a l
 | `phone` | string | optional | Mobile number. |
 | `deskIds` | string[] | optional | Reception desks, for receptionists. |
 | `doctorProfileId` | string | optional | Doctor profile this login belongs to; required with the `DOCTOR` role (the only way to create a doctor login). |
+
+#### CreateStaffResultDto
+
+Result of creating a staff login.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `staff` | [StaffDto](#staffdto) | required | The staff member in this hospital. |
+| `created` | boolean | required | True when a new login was created; false when an existing doctor login was attached to this hospital (its username and password were kept and the request's were ignored). |
 
 #### UpdateStaffRequest
 

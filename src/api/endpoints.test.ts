@@ -33,7 +33,7 @@ function baseName(name: string): string {
 
 const EXPECTED_IDS: Record<string, string[]> = {
   auth: ['staffLogin', 'patientRequestOtp', 'patientVerifyOtp', 'me', 'logout'],
-  devices: ['list', 'register', 'block', 'requestChange', 'reviewChange', 'listChangeRequests'],
+  devices: ['list', 'register', 'block', 'unblock', 'setUsers', 'requestChange', 'reviewChange', 'listChangeRequests'],
   hospital: [
     'create', 'list', 'get', 'updateSettings', 'listDepartments', 'createDepartment', 'appointHead',
     'listDesks', 'createDesk', 'updateDesk', 'setDeskDepartments', 'listStaff', 'createStaff', 'assignDesks',
