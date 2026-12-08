@@ -635,6 +635,8 @@ export const en = {
   'patient.find': 'Find patient',
   'patient.new': 'New patient',
   'patient.noMatch': 'No patient found. Register a new patient.',
+  'patient.searchHint': 'To find a patient new to this hospital, enter the full 10 digit mobile number. A name or part of a number finds only patients already seen here (at least 3 characters).',
+  'doctor.awaitingApproval': 'Active, awaiting approval',
   'patient.name': 'Full name',
   'patient.gender': 'Gender',
   'patient.genderNone': 'Not stated',

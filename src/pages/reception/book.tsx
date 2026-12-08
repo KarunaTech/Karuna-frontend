@@ -62,6 +62,7 @@ function Book({ desk, departments }: { desk: ReceptionDeskDto; departments: { id
         return { appointment: result.appointment, invoice: detail.invoice };
       } catch (e) {
         queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
+        queryClient.invalidateQueries({ queryKey: ['public'] });
         setBooked({ appointment: result.appointment, invoice: result.invoice });
         setPartial(true);
         throw e;
@@ -99,7 +100,7 @@ function Book({ desk, departments }: { desk: ReceptionDeskDto; departments: { id
         <div className="slip-wrap"><SlipLoader appt={booked.appointment} invoice={booked.invoice} /></div>
         <div className="btn-row" style={{ justifyContent: 'center', marginTop: 16 }}>
           <button className="btn btn-outline" id="print-slip" onClick={() => window.print()}>{t('slip.print')}</button>
-          <button className="btn btn-primary" id="reception.bookAnother" onClick={reset}>{t('book.another')}</button>
+          <button className="btn btn-primary" id="book-another" onClick={reset}>{t('reception.bookAnother')}</button>
         </div>
       </div>
     );

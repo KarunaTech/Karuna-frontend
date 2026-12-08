@@ -1163,11 +1163,11 @@ Patient edits their own details.
 
 #### PatientSearchQuery
 
-Staff lookup of patients by phone or name.
+Staff lookup of patients. An exact 10 digit `phone` matches any patient. A name or partial phone needs at least 3 characters (otherwise VALIDATION) and returns only patients with an appointment or visit at the asking hospital. Audited.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `phone` | string | optional | Phone number or its prefix. |
+| `phone` | string | optional | Full 10 digit number (any patient), or a prefix (patients of this hospital). |
 | `q` | string | optional | Name fragment. |
 | `page` | number | optional | Zero-based page index. |
 | `size` | number | optional | Page size. |

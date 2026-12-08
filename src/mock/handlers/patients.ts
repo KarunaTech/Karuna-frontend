@@ -10,15 +10,32 @@ const PHONE = /^\d{10}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const GENDERS = ['MALE', 'FEMALE', 'OTHER'];
 
-/** Patients are one account across hospitals; the hospital in the path is the caller's tenant (R8). */
+const MIN_QUERY = 3;
+
+/** Patient ids with an appointment or a visit at this hospital. */
+function knownHere(ctx: MockCtx, hospitalId: string): Set<string> {
+  return new Set([
+    ...ctx.db.appointments.filter((a) => a.hospitalId === hospitalId).map((a) => a.patientId),
+    ...ctx.db.visits.filter((v) => v.hospitalId === hospitalId).map((v) => v.patientId),
+  ]);
+}
+
+/**
+ * An exact 10 digit phone number matches any patient (a walk-in may be new to this hospital). Name and partial phone
+ * queries need at least 3 characters (VALIDATION otherwise) and return only patients seen at this hospital.
+ */
 function searchPatients(ctx: MockCtx, hospitalId: string, query: PatientSearchQuery | undefined): PageResponse<PatientDto> {
   requireRoleIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
   const phone = (query?.phone ?? '').trim();
   const q = (query?.q ?? '').trim().toLowerCase();
   if (!phone && !q) invalid({ q: 'Enter a phone number or a name' });
+  const exact = PHONE.test(phone) && !q;
+  if (!exact && Math.max(phone.length, q.length) < MIN_QUERY) invalid({ q: 'Enter at least 3 characters, or the full 10 digit mobile number' });
+  const here = exact ? null : knownHere(ctx, hospitalId);
   const rows = ctx.db.patients
-    .filter((p) => (!phone || p.phone.startsWith(phone)) && (!q || p.name.toLowerCase().includes(q)))
+    .filter((p) => (!here || here.has(p.id)) && (exact ? p.phone === phone : (!phone || p.phone.startsWith(phone)) && (!q || p.name.toLowerCase().includes(q))))
     .sort((a, b) => a.name.localeCompare(b.name));
+  audit(ctx, 'SEARCH', 'Patient', 'search', undefined, { hospitalId });
   return paginate(rows, query);
 }
 
@@ -47,6 +64,7 @@ function getPatient(ctx: MockCtx, hospitalId: string, patientId: string): Patien
   requireRoleIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
   const patient = ctx.db.patients.find((p) => p.id === patientId);
   if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
+  audit(ctx, 'READ', 'Patient', patient.id, patient.id, { hospitalId });
   return patient;
 }
 
