@@ -71,6 +71,14 @@ describe('patient privacy', () => {
     expect((await api.patients.search({ hospitalId: 'hos-pkr' }, { q: 'zebulon' })).items.map((x) => x.id)).toEqual([p.id]);
   });
 
+  it('get returns only patients known at the asking hospital; one seen only elsewhere is NOT_FOUND', async () => {
+    const p = await seenOnlyAtPkr();
+    await loginAs('ktm.desk1');
+    expect((await errorOf(() => api.patients.get({ hospitalId: 'hos-ktm', patientId: p.id }))).code).toBe('NOT_FOUND');
+    await loginAs('pkr.desk1');
+    expect((await api.patients.get({ hospitalId: 'hos-pkr', patientId: p.id })).id).toBe(p.id);
+  });
+
   it('too short queries are VALIDATION', async () => {
     await loginAs('ktm.desk1');
     expect((await errorOf(() => api.patients.search({ hospitalId: 'hos-ktm' }, { q: 'a' }))).code).toBe('VALIDATION');

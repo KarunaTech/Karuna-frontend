@@ -62,7 +62,8 @@ function createPatient(ctx: MockCtx, hospitalId: string, body: CreatePatientRequ
 
 function getPatient(ctx: MockCtx, hospitalId: string, patientId: string): PatientDto {
   requireRoleIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
-  const patient = ctx.db.patients.find((p) => p.id === patientId);
+  // A patient is visible to a hospital only once they have an appointment or a visit there; anyone else is NOT_FOUND.
+  const patient = knownHere(ctx, hospitalId).has(patientId) ? ctx.db.patients.find((p) => p.id === patientId) : undefined;
   if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
   audit(ctx, 'READ', 'Patient', patient.id, patient.id, { hospitalId });
   return patient;

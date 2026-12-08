@@ -429,6 +429,161 @@ try {
   await queue.locator('[data-with-doctor]').getByText(en['status.IN_CONSULTATION']).first().waitFor({ timeout: 15000 });
   await shots(page, 'reception-queue');
   console.log('ok: check-in then call next moves the patient to with doctor');
+
+  // ---- Task 13: doctor workspace and pharmacy portal. ----
+  // 20. Doctor starts a checked-in visit, saves a note twice (two versions), prescribes, orders a lab, closes; the lab result still goes in.
+  await freshDemo(page);
+  await staffLogin(page, 'pkr.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await bookWalkIn(page, 'CASH');
+  await page.goto(`${BASE}/reception`);
+  await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-checkin]').click({ timeout: 15000 });
+  await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).getByText(en['status.CHECKED_IN']).waitFor({ timeout: 15000 });
+  await signOut(page);
+  await staffLogin(page, 'dr.rai');
+  await page.waitForURL('**/doctor', { timeout: 30000 });
+  const mineToday = page.locator('[data-hospital-group="hos-pkr"] [data-appt]', { hasText: 'Ramesh Koirala' });
+  await mineToday.locator('[data-open-visit]').click({ timeout: 15000 });
+  await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
+  await page.fill('#vitals-form input[name=pulse]', '78');
+  await page.fill('#vitals-form input[name=bpSys]', '120');
+  await page.fill('#vitals-form input[name=bpDia]', '80');
+  await page.click('#vitals-save');
+  await page.getByText(en['visit.vitalsSaved']).first().waitFor({ timeout: 15000 });
+  await page.fill('#note-text', 'Sore throat for three days.');
+  await page.click('#note-save');
+  await page.locator('[data-note-version]').first().waitFor({ timeout: 15000 });
+  await page.fill('#note-text', 'Sore throat for three days. Throat red, no exudate.');
+  await page.click('#note-save');
+  await page.locator('[data-note-version]').nth(1).waitFor({ timeout: 15000 });
+  if ((await page.locator('[data-note-version]').count()) !== 2) throw new Error('two saved notes should list two versions');
+  if ((await page.locator('[data-note-version] textarea, [data-note-version] input').count()) !== 0) throw new Error('earlier note versions must be read-only');
+  await page.fill('#dx-form input[name=text]', 'Acute pharyngitis');
+  await page.click('#dx-add');
+  await page.locator('[data-dx]', { hasText: 'Acute pharyngitis' }).waitFor({ timeout: 15000 });
+  await page.fill('#rx-search', 'amox');
+  const amox = page.locator('[data-rx-result="med-pkr-2"]');
+  await amox.waitFor({ timeout: 15000 });
+  if (!(await amox.innerText()).includes(en['medicine.rxBadge'])) throw new Error('prescription-only medicine should carry the Rx badge');
+  await amox.locator('[data-rx-add]').click();
+  const rxLine = page.locator('[data-rx-line="med-pkr-2"]');
+  await rxLine.locator('input[name=dose]').fill('500 mg');
+  await rxLine.locator('input[name=frequency]').fill('1-1-1');
+  await rxLine.locator('input[name=days]').fill('5');
+  await rxLine.locator('input[name=qty]').fill('15');
+  await page.click('#rx-save');
+  await page.getByText(en['visit.rxSaved']).first().waitFor({ timeout: 15000 });
+  await page.check('input[name=lab][value=CBC]');
+  await page.click('#lab-order');
+  await page.locator('[data-lab-order]').first().waitFor({ timeout: 15000 });
+  await shots(page, 'doctor-visit');
+  await page.click('#close-visit');
+  await page.locator('#visit-closed').waitFor({ timeout: 15000 });
+  if ((await page.locator('#note-save').count()) !== 0 || (await page.locator('#rx-save').count()) !== 0) throw new Error('a closed visit must be read-only');
+  await page.locator('[data-lab-order] input[name=resultText]').fill('Hb 13.1 g/dL');
+  await page.locator('[data-lab-order] [data-lab-result]').click();
+  await page.locator('[data-lab-order]').getByText(en['lab.RESULTED']).waitFor({ timeout: 15000 });
+  console.log('ok: doctor starts a visit, saves two note versions, prescribes, closes, and still enters the lab result');
+
+  // 21. Pharmacist dispenses the order: stock drops, the allocation is shown and the appointment invoice gains medicine lines.
+  await signOut(page);
+  await staffLogin(page, 'pkr.pharma');
+  await page.waitForURL('**/pharmacy', { timeout: 30000 });
+  const stockOf = async () => {
+    await page.goto(`${BASE}/pharmacy/stock`);
+    await page.locator('[data-batch-med="med-pkr-2"]').first().waitFor({ timeout: 15000 });
+    return page.locator('[data-batch-med="med-pkr-2"]').evaluateAll((rows) => rows.reduce((n, r) => n + Number(r.getAttribute('data-qty')), 0));
+  };
+  const before = await stockOf();
+  await page.goto(`${BASE}/pharmacy`);
+  const order = page.locator('[data-order]', { hasText: 'Ramesh Koirala' });
+  await order.waitFor({ timeout: 15000 });
+  await order.locator('[data-dispense]').click();
+  await page.locator('#dispense-result [data-alloc]').first().waitFor({ timeout: 15000 });
+  if (!(await page.locator('#dispense-result').innerText()).includes('Amoxicillin')) throw new Error('the invoice should gain an Amoxicillin line');
+  await order.waitFor({ state: 'detached', timeout: 15000 });
+  const after = await stockOf();
+  if (before - after !== 15) throw new Error(`stock should drop by 15, went ${before} -> ${after}`);
+  await shots(page, 'pharmacy-stock');
+  console.log('ok: dispensing drops stock and adds medicine lines to the invoice');
+
+  // 22. Over the counter, a prescription-only medicine without a prescription is refused.
+  await page.goto(`${BASE}/pharmacy/counter`);
+  await page.fill('#patient-search input[name=query]', '9841100001');
+  await page.click('#patient-find');
+  await page.locator('[data-patient]').first().click({ timeout: 15000 });
+  await page.fill('#counter-search', 'amox');
+  await page.locator('[data-counter-add]').first().click({ timeout: 15000 });
+  await page.click('#counter-sell');
+  await page.getByText(en['errors.PRESCRIPTION_REQUIRED']).first().waitFor({ timeout: 15000 });
+  console.log('ok: over-the-counter Rx sale shows PRESCRIPTION_REQUIRED');
+
+  // 23. History: own-hospital visits always, other hospitals only under consent, otherwise the No consent notice.
+  await signOut(page);
+  await staffLogin(page, 'dr.adhikari');
+  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.goto(`${BASE}/doctor/patients/pt-4`);
+  await page.locator('#history-visits [data-history-visit]').first().waitFor({ timeout: 15000 });
+  if ((await page.locator('#no-consent').count()) !== 0) throw new Error('pt-4 granted KTM consent, so no notice');
+  await page.locator('#history-visits').getByText('Pain in knee').waitFor({ timeout: 15000 });
+  await page.selectOption('#hosp-switch', 'hos-ltp');
+  await page.locator('#no-consent').waitFor({ timeout: 15000 });
+  await page.getByText(en['history.noConsent']).first().waitFor({ timeout: 15000 });
+  if ((await page.locator('#history-visits').innerText()).includes('Pain in knee')) throw new Error('without consent other hospitals stay hidden');
+  console.log('ok: history shows other hospitals only with consent, otherwise the No consent notice');
+
+  // 24. Close & call next closes the visit and brings the next waiting patient in.
+  await freshDemo(page);
+  await staffLogin(page, 'pkr.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await bookWalkIn(page, 'CASH');
+  await bookWalkIn(page, 'CASH');
+  await page.goto(`${BASE}/reception`);
+  for (let i = 0; i < 2; i++) {
+    await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-checkin]').first().click({ timeout: 15000 });
+    await page.waitForTimeout(800);
+  }
+  await page.locator('[data-appt]').getByText(en['status.CHECKED_IN']).nth(1).waitFor({ timeout: 15000 });
+  await signOut(page);
+  await staffLogin(page, 'dr.rai');
+  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.locator('[data-hospital-group="hos-pkr"] [data-appt] [data-open-visit]').first().click({ timeout: 15000 });
+  await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
+  await page.click('#close-call-next');
+  await page.locator('#visit-closed').waitFor({ timeout: 15000 });
+  await page.getByText(en['visit.closedNext'].replace('{name}', 'Ramesh Koirala')).first().waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/doctor`);
+  await page.locator('[data-hospital-group="hos-pkr"]').getByText(en['status.IN_CONSULTATION']).waitFor({ timeout: 15000 });
+  console.log('ok: close and call next completes the visit and calls the next patient');
+
+  // 25. A doctor at two hospitals: an LTP appointment opened while the session sits at KTM switches the hospital.
+  await context.addInitScript(() => { globalThis.__karunNow = () => new Date('2026-12-08T07:00:00.000Z'); }); // Tuesday: Dr. Adhikari sits at LTP
+  await freshDemo(page);
+  await staffLogin(page, 'ltp.desk1');
+  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.goto(`${BASE}/reception/book`);
+  await page.fill('#patient-search input[name=query]', '9841100001');
+  await page.click('#patient-find');
+  await page.locator('[data-patient]').first().click({ timeout: 15000 });
+  await page.locator('#book-dept option[value="dep-ltp-gm"]').waitFor({ state: 'attached', timeout: 15000 });
+  await page.selectOption('#book-dept', 'dep-ltp-gm');
+  await page.locator('[data-assignment="as-adhikari-2"]').click({ timeout: 15000 });
+  await page.locator('#picker .slot:not([disabled])').first().click({ timeout: 15000 });
+  await page.locator('input[name=method][value=CASH]').check();
+  await page.click('#book-confirm');
+  await page.locator('.slip').waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/reception`);
+  await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-checkin]').click({ timeout: 15000 });
+  await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).getByText(en['status.CHECKED_IN']).waitFor({ timeout: 15000 });
+  await signOut(page);
+  await staffLogin(page, 'dr.adhikari');
+  await page.waitForURL('**/doctor', { timeout: 30000 });
+  if ((await page.locator('#hosp-switch').inputValue()) !== 'hos-ktm') throw new Error('Dr. Adhikari should start at KTM');
+  await page.locator('[data-hospital-group="hos-ltp"] [data-open-visit]').click({ timeout: 15000 });
+  await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
+  await page.locator('#note-text').waitFor({ timeout: 15000 });
+  if ((await page.locator('#hosp-switch').inputValue()) !== 'hos-ltp') throw new Error('opening an LTP visit should switch the session to LTP');
+  console.log('ok: a multi-hospital doctor opens a visit at the other hospital');
 } catch (e) {
   failed = true;
   console.error(`FAIL: ${e.message}`);

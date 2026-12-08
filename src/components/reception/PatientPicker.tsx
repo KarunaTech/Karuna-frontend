@@ -9,7 +9,8 @@ import { bad } from '../admin/form';
 import ErrorText from '../ErrorText';
 import { useToast } from '../Toast';
 
-export default function PatientPicker({ onPick }: { onPick: (p: PatientDto) => void }) {
+/** `allowNew` shows the registration form; only desks may register patients. */
+export default function PatientPicker({ onPick, allowNew = true }: { onPick: (p: PatientDto) => void; allowNew?: boolean }) {
   const hospitalId = useHospitalId();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -57,7 +58,7 @@ export default function PatientPicker({ onPick }: { onPick: (p: PatientDto) => v
       <form id="patient-search" className="inline-form" onSubmit={onFind} noValidate>
         <input className="input" name="query" aria-label={t('patient.search')} placeholder={t('patient.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="submit" id="patient-find" className="btn btn-primary" disabled={!query.trim() || find.isPending}>{t('patient.find')}</button>
-        <button type="button" id="new-patient" className="btn btn-ghost" onClick={startCreate}>{t('patient.new')}</button>
+        {allowNew && <button type="button" id="new-patient" className="btn btn-ghost" onClick={startCreate}>{t('patient.new')}</button>}
       </form>
       <p className="muted small">{t('patient.searchHint')}</p>
       <ErrorText error={find.error} />

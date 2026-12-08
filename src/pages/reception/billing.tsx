@@ -1,7 +1,7 @@
 /* Reception: invoices of the hospital for a date range, take the payment of an unpaid one, print an invoice. */
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api } from '@/api';
+import { ApiError, api } from '@/api';
 import Pager from '@/components/admin/Pager';
 import ErrorText from '@/components/ErrorText';
 import { useModal } from '@/components/Modal';
@@ -37,7 +37,11 @@ function Billing() {
   const patients = useQueries({
     queries: patientIds.map((id) => ({ queryKey: ['hospital', hospitalId, 'patient', id], queryFn: () => api.patients.get({ hospitalId, patientId: id }), staleTime: 60_000 })),
   });
-  const nameOf = (id: string) => patients[patientIds.indexOf(id)]?.data?.name ?? '…';
+  // A patient only known through a pharmacy sale is not readable by id here (NOT_FOUND), so such invoices get a generic label.
+  const nameOf = (id: string) => {
+    const q = patients[patientIds.indexOf(id)];
+    return q?.data?.name ?? (q?.isError ? t('billing.pharmacyCustomer') : '…');
+  };
 
   return (
     <>
@@ -51,7 +55,7 @@ function Billing() {
           </select>
         </label>
       </div>
-      <ErrorText error={list.error ?? patients.find((p) => p.error)?.error} />
+      <ErrorText error={list.error ?? patients.find((p) => p.error && !(p.error instanceof ApiError && p.error.code === 'NOT_FOUND'))?.error} />
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
