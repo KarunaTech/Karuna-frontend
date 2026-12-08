@@ -11,7 +11,7 @@ import { useMotion } from './Motion';
 export default function Layout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { closeAll } = useModal();
-  const { session, roles } = useSession();
+  const { session, activeRole } = useSession();
   const main = useRef<HTMLElement>(null);
 
   // Pages render only after the app has mounted (session and data live in this browser).
@@ -34,7 +34,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     ['/book', t('nav.book')],
     ['/patient', t('nav.myAppointments')],
   ];
-  const home = session && roles[0] ? ROLE_HOME[roles[0]] : '/';
+  const home = session && activeRole ? ROLE_HOME[activeRole] : '/';
 
   return (
     <>

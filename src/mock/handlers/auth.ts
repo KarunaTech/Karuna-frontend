@@ -20,9 +20,9 @@ function startSession(ctx: MockCtx, user: MockUser, activeHospitalId?: string, d
 function checkDevice(ctx: MockCtx, user: MockUser, deviceId: string): string | undefined {
   const records = ctx.db.devices.filter((d) => d.id === deviceId);
   // A block anywhere blocks the browser everywhere.
-  const blocked = records.some((d) => d.status === 'BLOCKED');
   const isPlatform = user.globalRoles.includes('PLATFORM_ADMIN');
-  const active = blocked ? undefined : records.find((d) => d.status === 'ACTIVE' && d.userIds.includes(user.id) && (isPlatform || worksAt(ctx.db, user.id, d.hospitalId)));
+  const blocked = !isPlatform && records.some((d) => d.status === 'BLOCKED');
+  const active = blocked ? undefined : records.find((d) => (isPlatform ? d.status !== 'RETIRED' : d.status === 'ACTIVE') && d.userIds.includes(user.id) && (isPlatform || worksAt(ctx.db, user.id, d.hospitalId)));
   if (active) return user.globalRoles.includes('PLATFORM_ADMIN') ? undefined : active.hospitalId;
   const hospitalId = ctx.db.memberships.find((m) => m.userId === user.id)?.hospitalId;
   audit(ctx, 'LOGIN_REFUSED', 'Device', deviceId, undefined, { userId: user.id, hospitalId, deviceId });

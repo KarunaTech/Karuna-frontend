@@ -165,6 +165,7 @@ code { background: var(--gray-soft); padding: 1px 6px; border-radius: 6px; font-
 }
 .input:hover { border-color: #b9c0cf; }
 .input:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 4px rgba(52, 88, 216, .12); }
+.input[aria-invalid="true"] { border-color: var(--raspberry); }
 textarea.input { resize: vertical; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > span { font-size: .85rem; font-weight: 500; color: var(--ink); }

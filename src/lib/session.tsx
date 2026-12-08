@@ -10,6 +10,7 @@ import { setUnauthenticatedHandler } from './query';
 const STAFF_TOKEN_KEY = 'karun_staff_token';
 const PATIENT_TOKEN_KEY = 'karun_patient_token';
 const HOSPITAL_KEY = 'karun_hospital';
+const ROLE_KEY = 'karun_active_role';
 
 export const ROLE_HOME: Record<Role, string> = {
   PLATFORM_ADMIN: '/platform',
@@ -29,6 +30,9 @@ export interface SessionApi {
   /** Roles the user can work in right now, in display order. */
   roles: Role[];
   hospitalId: string | null;
+  /** The role the user chose in the role picker (one of `roles`; the first when none was chosen). */
+  activeRole: Role | null;
+  setActiveRole(role: Role): void;
   /** False until the stored token has been checked once. */
   ready: boolean;
   login(req: Omit<StaffLoginRequest, 'deviceId'> & { deviceId?: string }): Promise<void>;
@@ -61,6 +65,7 @@ export function clearStoredSession(): void {
   write('sessionStorage', STAFF_TOKEN_KEY, null);
   write('localStorage', PATIENT_TOKEN_KEY, null);
   write('sessionStorage', HOSPITAL_KEY, null);
+  write('sessionStorage', ROLE_KEY, null);
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -68,12 +73,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionDto | null>(null);
   const [ready, setReady] = useState(false);
   const [chosenHospital, setChosenHospital] = useState<string | null>(null);
+  const [chosenRole, setChosenRole] = useState<Role | null>(null);
 
   // Restore the session from the stored token.
   useEffect(() => {
     let alive = true;
     const token = read('sessionStorage', STAFF_TOKEN_KEY) ?? read('localStorage', PATIENT_TOKEN_KEY);
     setChosenHospital(read('sessionStorage', HOSPITAL_KEY));
+    const storedRole = read('sessionStorage', ROLE_KEY);
+    setChosenRole(ROLES.find((r) => r === storedRole) ?? null);
     if (!token) {
       setReady(true);
       return;
@@ -103,6 +111,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!getAuthToken()) return;
       clearStoredSession();
       setChosenHospital(null);
+      setChosenRole(null);
       setSession(null);
       queryClient.clear();
     });
@@ -114,7 +123,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     write('sessionStorage', STAFF_TOKEN_KEY, staff ? s.token : null);
     write('localStorage', PATIENT_TOKEN_KEY, staff ? null : s.token);
     write('sessionStorage', HOSPITAL_KEY, null);
+    write('sessionStorage', ROLE_KEY, null);
     setChosenHospital(null);
+    setChosenRole(null);
     queryClient.clear();
     setSession(s);
   }, [queryClient]);
@@ -134,6 +145,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     api.auth.logout().catch(() => undefined).finally(() => queryClient.clear());
     clearStoredSession();
     setChosenHospital(null);
+    setChosenRole(null);
     setSession(null);
   }, [queryClient]);
 
@@ -142,6 +154,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     write('sessionStorage', HOSPITAL_KEY, id);
     queryClient.clear();
   }, [queryClient]);
+
+  const setActiveRole = useCallback((role: Role) => {
+    setChosenRole(role);
+    write('sessionStorage', ROLE_KEY, role);
+  }, []);
 
   const value = useMemo<SessionApi>(() => {
     const memberships = session?.memberships ?? [];
@@ -152,10 +169,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       null;
     const membership = memberships.find((m) => m.hospitalId === hospitalId) ?? null;
     const held = new Set<Role>([...(session?.user.globalRoles ?? []), ...(membership?.roles ?? [])]);
+    const roles = ROLES.filter((r) => held.has(r));
     return {
       session,
       membership,
-      roles: ROLES.filter((r) => held.has(r)),
+      roles,
+      activeRole: chosenRole && roles.includes(chosenRole) ? chosenRole : roles[0] ?? null,
+      setActiveRole,
       hospitalId,
       ready,
       login,
@@ -163,7 +183,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       logout,
       switchHospital,
     };
-  }, [session, chosenHospital, ready, login, loginPatient, logout, switchHospital]);
+  }, [session, chosenHospital, chosenRole, setActiveRole, ready, login, loginPatient, logout, switchHospital]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

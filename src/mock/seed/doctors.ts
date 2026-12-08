@@ -23,6 +23,8 @@ interface AssignmentSpec {
   feePaisa: number;
   mode: BookingMode;
   schedule: WeeklyScheduleDto;
+  /** Overrides the default (active only for approved doctors). */
+  active?: boolean;
 }
 
 interface DoctorSpec {
@@ -66,7 +68,8 @@ const DOCTORS: DoctorSpec[] = [
   { surname: 'basnet', name: 'Dr. Suraj Basnet', nmc: '10477', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'APPROVED',
     assignments: [{ hospital: 'PKR', dept: 'peds', feePaisa: 75000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('09:00', '12:00', 25)) }] },
   { surname: 'khadka', name: 'Dr. Binod Khadka', nmc: '12980', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'PENDING',
-    assignments: [{ hospital: 'PKR', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(MON_THU, slot('14:00', '17:00', 15)) }] },
+    // The head already set the schedule up; approval alone makes the doctor bookable.
+    assignments: [{ hospital: 'PKR', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(MON_THU, slot('14:00', '17:00', 15)), active: true }] },
   { surname: 'neupane', name: 'Dr. Gita Neupane', nmc: '12544', qualifications: 'MBBS, DDV', specialty: 'Dermatologist', status: 'REJECTED',
     reviewNote: 'NMC registration could not be verified. Please attach a clear copy of the certificate and submit again.',
     assignments: [{ hospital: 'LTP', dept: 'derma', feePaisa: 60000, mode: 'SLOT', schedule: sched(MWF, slot('15:00', '17:00', 20)) }] },
@@ -107,7 +110,7 @@ export function buildDoctors(now: Date): Doctors {
         feePaisa: a.feePaisa,
         mode: a.mode,
         schedule: a.schedule,
-        active: d.status === 'APPROVED',
+        active: a.active ?? d.status === 'APPROVED',
       });
     });
 
