@@ -1,5 +1,5 @@
 // Mock handlers: staff lookup and registration of patients (walk-in and phone bookings at a desk).
-import type { CreatePatientRequest, PageResponse, PatientDto, PatientSearchQuery } from '../../dto';
+import type { CreatePatientRequest, PageResponse, PatientDto, PatientSearchQuery, UpdatePatientRequest } from '../../dto';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireRoleIn } from '../ctx';
 import type { MockCtx } from '../ctx';
@@ -71,8 +71,37 @@ function getPatient(ctx: MockCtx, hospitalId: string, patientId: string): Patien
   return patient;
 }
 
+function ownPatient(ctx: MockCtx): PatientDto {
+  const id = ctx.session?.user.id;
+  const patient = ctx.db.patients.find((p) => p.id === id);
+  if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
+  return patient;
+}
+
+/** The logged-in patient's own record (endpoint roles already limit this to PATIENT). */
+function updateMe(ctx: MockCtx, body: UpdatePatientRequest): PatientDto {
+  const patient = ownPatient(ctx);
+  const errors: Record<string, string> = {};
+  const name = body?.name?.trim() ?? '';
+  if (!name) errors.name = 'Name is required';
+  if (body?.dob && !DATE.test(body.dob)) errors.dob = 'Enter the date of birth as YYYY-MM-DD';
+  if (body?.gender && !GENDERS.includes(body.gender)) errors.gender = 'Choose male, female or other';
+  if (Object.keys(errors).length > 0) invalid(errors);
+  patient.name = name;
+  if (body.dob) patient.dob = body.dob;
+  else delete patient.dob;
+  if (body.gender) patient.gender = body.gender;
+  else delete patient.gender;
+  const user = ctx.db.users.find((u) => u.id === patient.id);
+  if (user) user.name = name;
+  audit(ctx, 'UPDATE', 'Patient', patient.id, patient.id);
+  return patient;
+}
+
 export const patientHandlers = {
   'patients.search': defineHandler((ctx, req) => searchPatients(ctx, req.params.hospitalId, req.query as PatientSearchQuery | undefined)),
   'patients.create': defineHandler((ctx, req) => createPatient(ctx, req.params.hospitalId, req.body as CreatePatientRequest)),
+  'patients.me': defineHandler((ctx) => ownPatient(ctx)),
+  'patients.updateMe': defineHandler((ctx, req) => updateMe(ctx, req.body as UpdatePatientRequest)),
   'patients.get': defineHandler((ctx, req) => getPatient(ctx, req.params.hospitalId, req.params.patientId)),
 };
