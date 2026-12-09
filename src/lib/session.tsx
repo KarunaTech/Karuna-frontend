@@ -38,6 +38,8 @@ export interface SessionApi {
   login(req: Omit<StaffLoginRequest, 'deviceId'> & { deviceId?: string }): Promise<void>;
   loginPatient(phone: string, otp: string): Promise<void>;
   logout(): void;
+  /** Re-reads the session from the server (after the profile changed). */
+  refresh(): Promise<void>;
   switchHospital(id: string): void;
 }
 
@@ -140,6 +142,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     adopt(await api.auth.patientVerifyOtp(body), false);
   }, [adopt]);
 
+  const refresh = useCallback(async () => {
+    setSession(await api.auth.me());
+  }, []);
+
   const logout = useCallback(() => {
     // Best effort: the token is dropped locally either way.
     api.auth.logout().catch(() => undefined).finally(() => queryClient.clear());
@@ -181,9 +187,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       login,
       loginPatient,
       logout,
+      refresh,
       switchHospital,
     };
-  }, [session, chosenHospital, chosenRole, setActiveRole, ready, login, loginPatient, logout, switchHospital]);
+  }, [session, chosenHospital, chosenRole, setActiveRole, ready, login, loginPatient, logout, refresh, switchHospital]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

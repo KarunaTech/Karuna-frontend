@@ -1,7 +1,7 @@
 import type { IsoDate, IsoInstant, MoneyPaisa } from './common';
 
-/** Invoice payment state. */
-export type InvoiceStatus = 'UNPAID' | 'PAID' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
+/** Invoice payment state. VOID: the appointment was cancelled with nothing paid; a VOID invoice takes no new lines and cannot be paid. */
+export type InvoiceStatus = 'UNPAID' | 'PAID' | 'PARTIALLY_REFUNDED' | 'REFUNDED' | 'VOID';
 
 /** What an invoice line charges for. */
 export type InvoiceLineKind = 'CONSULTATION' | 'LAB' | 'MEDICINE';

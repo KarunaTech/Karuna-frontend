@@ -1,18 +1,19 @@
 // Notification outbox of the mock backend: rows are only stored (status QUEUED); nothing is sent in Phase 1.
 import type { NotificationChannel, NotificationDto } from '../dto';
+import { BRAND } from '../lib/brand';
 import { mockNow, uid } from './db';
 import type { MockDb } from './db';
 
 /** Message texts by template key; `{name}` placeholders are filled from `vars`. */
 const TEMPLATES: Record<string, string> = {
-  BOOKING_CONFIRMED: 'Karun: booking {ref} confirmed with {doctor} at {hospital} on {when}.',
-  BOOKING_RESCHEDULED: 'Karun: booking {ref} with {doctor} at {hospital} moved to {when}.',
-  BOOKING_CANCELLED: 'Karun: booking {ref} with {doctor} at {hospital} on {when} is cancelled. Refund: {refund}.',
+  BOOKING_CONFIRMED: '{brand}: booking {ref} confirmed with {doctor} at {hospital} on {when}.',
+  BOOKING_RESCHEDULED: '{brand}: booking {ref} with {doctor} at {hospital} moved to {when}.',
+  BOOKING_CANCELLED: '{brand}: booking {ref} with {doctor} at {hospital} on {when} is cancelled. Refund: {refund}.',
 };
 
 function render(template: string, vars: Record<string, string>): string {
   const text = TEMPLATES[template] ?? template;
-  return text.replace(/\{(\w+)\}/g, (_m, key: string) => vars[key] ?? '');
+  return text.replace(/\{(\w+)\}/g, (_m, key: string) => (key === 'brand' ? BRAND : vars[key] ?? ''));
 }
 
 /**

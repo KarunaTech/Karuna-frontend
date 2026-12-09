@@ -338,6 +338,76 @@ describe('cancel and reschedule', () => {
   });
 });
 
+describe('cancel, void invoices and refunds', () => {
+  /** A desk books a cardiology slot for pt-1 with the cash payment still to collect. */
+  async function cashBooking(hhmm = '10:20') {
+    await loginAs('ktm.desk1');
+    const hold = await api.booking.createHold({ assignmentId: 'as-shrestha-1', start: slotAt(hhmm), patientId: 'pt-1' });
+    return api.booking.confirm({ holdId: hold.id, payment: { method: 'CASH' }, source: 'WALK_IN' });
+  }
+
+  it('cancelling with nothing paid sets the invoice VOID, which cannot be paid or take lines', async () => {
+    const res = await cashBooking();
+    await api.booking.cancel({ appointmentId: res.appointment.id }, {});
+    const detail = await api.billing.getInvoice({ invoiceId: res.invoice.id });
+    expect(detail.invoice.status).toBe('VOID');
+    expect((await errorOf(() => api.billing.recordPayment({ invoiceId: res.invoice.id }, { method: 'CASH', amountPaisa: 1000 }))).code).toBe('VALIDATION');
+    const listed = await api.billing.listInvoices({ hospitalId: 'hos-ktm' }, { status: 'VOID' });
+    expect(listed.items.map((i) => i.id)).toContain(res.invoice.id);
+  });
+
+  it('an over-the-counter sale after a cancelled cash booking gets a new invoice, not the void one', async () => {
+    const res = await cashBooking();
+    await api.booking.cancel({ appointmentId: res.appointment.id }, {});
+    await loginAs('ktm.pharma');
+    const med = (await api.pharmacy.listMedicines({ hospitalId: 'hos-ktm' })).find((m) => !m.prescriptionRequired)!;
+    const sale = await api.pharmacy.dispenseOverCounter({ hospitalId: 'hos-ktm' }, { patientId: 'pt-1', lines: [{ medicineId: med.id, qty: 1 }] });
+    expect(sale.invoice.id).not.toBe(res.invoice.id);
+    expect(sale.invoice.appointmentId).toBeUndefined();
+    expect(sale.invoice.status).toBe('UNPAID');
+    expect((await api.billing.getInvoice({ invoiceId: res.invoice.id })).invoice).toMatchObject({ status: 'VOID', totalPaisa: 150000 });
+    // a second counter sale joins the open invoice that has no appointment
+    const again = await api.pharmacy.dispenseOverCounter({ hospitalId: 'hos-ktm' }, { patientId: 'pt-1', lines: [{ medicineId: med.id, qty: 1 }] });
+    expect(again.invoice.id).toBe(sale.invoice.id);
+  });
+
+  it('an over-the-counter sale never joins an unpaid appointment invoice', async () => {
+    const res = await cashBooking();
+    await loginAs('ktm.pharma');
+    const med = (await api.pharmacy.listMedicines({ hospitalId: 'hos-ktm' })).find((m) => !m.prescriptionRequired)!;
+    const sale = await api.pharmacy.dispenseOverCounter({ hospitalId: 'hos-ktm' }, { patientId: 'pt-1', lines: [{ medicineId: med.id, qty: 1 }] });
+    expect(sale.invoice.id).not.toBe(res.invoice.id);
+  });
+
+  it('the refund covers the consultation only, not medicines added to the appointment invoice', async () => {
+    const a = await book('as-thapa-1', '09:00'); // fee 50000, paid by wallet
+    edit((db) => {
+      const inv = db.invoices.find((i) => i.id === a.invoice.id)!;
+      inv.lines.push({ kind: 'MEDICINE', refId: 'med-x', description: 'Medicine', qty: 1, unitPaisa: 20000, amountPaisa: 20000 });
+      inv.totalPaisa = 70000;
+      inv.paidPaisa = 70000;
+      db.payments.push({ id: 'pay-med', invoiceId: inv.id, method: 'CASH', amountPaisa: 20000, status: 'SUCCESS', at: T0 });
+    });
+    setNow('2026-12-06T22:15:00.000Z'); // 5 h before
+    await asPatient(PT1);
+    const preview = await api.booking.cancelPreview({ appointmentId: a.appointment.id });
+    expect(preview.refundPaisa).toBe(40000); // 80% of 50000, not of 70000
+    const done = await api.booking.cancel({ appointmentId: a.appointment.id }, {});
+    expect(done.refund?.amountPaisa).toBe(40000);
+    expect((await api.billing.getInvoice({ invoiceId: a.invoice.id })).invoice.paidPaisa).toBe(30000);
+  });
+
+  it('reschedule must stay within the same assignment', async () => {
+    const a = await book('as-shrestha-1', '10:00');
+    edit((db) => {
+      const base = db.assignments.find((x) => x.id === 'as-shrestha-1')!;
+      db.assignments.push({ ...base, id: 'as-shrestha-x' });
+    });
+    const hold = await api.booking.createHold({ assignmentId: 'as-shrestha-x', start: slotAt('11:00'), patientId: 'pt-1' });
+    expect((await errorOf(() => api.booking.reschedule({ appointmentId: a.appointment.id }, { holdId: hold.id }))).code).toBe('VALIDATION');
+  });
+});
+
 describe('desk work', () => {
   async function cardioAppointment() {
     const res = await book('as-shrestha-1', '10:00');

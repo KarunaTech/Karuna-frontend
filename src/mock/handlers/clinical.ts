@@ -28,6 +28,7 @@ import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
 import { addInvoiceLines } from './billing';
+import { knownHere } from './patients';
 
 // ---- lookups and guards ----
 
@@ -75,7 +76,10 @@ function startVisit(ctx: MockCtx, appointmentId: string): VisitDto {
   if (!appt) fail(404, 'NOT_FOUND', 'Appointment not found');
   requireVisitDoctor(ctx, appt);
   const existing = ctx.db.visits.find((v) => v.appointmentId === appointmentId);
-  if (existing) return existing;
+  if (existing) {
+    auditVisit(ctx, 'READ', 'Visit', existing.id, existing);
+    return existing;
+  }
   if (appt.status !== 'CHECKED_IN' && appt.status !== 'IN_CONSULTATION') {
     invalid({ appointmentId: 'The patient must be checked in before the visit starts' });
   }
@@ -110,6 +114,7 @@ function getVisit(ctx: MockCtx, visitId: string): VisitDetailDto {
   if (note) detail.note = note;
   const prescription = ctx.db.prescriptions.find((p) => p.visitId === visitId);
   if (prescription) detail.prescription = prescription;
+  auditVisit(ctx, 'READ', 'Visit', visit.id, visit);
   return detail;
 }
 
@@ -162,6 +167,7 @@ function saveNote(ctx: MockCtx, visitId: string, body: SaveNoteRequest): Clinica
 function noteVersions(ctx: MockCtx, visitId: string): ClinicalNoteDto[] {
   const visit = visitOrThrow(ctx.db, visitId);
   requireRoleIn(ctx, visit.hospitalId, 'DOCTOR');
+  auditVisit(ctx, 'READ', 'ClinicalNote', visit.id, visit);
   return ctx.db.notes.filter((n) => n.visitId === visitId).sort((a, b) => b.version - a.version);
 }
 
@@ -308,6 +314,8 @@ function historyOf(db: MockDb, patientId: string, allowed: (visit: VisitDto) => 
 function patientHistory(ctx: MockCtx, hospitalId: string, patientId: string): PatientHistoryDto {
   requireRoleIn(ctx, hospitalId, 'DOCTOR');
   const shared = ctx.db.consents.some((c) => c.patientId === patientId && c.grantedToHospitalId === hospitalId && c.active);
+  // Same rule as patients.get: a patient the hospital has never dealt with is NOT_FOUND unless they consented to this hospital.
+  if (!shared && !knownHere(ctx, hospitalId).has(patientId)) fail(404, 'NOT_FOUND', 'Patient not found');
   // An active consent covers the patient's records at every other hospital; no consent means an empty list.
   const sharedFrom = shared ? ctx.db.hospitals.filter((h) => h.id !== hospitalId).map((h) => h.id) : [];
   const history = historyOf(ctx.db, patientId, (v) => v.hospitalId === hospitalId || shared, sharedFrom);

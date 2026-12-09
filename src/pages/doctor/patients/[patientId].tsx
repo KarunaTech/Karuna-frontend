@@ -1,7 +1,7 @@
 /* Patient history for the doctor: this hospital's visits, plus other hospitals' visits only when the patient has consented. */
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
-import { api } from '@/api';
+import { api, ApiError } from '@/api';
 import DoctorPage from '@/components/clinical/DoctorPage';
 import ErrorText from '@/components/ErrorText';
 import type { VisitSummaryDto } from '@/dto';
@@ -42,7 +42,13 @@ function History({ patientId }: { patientId: string }) {
   const others = visits.filter((v) => v.visit.hospitalId !== hospitalId);
   return (
     <>
-      <ErrorText error={history.error} />
+      {/* A patient this hospital has never dealt with, and who has not shared records with it, is NOT_FOUND: the same notice as no consent. */}
+      {history.error instanceof ApiError && history.error.code === 'NOT_FOUND' ? (
+        <div id="no-consent" className="alloc-preview warn" role="note" style={{ marginTop: 14 }}>
+          <span className="badge b-amber">{t('history.noConsentTitle')}</span>
+          <span>{t('history.noConsent')}</span>
+        </div>
+      ) : <ErrorText error={history.error} />}
       {history.data && (
         <>
           <div className="panel">

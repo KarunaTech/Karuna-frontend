@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/i18n';
 import { BRAND } from '@/lib/brand';
+import { now } from '@/lib/clock';
 import { ROLE_HOME, useSession } from '@/lib/session';
 import { formatDateBoth, nptToday } from '@/lib/time';
 import { useModal } from './Modal';
@@ -69,7 +70,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main id="app" ref={main}>{mounted ? children : null}</main>
 
       <footer className="footer">
-        <div className="container">© {BRAND} · {mounted ? formatDateBoth(nptToday()) : ''} · {t('footer.demo')}</div>
+        <div className="container">© {BRAND} · {mounted ? formatDateBoth(nptToday(now())) : ''} · {t('footer.demo')}</div>
       </footer>
     </>
   );

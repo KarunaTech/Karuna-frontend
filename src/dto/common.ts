@@ -85,3 +85,6 @@ export interface OkDto {
   /** Always true. */
   ok: true;
 }
+
+/** Name a patient profile has until the patient enters a real one (created by the first OTP login). Resolve names at read time in the backend. */
+export const NEW_PATIENT_NAME = 'New patient';

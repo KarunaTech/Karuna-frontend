@@ -15,8 +15,8 @@ import { useHospitalId } from '@/lib/hospital-data';
 import { formatNpr } from '@/lib/money';
 import { addDaysNpt, nptDate, nptToday } from '@/lib/time';
 
-const STATUSES: InvoiceStatus[] = ['UNPAID', 'PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'];
-const BADGE: Record<InvoiceStatus, string> = { UNPAID: 'b-amber', PAID: 'b-green', PARTIALLY_REFUNDED: 'b-gray', REFUNDED: 'b-gray' };
+const STATUSES: InvoiceStatus[] = ['UNPAID', 'PAID', 'PARTIALLY_REFUNDED', 'REFUNDED', 'VOID'];
+const BADGE: Record<InvoiceStatus, string> = { UNPAID: 'b-amber', PAID: 'b-green', PARTIALLY_REFUNDED: 'b-gray', REFUNDED: 'b-gray', VOID: 'b-gray' };
 const SIZE = 20;
 
 function Billing() {

@@ -1,4 +1,6 @@
 /* Original flat illustrations for the "health concern" cards (120×120, Karun palette). Static, trusted SVG markup. */
+import { t } from '@/i18n';
+
 const N = '#00006e'; // navy outline
 const C = '#00c3f0'; // cyan
 const C3 = '#5bd6f5'; // light cyan
@@ -112,7 +114,7 @@ const ART = {
     <g transform="translate(70 285) rotate(-8)">
       <path d="M0 18a18 18 0 0 1 18-18h170a18 18 0 0 1 18 18v20a16 16 0 0 0 0 32v20a18 18 0 0 1-18 18H18A18 18 0 0 1 0 90V70a16 16 0 0 0 0-32z" fill="${L}" stroke="${N}" stroke-width="4"/>
       <line x1="140" y1="10" x2="140" y2="98" stroke="${N}" stroke-width="3" stroke-dasharray="6 7"/>
-      <text x="22" y="44" font-family="Georgia, serif" font-size="15" fill="${N}" font-style="italic">Token</text>
+      <text x="22" y="44" font-family="Georgia, serif" font-size="15" fill="${N}" font-style="italic">${t('art.token')}</text>
       <text x="22" y="86" font-family="Georgia, serif" font-size="40" fill="${N}">#12</text>
       <circle cx="172" cy="54" r="14" fill="#fff" stroke="${N}" stroke-width="3"/>
       <path d="M165 54l5 5 9-10" fill="none" stroke="${N}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

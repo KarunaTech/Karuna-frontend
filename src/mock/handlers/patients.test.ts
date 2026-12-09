@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { api } from '../../api/client';
+import { api, setAuthToken } from '../../api/client';
+import { NEW_PATIENT_NAME } from '../../dto';
 import { saveDb } from '../db';
 import { errorOf, loadDb, loginAs, setupMock } from '../testing';
 
@@ -102,5 +103,22 @@ describe('patient privacy', () => {
     const rows = loadDb().auditLogs.filter((a) => a.entity === 'Patient' && a.hospitalId === 'hos-ktm');
     expect(rows.some((a) => a.action === 'SEARCH')).toBe(true);
     expect(rows.some((a) => a.action === 'READ' && a.entityId === 'pt-1')).toBe(true);
+  });
+
+  it('updateMe also renames the patient on their appointments and medicine orders', async () => {
+    const s = await api.auth.patientVerifyOtp({ phone: '9841100001', otp: '123456' });
+    setAuthToken(s.token);
+    await api.patients.updateMe({ name: 'Ramesh K. Koirala' });
+    expect(loadDb().appointments.filter((a) => a.patientId === 'pt-1').every((a) => a.patientName === 'Ramesh K. Koirala')).toBe(true);
+    expect(loadDb().medicineOrders.filter((o) => o.patientId === 'pt-1').every((o) => o.patientName === 'Ramesh K. Koirala')).toBe(true);
+    expect((await api.auth.me()).user.name).toBe('Ramesh K. Koirala');
+  });
+
+  it('a patient created by the first OTP login has the placeholder name until updateMe', async () => {
+    const s = await api.auth.patientVerifyOtp({ phone: '9800000777', otp: '123456' });
+    setAuthToken(s.token);
+    expect((await api.patients.me()).name).toBe(NEW_PATIENT_NAME);
+    expect((await api.patients.updateMe({ name: 'Real Name', gender: 'FEMALE' })).name).toBe('Real Name');
+    expect((await api.patients.me()).name).toBe('Real Name');
   });
 });

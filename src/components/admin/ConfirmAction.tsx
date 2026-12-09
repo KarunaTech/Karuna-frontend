@@ -1,7 +1,7 @@
 /* A yes/no dialog for an action that may fail; the error stays in the dialog. */
 import { useState } from 'react';
 import { t } from '@/i18n';
-import { errorMessage } from '@/lib/errors';
+import { fullErrorMessage } from '@/lib/errors';
 import { Modal } from '../Modal';
 
 export default function ConfirmAction({ title, message, confirmLabel, confirmId, danger = true, onConfirm, onClose }: {
@@ -22,7 +22,7 @@ export default function ConfirmAction({ title, message, confirmLabel, confirmId,
       await onConfirm();
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(fullErrorMessage(err));
       setBusy(false);
     }
   };

@@ -118,6 +118,8 @@ export const ENDPOINT_LIST = [
     summary: 'Submits a DRAFT or REJECTED profile for Karun approval (→ PENDING).' },
   { id: 'doctor.pendingQueue', method: 'GET', path: '/doctor-profiles/pending', response: 'DoctorReviewItemDto[]', roles: [PA],
     summary: 'Profiles waiting for approval, oldest first.' },
+  { id: 'doctor.listProfiles', method: 'GET', path: '/doctor-profiles', request: 'DoctorProfileQuery', response: 'PageResponse<DoctorProfileDto>', roles: [PA],
+    summary: 'Lists all doctor profiles of any status (platform admin), by name; used to find approved or suspended doctors.' },
   { id: 'doctor.review', method: 'POST', path: '/doctor-profiles/{doctorProfileId}/review', request: 'ReviewDoctorRequest', response: 'DoctorProfileDto', roles: [PA],
     summary: 'Approves or rejects a PENDING profile, or suspends an APPROVED one.' },
   { id: 'doctor.listAssignments', method: 'GET', path: '/doctor-profiles/{doctorProfileId}/assignments', response: 'DoctorAssignmentDto[]', roles: [PA, HA, DH, DR],

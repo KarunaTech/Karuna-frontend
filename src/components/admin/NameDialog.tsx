@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
-import { errorMessage } from '@/lib/errors';
+import { fullErrorMessage } from '@/lib/errors';
 import { Modal } from '../Modal';
 
 /** Asks for one line of text (e.g. a desk name) and runs an action with it. */
@@ -23,7 +23,7 @@ export default function NameDialog({ title, label, initial = '', submitLabel, on
       await onSubmit(name.trim());
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(fullErrorMessage(err));
       setBusy(false);
     }
   };

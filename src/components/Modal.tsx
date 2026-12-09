@@ -4,7 +4,7 @@
  * footer buttons. A footer action whose onClick returns false keeps the dialog open.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useToast } from './Toast';
+import { t } from '@/i18n';
 
 type Render = (close: () => void) => ReactNode;
 
@@ -82,7 +82,7 @@ export function Modal({ title, wide = false, actions = [], children }: {
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button type="button" className="icon-btn" data-close aria-label="Close" onClick={close}>✕</button>
+          <button type="button" className="icon-btn" data-close aria-label={t('common.close')} onClick={close}>✕</button>
         </div>
         <div className="modal-body">{children}</div>
         {actions.length > 0 && (
@@ -105,52 +105,4 @@ export function Modal({ title, wide = false, actions = [], children }: {
       </div>
     </div>
   );
-}
-
-export interface ConfirmOptions {
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  danger?: boolean;
-  withReason?: boolean;
-  /** Throw to show the error and keep the dialog open. */
-  onConfirm: (reason?: string) => void;
-}
-
-function ConfirmDialog({ title, message, confirmLabel = 'Confirm', danger = false, withReason = false, onConfirm }: ConfirmOptions) {
-  const toast = useToast();
-  const reason = useRef<HTMLInputElement>(null);
-  return (
-    <Modal
-      title={title}
-      actions={[
-        { label: 'Go back', cls: 'btn-ghost' },
-        {
-          label: confirmLabel,
-          cls: danger ? 'btn-danger' : 'btn-primary',
-          onClick: () => {
-            try {
-              onConfirm(withReason ? reason.current!.value.trim() : undefined);
-            } catch (err) {
-              toast((err as Error).message, 'error');
-              return false;
-            }
-          },
-        },
-      ]}
-    >
-      <p>{message}</p>
-      {withReason && (
-        <label className="field">
-          <span>Reason (optional)</span>
-          <input className="input" ref={reason} maxLength={120} />
-        </label>
-      )}
-    </Modal>
-  );
-}
-
-export function useConfirm() {
-  const { open } = useModal();
-  return useCallback((opts: ConfirmOptions) => open(() => <ConfirmDialog {...opts} />), [open]);
 }
