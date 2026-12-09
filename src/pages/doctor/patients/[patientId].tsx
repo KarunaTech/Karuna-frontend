@@ -1,11 +1,11 @@
-/* Patient history for the doctor: this hospital's visits, plus other hospitals' visits only when the patient has consented. */
+/* Patient history for the doctor. The patient's own doctor (they have an appointment together) sees every hospital's visits; otherwise this hospital's visits, plus other hospitals' only when the patient has consented. */
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import { api, ApiError } from '@/api';
 import DoctorPage from '@/components/clinical/DoctorPage';
 import ErrorText from '@/components/ErrorText';
 import type { VisitSummaryDto } from '@/dto';
-import { t } from '@/i18n';
+import { t, type MessageKey } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
 
@@ -40,6 +40,7 @@ function History({ patientId }: { patientId: string }) {
   const visits = history.data?.visits ?? [];
   const here = visits.filter((v) => v.visit.hospitalId === hospitalId);
   const others = visits.filter((v) => v.visit.hospitalId !== hospitalId);
+  const treating = history.data?.access === 'TREATING_DOCTOR';
   return (
     <>
       {/* A patient this hospital has never dealt with, and who has not shared records with it, is NOT_FOUND: the same notice as no consent. */}
@@ -53,25 +54,36 @@ function History({ patientId }: { patientId: string }) {
         <>
           <div className="panel">
             <h3 style={{ margin: 0 }}>{history.data.patient.name}</h3>
-            <span className="muted">{history.data.patient.phone}</span>
+            <span className="muted">
+              {history.data.patient.phone}
+              {history.data.patient.dob ? ` · ${formatDateBoth(history.data.patient.dob)}` : ''}
+              {history.data.patient.gender ? ` · ${t(`gender.${history.data.patient.gender}` as MessageKey)}` : ''}
+            </span>
           </div>
+          {treating && (
+            <div id="treating-access" className="alloc-preview" role="note" style={{ marginTop: 14 }}>
+              <span className="badge b-green">{t('history.treatingTitle')}</span>
+              <span>{t('history.treating')}</span>
+            </div>
+          )}
           <div id="history-visits">
             <h4>{t('history.here')}</h4>
             {here.map((v) => <VisitCard key={v.visit.id} v={v} />)}
             {here.length === 0 && <div className="empty">{t('history.none')}</div>}
             {others.length > 0 && (
               <>
-                <h4>{t('history.others')}</h4>
+                <h4>{t(treating ? 'history.othersTreating' : 'history.others')}</h4>
                 {others.map((v) => <VisitCard key={v.visit.id} v={v} />)}
               </>
             )}
+            {treating && others.length === 0 && <div className="empty" id="no-visits-elsewhere">{t('history.noVisitsElsewhere')}</div>}
           </div>
-          {history.data.sharedFromHospitalIds.length > 0 && others.length === 0 && (
+          {!treating && history.data.sharedFromHospitalIds.length > 0 && others.length === 0 && (
             <div id="consent-granted" className="alloc-preview" role="note" style={{ marginTop: 14 }}>
               <span>{t('history.consentNoVisits')}</span>
             </div>
           )}
-          {history.data.sharedFromHospitalIds.length === 0 && (
+          {!treating && history.data.sharedFromHospitalIds.length === 0 && (
             <div id="no-consent" className="alloc-preview warn" role="note" style={{ marginTop: 14 }}>
               <span className="badge b-amber">{t('history.noConsentTitle')}</span>
               <span>{t('history.noConsent')}</span>

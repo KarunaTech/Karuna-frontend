@@ -731,6 +731,8 @@ export const en = {
   'visit.rxDays': 'Days',
   'visit.rxQty': 'Quantity',
   'visit.rxRemove': 'Remove',
+  'visit.rxEditClosed': 'This visit is closed. You can still change the prescription until the pharmacy dispenses it.',
+  'visit.rxLocked': 'The pharmacy has dispensed this prescription, so it can no longer be changed.',
   'visit.labs': 'Lab tests',
   'visit.labOrder': 'Order selected tests',
   'visit.labOrdered': 'Lab tests ordered.',
@@ -840,4 +842,8 @@ export const en = {
   'visit.callNext': 'Call next',
   'visit.openNext': 'Open {name}\'s visit',
   'history.consentNoVisits': 'Consent granted; no visits at other hospitals.',
+  'history.treatingTitle': 'Your patient',
+  'history.treating': 'You have an appointment with this patient, so their full record from every hospital is shown. Your access is logged.',
+  'history.othersTreating': 'Visits at other hospitals',
+  'history.noVisitsElsewhere': 'No visits at other hospitals.',
 } as const;

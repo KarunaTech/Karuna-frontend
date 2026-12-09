@@ -503,7 +503,12 @@ try {
   await page.locator('[data-note-version]').nth(2).waitFor({ timeout: 15000 });
   await page.click('#close-visit');
   await page.locator('#visit-closed').waitFor({ timeout: 15000 });
-  if ((await page.locator('#note-save').count()) !== 0 || (await page.locator('#rx-save').count()) !== 0) throw new Error('a closed visit must be read-only');
+  if ((await page.locator('#note-save').count()) !== 0) throw new Error('a closed visit must be read-only apart from the prescription and lab results');
+  // The prescription stays editable after closing, until the pharmacy dispenses it.
+  await page.locator('#rx-edit-closed').waitFor({ timeout: 15000 });
+  await rxLine.locator('input[name=frequency]').fill('1-0-1');
+  await page.click('#rx-save');
+  await page.getByText(en['visit.rxSaved']).first().waitFor({ timeout: 15000 });
   await page.locator('[data-lab-order] input[name=resultText]').fill('Hb 13.1 g/dL');
   await page.locator('[data-lab-order] [data-lab-result]').click();
   await page.locator('[data-lab-order]').getByText(en['lab.RESULTED']).waitFor({ timeout: 15000 });
@@ -542,19 +547,27 @@ try {
   await page.getByText(en['errors.PRESCRIPTION_REQUIRED']).first().waitFor({ timeout: 15000 });
   console.log('ok: over-the-counter Rx sale shows PRESCRIPTION_REQUIRED');
 
-  // 23. History: own-hospital visits always, other hospitals only under consent, otherwise the No consent notice.
+  // 23. History. Dr. Adhikari has an appointment with pt-4, so he sees the full record from every hospital (the Pokhara
+  //     "Pain in knee" visit) at both his hospitals, without consent. Dr. Joshi at Lalitpur has none, so he gets the No consent notice.
   await signOut(page);
   await staffLogin(page, 'dr.adhikari');
   await page.waitForURL('**/doctor', { timeout: 30000 });
   await page.goto(`${BASE}/doctor/patients/pt-4`);
-  await page.locator('#history-visits [data-history-visit]').first().waitFor({ timeout: 15000 });
-  if ((await page.locator('#no-consent').count()) !== 0) throw new Error('pt-4 granted KTM consent, so no notice');
+  await page.locator('#treating-access').waitFor({ timeout: 15000 });
   await page.locator('#history-visits').getByText('Pain in knee').waitFor({ timeout: 15000 });
+  if ((await page.locator('#no-consent').count()) !== 0) throw new Error('the treating doctor needs no consent');
   await page.selectOption('#hosp-switch', 'hos-ltp');
+  await page.locator('#treating-access').waitFor({ timeout: 15000 });
+  await page.locator('#history-visits').getByText('Pain in knee').waitFor({ timeout: 15000 });
+  if ((await page.locator('#no-consent').count()) !== 0) throw new Error('the treating doctor needs no consent at his other hospital either');
+  await signOut(page);
+  await staffLogin(page, 'dr.joshi');
+  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.goto(`${BASE}/doctor/patients/pt-4`);
   await page.locator('#no-consent').waitFor({ timeout: 15000 });
   await page.getByText(en['history.noConsent']).first().waitFor({ timeout: 15000 });
   if ((await page.locator('#app').innerText()).includes('Pain in knee')) throw new Error('without consent other hospitals stay hidden');
-  console.log('ok: history shows other hospitals only with consent, otherwise the No consent notice');
+  console.log('ok: the treating doctor sees every hospital\'s visits; another doctor gets the No consent notice');
 
   // 24. Close & call next closes the visit and brings the next waiting patient in.
   await freshDemo(page);

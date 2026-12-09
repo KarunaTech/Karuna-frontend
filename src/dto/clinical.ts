@@ -1,4 +1,5 @@
 import type { IsoDate, IsoInstant, MoneyPaisa } from './common';
+import type { MedicineOrderStatus } from './pharmacy';
 
 /** Patient gender. */
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
@@ -84,8 +85,10 @@ export interface VisitDetailDto {
   note?: ClinicalNoteDto;
   /** Diagnoses. */
   diagnoses: DiagnosisDto[];
-  /** Prescription. */
+  /** Prescription. The visit's doctor may edit it, even after the visit is closed, until the pharmacy dispenses it. */
   prescription?: PrescriptionDto;
+  /** State of the pharmacy order created from the prescription; once `DISPENSED` the prescription is locked. */
+  medicineOrderStatus?: MedicineOrderStatus;
   /** Lab orders. */
   labOrders: LabOrderDto[];
 }
@@ -280,9 +283,19 @@ export interface PatientHistoryDto {
   patient: PatientDto;
   /** Visits, newest first. */
   visits: VisitSummaryDto[];
-  /** Other hospitals whose records are readable because the patient has an active consent for the asking hospital. Empty means no consent (only the asking hospital's visits are returned); non-empty with no visits from them means consent exists but nothing was recorded elsewhere. */
+  /** Other hospitals whose records are included (treating doctor or active consent). Empty means only the asking hospital's visits are returned. */
   sharedFromHospitalIds: string[];
+  /** Why the doctor may read this record (set by `clinical.patientHistory`, absent on the patient's own records). */
+  access?: HistoryAccess;
 }
+
+/**
+ * Basis of a doctor's access to a patient history:
+ * - `TREATING_DOCTOR`: the doctor has a booked (non-cancelled) appointment with the patient, at any hospital; the full record from every hospital, no consent needed.
+ * - `CONSENT`: the patient has an active consent for the asking hospital; every hospital's visits.
+ * - `HOSPITAL`: the patient is known at the asking hospital; that hospital's visits only.
+ */
+export type HistoryAccess = 'TREATING_DOCTOR' | 'CONSENT' | 'HOSPITAL';
 
 /** One past visit with its clinical content. */
 export interface VisitSummaryDto {

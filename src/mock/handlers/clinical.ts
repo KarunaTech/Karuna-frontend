@@ -113,7 +113,11 @@ function getVisit(ctx: MockCtx, visitId: string): VisitDetailDto {
   const note = latestNote(ctx.db, visitId);
   if (note) detail.note = note;
   const prescription = ctx.db.prescriptions.find((p) => p.visitId === visitId);
-  if (prescription) detail.prescription = prescription;
+  if (prescription) {
+    detail.prescription = prescription;
+    const order = ctx.db.medicineOrders.find((o) => o.prescriptionId === prescription.id);
+    if (order) detail.medicineOrderStatus = order.status;
+  }
   auditVisit(ctx, 'READ', 'Visit', visit.id, visit);
   return detail;
 }
@@ -183,8 +187,10 @@ function addDiagnosis(ctx: MockCtx, visitId: string, body: SaveDiagnosisRequest)
 
 // ---- prescription and labs ----
 
+/** The visit's doctor may write or edit the prescription while the visit is open and after it is closed, until the pharmacy dispenses it. */
 function savePrescription(ctx: MockCtx, visitId: string, body: SavePrescriptionRequest): PrescriptionDto {
-  const visit = openVisitFor(ctx, visitId);
+  const visit = visitOrThrow(ctx.db, visitId);
+  requireVisitDoctor(ctx, appointmentOf(ctx.db, visit));
   const lines = body?.lines;
   if (!Array.isArray(lines) || lines.length === 0) invalid({ lines: 'Add at least one medicine' });
   const errors: Record<string, string> = {};
@@ -310,15 +316,30 @@ function historyOf(db: MockDb, patientId: string, allowed: (visit: VisitDto) => 
   return { patient, visits, sharedFromHospitalIds };
 }
 
-/** Controller rule 4: own-hospital visits always; other hospitals only under an active consent granted to this hospital. */
+/** The caller is a doctor (under any of their profiles) with a booked, non-cancelled appointment for this patient, at any hospital. */
+function isTreatingDoctor(ctx: MockCtx, patientId: string): boolean {
+  const profiles = new Set(
+    (ctx.session?.memberships ?? []).filter((m) => m.roles.includes('DOCTOR') && m.doctorProfileId).map((m) => m.doctorProfileId as string),
+  );
+  return ctx.db.appointments.some((a) => a.patientId === patientId && profiles.has(a.doctorProfileId) && a.status !== 'CANCELLED');
+}
+
+/**
+ * History access, in order:
+ * 1. TREATING_DOCTOR — the caller has an appointment with this patient: the full record from every hospital, no consent needed.
+ * 2. CONSENT — the patient has an active consent for this hospital: every hospital's visits.
+ * 3. HOSPITAL — the patient is known at this hospital: this hospital's visits only.
+ * Otherwise NOT_FOUND. Every call is audited.
+ */
 function patientHistory(ctx: MockCtx, hospitalId: string, patientId: string): PatientHistoryDto {
   requireRoleIn(ctx, hospitalId, 'DOCTOR');
+  const treating = isTreatingDoctor(ctx, patientId);
   const shared = ctx.db.consents.some((c) => c.patientId === patientId && c.grantedToHospitalId === hospitalId && c.active);
-  // Same rule as patients.get: a patient the hospital has never dealt with is NOT_FOUND unless they consented to this hospital.
-  if (!shared && !knownHere(ctx, hospitalId).has(patientId)) fail(404, 'NOT_FOUND', 'Patient not found');
-  // An active consent covers the patient's records at every other hospital; no consent means an empty list.
-  const sharedFrom = shared ? ctx.db.hospitals.filter((h) => h.id !== hospitalId).map((h) => h.id) : [];
-  const history = historyOf(ctx.db, patientId, (v) => v.hospitalId === hospitalId || shared, sharedFrom);
+  if (!treating && !shared && !knownHere(ctx, hospitalId).has(patientId)) fail(404, 'NOT_FOUND', 'Patient not found');
+  const all = treating || shared;
+  const sharedFrom = all ? ctx.db.hospitals.filter((h) => h.id !== hospitalId).map((h) => h.id) : [];
+  const history = historyOf(ctx.db, patientId, (v) => v.hospitalId === hospitalId || all, sharedFrom);
+  history.access = treating ? 'TREATING_DOCTOR' : shared ? 'CONSENT' : 'HOSPITAL';
   audit(ctx, 'READ', 'PatientHistory', patientId, patientId, { hospitalId });
   return history;
 }

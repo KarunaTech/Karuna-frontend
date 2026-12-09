@@ -1,4 +1,5 @@
-/* Prescription: search the hospital's medicines, set dose, frequency, days and quantity, save. Saving sends the order to the pharmacy. */
+/* Prescription: search the hospital's medicines, set dose, frequency, days and quantity, save. Saving sends the order to the pharmacy.
+   The visit's doctor can keep editing it after the visit is closed, until the pharmacy dispenses it. */
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '@/api';
@@ -13,7 +14,9 @@ type Line = { medicineId: string; dose: string; frequency: string; days: string;
 
 const fromDto = (l: PrescriptionLineDto): Line => ({ medicineId: l.medicineId, dose: l.dose, frequency: l.frequency, days: String(l.days), qty: String(l.qty) });
 
-export default function PrescriptionBuilder({ hospitalId, visitId, prescription, closed, onDirty }: { hospitalId: string; visitId: string; prescription?: PrescriptionDto; closed: boolean; onDirty?: DirtyReporter }) {
+export default function PrescriptionBuilder({ hospitalId, visitId, prescription, closed, dispensed, onDirty }: { hospitalId: string; visitId: string; prescription?: PrescriptionDto; closed: boolean; dispensed: boolean; onDirty?: DirtyReporter }) {
+  // Locked only once the pharmacy has handed the medicines out; a closed visit stays editable until then.
+  const locked = dispensed;
   const medicines = useQuery({ queryKey: ['hospital', hospitalId, 'medicines'], queryFn: () => api.pharmacy.listMedicines({ hospitalId }) });
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState<Line[]>(() => (prescription?.lines ?? []).map(fromDto));
@@ -23,9 +26,9 @@ export default function PrescriptionBuilder({ hospitalId, visitId, prescription,
     () => t('visit.rxSaved'),
   );
   const saved = (prescription?.lines ?? []).map(fromDto);
-  useReportDirty(onDirty, !closed && JSON.stringify(lines) !== JSON.stringify(saved));
-  // A closed visit shows only what was saved, never the local draft.
-  const shown = closed ? saved : lines;
+  useReportDirty(onDirty, !locked && JSON.stringify(lines) !== JSON.stringify(saved));
+  // A locked prescription shows only what was saved, never a local draft.
+  const shown = locked ? saved : lines;
   const all = medicines.data ?? [];
   const byId = new Map(all.map((m) => [m.id, m]));
   const q = search.trim().toLowerCase();
@@ -35,7 +38,9 @@ export default function PrescriptionBuilder({ hospitalId, visitId, prescription,
 
   return (
     <div>
-      {!closed && (
+      {locked && <p id="rx-locked" className="muted small">{t('visit.rxLocked')}</p>}
+      {closed && !locked && <p id="rx-edit-closed" className="muted small">{t('visit.rxEditClosed')}</p>}
+      {!locked && (
         <>
           <label className="field"><span>{t('visit.rxSearch')}</span>
             <input className="input" id="rx-search" name="rxSearch" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -63,9 +68,9 @@ export default function PrescriptionBuilder({ hospitalId, visitId, prescription,
             <div className="panel-head">
               <b>{label(m, l.medicineId)}</b>
               {m?.prescriptionRequired && <RxBadge />}
-              {!closed && <button type="button" className="btn btn-ghost btn-xs" data-rx-remove onClick={() => setLines(lines.filter((x) => x.medicineId !== l.medicineId))}>{t('visit.rxRemove')}</button>}
+              {!locked && <button type="button" className="btn btn-ghost btn-xs" data-rx-remove onClick={() => setLines(lines.filter((x) => x.medicineId !== l.medicineId))}>{t('visit.rxRemove')}</button>}
             </div>
-            {closed ? (
+            {locked ? (
               <p className="muted small">{l.dose} · {l.frequency} · {l.days} · {l.qty}</p>
             ) : (
               <div className="form-grid">
@@ -78,7 +83,7 @@ export default function PrescriptionBuilder({ hospitalId, visitId, prescription,
           </div>
         );
       })}
-      {!closed && (
+      {!locked && (
         <>
           <ErrorText error={save.error} />
           <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>

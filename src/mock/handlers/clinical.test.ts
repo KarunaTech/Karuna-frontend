@@ -57,7 +57,7 @@ describe('visit lifecycle', () => {
     expect((await errorOf(() => api.clinical.startVisit({ appointmentId: appointment.id }))).code).toBe('VALIDATION');
   });
 
-  it('closeVisit completes the appointment and every later write is VALIDATION', async () => {
+  it('closeVisit completes the appointment and every later write except the prescription is VALIDATION', async () => {
     const { appt, visit } = await openVisit();
     const closed = await api.clinical.closeVisit({ visitId: visit.id });
     expect(closed.closedAt).toBe(T0);
@@ -67,7 +67,6 @@ describe('visit lifecycle', () => {
       () => api.clinical.recordVitals(id, { pulse: 70 }),
       () => api.clinical.saveNote(id, { text: 'late' }),
       () => api.clinical.addDiagnosis(id, { text: 'late' }),
-      () => api.clinical.savePrescription(id, { lines: [{ medicineId: 'med-ktm-0', dose: '500 mg', frequency: '1-0-1', days: 3, qty: 6 }] }),
       () => api.clinical.orderLabs(id, { tests: ['CBC'] }),
       () => api.clinical.closeVisit(id),
     ];
@@ -187,6 +186,35 @@ describe('prescription and labs', () => {
     expect((await errorOf(() => api.clinical.orderLabs({ visitId: visit.id }, { tests: [] }))).code).toBe('VALIDATION');
   });
 
+  it('the visit doctor can write and edit the prescription after closeVisit until the pharmacy dispenses it', async () => {
+    const { visit } = await openVisit();
+    const id = { visitId: visit.id };
+    const line = { medicineId: 'med-ktm-0', dose: '500 mg', frequency: '1-0-1', days: 3, qty: 6 };
+    await api.clinical.closeVisit(id);
+
+    // Written for the first time after closing: the pharmacy still gets a PENDING order.
+    const rx = await api.clinical.savePrescription(id, { lines: [line] });
+    const orderOf = () => loadDb().medicineOrders.find((o) => o.prescriptionId === rx.id)!;
+    expect(orderOf()).toMatchObject({ status: 'PENDING', lines: [{ medicineId: 'med-ktm-0', qty: 6 }] });
+    expect((await api.clinical.getVisit(id)).medicineOrderStatus).toBe('PENDING');
+
+    // Edited after closing: the same order is updated.
+    await api.clinical.savePrescription(id, { lines: [{ ...line, qty: 12 }] });
+    expect(orderOf().lines).toEqual([{ medicineId: 'med-ktm-0', qty: 12 }]);
+    expect(loadDb().medicineOrders.filter((o) => o.prescriptionId === rx.id)).toHaveLength(1);
+
+    // Another doctor still may not touch it.
+    await loginAs('dr.karki');
+    expect((await errorOf(() => api.clinical.savePrescription(id, { lines: [line] }))).code).toBe('FORBIDDEN');
+
+    // Once dispensed it is locked.
+    await loginAs('ktm.pharma');
+    await api.pharmacy.dispense({ orderId: orderOf().id });
+    await loginAs('dr.shrestha');
+    expect((await api.clinical.getVisit(id)).medicineOrderStatus).toBe('DISPENSED');
+    expect((await errorOf(() => api.clinical.savePrescription(id, { lines: [line] }))).code).toBe('VALIDATION');
+  });
+
   it('resultLab works after closeVisit, but only once per order', async () => {
     const { visit } = await openVisit();
     const lab = await api.clinical.orderLabs({ visitId: visit.id }, { tests: ['CBC'] });
@@ -231,6 +259,36 @@ describe('history and consent', () => {
     expect(revoked).toMatchObject({ active: false, revokedAt: T0 });
     await loginAs('dr.shrestha');
     expect((await errorOf(() => api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' }))).code).toBe('NOT_FOUND');
+  });
+
+  it('a treating doctor sees the full record from every hospital without consent; other doctors do not', async () => {
+    // pt-2 (9851100002) has two seeded visits at Lalitpur and nothing at Kathmandu, and no consent for Kathmandu.
+    const patientId = await asPatient('9851100002');
+    const hold = await api.booking.createHold({ assignmentId: 'as-shrestha-1', start: instantFromNpt(MON, '11:00'), patientId });
+    const { appointment } = await api.booking.confirm({ holdId: hold.id, payment: { method: 'ESEWA' } });
+
+    await loginAs('dr.shrestha');
+    const full = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' });
+    expect(full.access).toBe('TREATING_DOCTOR');
+    expect(full.visits).toHaveLength(2);
+    expect(new Set(hospitalsOf(full))).toEqual(new Set(['hos-ltp']));
+    expect(full.visits[0].note).toBeTruthy();
+    expect(full.patient).toMatchObject({ id: 'pt-2', phone: '9851100002' });
+    expect(loadDb().auditLogs.at(-1)).toMatchObject({ action: 'READ', entity: 'PatientHistory', patientId: 'pt-2', hospitalId: 'hos-ktm' });
+
+    // Another Kathmandu doctor: the patient is now known here, but the Lalitpur visits stay hidden without consent.
+    await loginAs('dr.karki');
+    const other = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' });
+    expect(other.access).toBe('HOSPITAL');
+    expect(other.visits).toEqual([]);
+
+    // A cancelled appointment does not make a treating doctor.
+    await asPatient('9851100002');
+    await api.booking.cancel({ appointmentId: appointment.id }, {});
+    await loginAs('dr.shrestha');
+    const after = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' });
+    expect(after.access).toBe('HOSPITAL');
+    expect(after.visits).toEqual([]);
   });
 
   it('patientHistory of a patient unknown at the hospital is NOT_FOUND unless they consented to it', async () => {
