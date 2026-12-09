@@ -1,4 +1,5 @@
-/* Visit workspace: vitals, versioned note, diagnosis, prescription and lab orders of one consultation. A closed visit is read-only except lab results. */
+/* Visit workspace: vitals, versioned note, diagnosis, prescription and lab orders of one consultation.
+   A closed visit is read-only except lab results and the prescription (editable until the pharmacy dispenses it). */
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -46,7 +47,8 @@ function Workspace({ appointment, detail }: { appointment: AppointmentDto; detai
     [],
   );
   const unsaved = PARTS.filter((p) => dirty[p]);
-  const anyUnsaved = unsaved.length > 0 && !closed;
+  // After closing, only the prescription can still be edited, so only it can hold unsaved input.
+  const anyUnsaved = closed ? !!dirty.rx : unsaved.length > 0;
 
   // Leaving the page (reload, close tab, another route) must not silently drop unsaved input.
   useEffect(() => {
@@ -152,7 +154,7 @@ function Workspace({ appointment, detail }: { appointment: AppointmentDto; detai
           <Section title={t('visit.diagnosis')}><DiagnosisPanel hospitalId={hospitalId} visitId={visit.id} diagnoses={detail.diagnoses} closed={closed} onDirty={mark.dx} /></Section>
         </div>
         <div style={{ display: 'grid', gap: 18 }}>
-          <Section title={t('visit.rx')}><PrescriptionBuilder hospitalId={hospitalId} visitId={visit.id} prescription={detail.prescription} closed={closed} onDirty={mark.rx} /></Section>
+          <Section title={t('visit.rx')}><PrescriptionBuilder hospitalId={hospitalId} visitId={visit.id} prescription={detail.prescription} closed={closed} dispensed={detail.medicineOrderStatus === 'DISPENSED'} onDirty={mark.rx} /></Section>
           <Section title={t('visit.labs')}><LabOrders hospitalId={hospitalId} visitId={visit.id} orders={detail.labOrders} closed={closed} /></Section>
         </div>
       </div>

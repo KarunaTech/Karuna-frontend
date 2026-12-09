@@ -142,12 +142,12 @@
 | `clinical.saveNote` | POST | `/visits/{visitId}/notes` | DOCTOR | [SaveNoteRequest](#savenoterequest) | [ClinicalNoteDto](#clinicalnotedto) | Saves the note as a new version; earlier versions are kept. |
 | `clinical.noteVersions` | GET | `/visits/{visitId}/notes` | DOCTOR | — | [ClinicalNoteDto](#clinicalnotedto)[] | All note versions, newest first. |
 | `clinical.addDiagnosis` | POST | `/visits/{visitId}/diagnoses` | DOCTOR | [SaveDiagnosisRequest](#savediagnosisrequest) | [DiagnosisDto](#diagnosisdto) | Adds a diagnosis. |
-| `clinical.savePrescription` | PUT | `/visits/{visitId}/prescription` | DOCTOR | [SavePrescriptionRequest](#saveprescriptionrequest) | [PrescriptionDto](#prescriptiondto) | Saves the prescription and creates a PENDING medicine order for the hospital pharmacy. |
+| `clinical.savePrescription` | PUT | `/visits/{visitId}/prescription` | DOCTOR | [SavePrescriptionRequest](#saveprescriptionrequest) | [PrescriptionDto](#prescriptiondto) | Saves the prescription and creates or updates the PENDING medicine order for the hospital pharmacy. The visit's doctor may do this while the visit is open and after it is closed, until the order is DISPENSED (then VALIDATION). |
 | `clinical.orderLabs` | POST | `/visits/{visitId}/lab-orders` | DOCTOR | [OrderLabsRequest](#orderlabsrequest) | [LabOrderDto](#laborderdto) | Orders lab tests and adds LAB lines to the visit invoice. |
 | `clinical.resultLab` | POST | `/lab-orders/{labOrderId}/result` | DOCTOR | [ResultLabRequest](#resultlabrequest) | [LabOrderDto](#laborderdto) | Enters the result of a lab order (→ RESULTED). |
 | `clinical.closeVisit` | POST | `/visits/{visitId}/close` | DOCTOR | — | [VisitDto](#visitdto) | Closes the visit; the appointment becomes COMPLETED. |
 | `clinical.listLabTests` | GET | `/hospitals/{hospitalId}/lab-tests` | DOCTOR | — | [LabTestDto](#labtestdto)[] | Lab tests the hospital offers, with prices. |
-| `clinical.patientHistory` | GET | `/hospitals/{hospitalId}/patients/{patientId}/history` | DOCTOR | — | [PatientHistoryDto](#patienthistorydto) | A patient's visits at the asking hospital (path), plus other hospitals only with an active consent granted to it. Audited. |
+| `clinical.patientHistory` | GET | `/hospitals/{hospitalId}/patients/{patientId}/history` | DOCTOR | — | [PatientHistoryDto](#patienthistorydto) | A patient's history. A treating doctor (a non-cancelled appointment with the patient, at any hospital) gets every hospital's visits without consent; otherwise the asking hospital's visits, plus other hospitals only with an active consent granted to it. `access` says which rule applied. Audited. |
 | `clinical.myRecords` | GET | `/me/records` | PATIENT | — | [PatientHistoryDto](#patienthistorydto) | The patient's own records across all hospitals. |
 | `clinical.listConsents` | GET | `/me/consents` | PATIENT | — | [ConsentDto](#consentdto)[] | The patient's consents. |
 | `clinical.grantConsent` | POST | `/me/consents` | PATIENT | [GrantConsentRequest](#grantconsentrequest) | [ConsentDto](#consentdto) | Lets a hospital read the patient's records from other hospitals. |
@@ -1139,6 +1139,7 @@ Filters for the invoice list.
 |---|---|---|
 | <a id="gender"></a>`Gender` | `'MALE' \| 'FEMALE' \| 'OTHER'` | Patient gender. |
 | <a id="laborderstatus"></a>`LabOrderStatus` | `'ORDERED' \| 'RESULTED'` | Lab order state. |
+| <a id="historyaccess"></a>`HistoryAccess` | `'TREATING_DOCTOR' \| 'CONSENT' \| 'HOSPITAL'` | Basis of a doctor's access to a patient history: - `TREATING_DOCTOR`: the doctor has a booked (non-cancelled) appointment with the patient, at any hospital; the full record from every hospital, no consent needed. - `CONSENT`: the patient has an active consent for the asking hospital; every hospital's visits. - `HOSPITAL`: the patient is known at the asking hospital; that hospital's visits only. |
 
 #### PatientDto
 
@@ -1209,7 +1210,8 @@ Everything the visit workspace shows.
 | `vitals` | [VitalsDto](#vitalsdto) | optional | Latest vitals. |
 | `note` | [ClinicalNoteDto](#clinicalnotedto) | optional | Latest version of the clinical note. |
 | `diagnoses` | [DiagnosisDto](#diagnosisdto)[] | required | Diagnoses. |
-| `prescription` | [PrescriptionDto](#prescriptiondto) | optional | Prescription. |
+| `prescription` | [PrescriptionDto](#prescriptiondto) | optional | Prescription. The visit's doctor may edit it, even after the visit is closed, until the pharmacy dispenses it. |
+| `medicineOrderStatus` | [MedicineOrderStatus](#medicineorderstatus) | optional | State of the pharmacy order created from the prescription; once `DISPENSED` the prescription is locked. |
 | `labOrders` | [LabOrderDto](#laborderdto)[] | required | Lab orders. |
 
 #### VitalsDto
@@ -1397,7 +1399,8 @@ A patient's record across hospitals (only hospitals the caller may read).
 |---|---|---|---|
 | `patient` | [PatientDto](#patientdto) | required | The patient. |
 | `visits` | [VisitSummaryDto](#visitsummarydto)[] | required | Visits, newest first. |
-| `sharedFromHospitalIds` | string[] | required | Other hospitals whose records are readable because the patient has an active consent for the asking hospital. Empty means no consent (only the asking hospital's visits are returned); non-empty with no visits from them means consent exists but nothing was recorded elsewhere. |
+| `sharedFromHospitalIds` | string[] | required | Other hospitals whose records are included (treating doctor or active consent). Empty means only the asking hospital's visits are returned. |
+| `access` | [HistoryAccess](#historyaccess) | optional | Why the doctor may read this record (set by `clinical.patientHistory`, absent on the patient's own records). |
 
 #### VisitSummaryDto
 
