@@ -1,0 +1,19 @@
+# GitHub Pages (Jekyll) settings. Pages publishes only the documentation;
+# the Next.js app itself is not hosted here.
+exclude:
+  # Internal planning documents; they contain code like `{{...}}` that Jekyll's
+  # template language (Liquid) cannot parse.
+  - docs/superpowers
+  - .superpowers
+  # App source and tooling, not documentation.
+  - src
+  - scripts
+  - public
+  - node_modules
+  - package.json
+  - package-lock.json
+  - tsconfig.json
+  - next.config.mjs
+  - next-env.d.ts
+  - vitest.config.mts
+  - .env.example
