@@ -81,6 +81,18 @@ export interface ReviewDoctorRequest {
   note?: string;
 }
 
+/** Filters for the platform admin's list of all doctor profiles. */
+export interface DoctorProfileQuery {
+  /** Only this review status. */
+  status?: DoctorProfileStatus;
+  /** Part of the name or NMC number (case-insensitive). */
+  q?: string;
+  /** Zero-based page index. */
+  page?: number;
+  /** Page size. */
+  size?: number;
+}
+
 /** A profile waiting in the approval queue, with where it is assigned. */
 export interface DoctorReviewItemDto {
   /** The profile (status `PENDING`). */

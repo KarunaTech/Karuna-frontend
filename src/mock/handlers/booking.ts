@@ -31,6 +31,7 @@ import type {
   SlotHoldDto,
   SlotState,
 } from '../../dto';
+import { formatNpr } from '../../lib/money';
 import { instantFromNpt, nptDate, nptTime, nptToday } from '../../lib/time';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, refuse, requireHospital, requireRoleIn, rolesOf } from '../ctx';
@@ -471,8 +472,8 @@ function reschedule(ctx: MockCtx, appointmentId: string, body: RescheduleRequest
   const hold = liveHoldOrThrow(ctx, body?.holdId);
   const target = ctx.db.assignments.find((a) => a.id === hold.assignmentId);
   if (hold.patientId !== appt.patientId) invalid({ holdId: 'This hold is for another patient' });
-  if (!target || target.hospitalId !== appt.hospitalId || target.departmentId !== appt.departmentId) {
-    invalid({ holdId: 'The new slot must be in the same hospital and department' });
+  if (!target || target.id !== appt.assignmentId) {
+    invalid({ holdId: 'The new slot must be with the same doctor and department, so the invoice stays correct' });
   }
   expireOrKeep(ctx, hold);
   const { assignment, profile } = bookableOrThrow(ctx.db, hold.assignmentId);
@@ -495,7 +496,9 @@ function previewOf(ctx: MockCtx, appt: AppointmentDto): CancelPreviewDto {
   const invoice = ctx.db.invoices.find((i) => i.id === appt.invoiceId);
   const hoursBefore = (ms(appt.start) - ctx.now().getTime()) / 3600000;
   const eligible = hoursBefore >= cancelBeforeHours;
-  const refundPaisa = eligible && invoice ? Math.floor((invoice.paidPaisa * refundPercent) / 100) : 0;
+  // Only the consultation fee is refundable; medicine lines added later are not.
+  const consultation = invoice ? invoice.lines.filter((l) => l.kind === 'CONSULTATION').reduce((sum, l) => sum + l.amountPaisa, 0) : 0;
+  const refundPaisa = eligible && invoice ? Math.floor((Math.min(invoice.paidPaisa, consultation) * refundPercent) / 100) : 0;
   return { appointmentId: appt.id, refundable: eligible && refundPaisa > 0, refundPaisa, refundPercent, cancelBeforeHours };
 }
 
@@ -529,8 +532,12 @@ function cancel(ctx: MockCtx, appointmentId: string, body: CancelRequest | undef
     if (rows.length > 0) refund = { ...rows[0], amountPaisa: rows.reduce((s, r) => s + r.amountPaisa, 0) };
   }
   appt.status = 'CANCELLED';
+  if (invoice && invoice.paidPaisa === 0 && invoice.status === 'UNPAID') {
+    invoice.status = 'VOID';
+    audit(ctx, 'UPDATE', 'Invoice', invoice.id, appt.patientId, { hospitalId: appt.hospitalId });
+  }
   audit(ctx, 'CANCEL', 'Appointment', appt.id, appt.patientId, { hospitalId: appt.hospitalId });
-  notifyPatient(ctx, appt, 'BOOKING_CANCELLED', { refund: refund ? `NPR ${(refund.amountPaisa / 100).toFixed(2)}` : 'none' });
+  notifyPatient(ctx, appt, 'BOOKING_CANCELLED', { refund: refund ? formatNpr(refund.amountPaisa) : 'none' });
   const result: CancelResultDto = { appointment: appt };
   if (refund) result.refund = refund;
   return result;

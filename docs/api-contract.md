@@ -90,6 +90,7 @@
 | `doctor.updateProfile` | PUT | `/doctor-profiles/{doctorProfileId}` | DEPT_HEAD | [UpdateDoctorProfileRequest](#updatedoctorprofilerequest) | [DoctorProfileDto](#doctorprofiledto) | Edits a profile; changing name, NMC number, qualifications or photo sends an APPROVED profile back to PENDING. |
 | `doctor.submit` | POST | `/doctor-profiles/{doctorProfileId}/submit` | DEPT_HEAD | — | [DoctorProfileDto](#doctorprofiledto) | Submits a DRAFT or REJECTED profile for Karun approval (→ PENDING). |
 | `doctor.pendingQueue` | GET | `/doctor-profiles/pending` | PLATFORM_ADMIN | — | [DoctorReviewItemDto](#doctorreviewitemdto)[] | Profiles waiting for approval, oldest first. |
+| `doctor.listProfiles` | GET | `/doctor-profiles` | PLATFORM_ADMIN | [DoctorProfileQuery](#doctorprofilequery) | [PageResponse](#pageresponse)&lt;[DoctorProfileDto](#doctorprofiledto)&gt; | Lists all doctor profiles of any status (platform admin), by name; used to find approved or suspended doctors. |
 | `doctor.review` | POST | `/doctor-profiles/{doctorProfileId}/review` | PLATFORM_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorProfileDto](#doctorprofiledto) | Approves or rejects a PENDING profile, or suspends an APPROVED one. |
 | `doctor.listAssignments` | GET | `/doctor-profiles/{doctorProfileId}/assignments` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorAssignmentDto](#doctorassignmentdto)[] | All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital. |
 | `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | HOSPITAL_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
@@ -667,6 +668,17 @@ Platform admin review of a doctor profile.
 | `decision` | [DoctorReviewDecision](#doctorreviewdecision) | required | Approve, reject (needs note) or suspend an approved profile. |
 | `note` | string | optional | Reason, required for `REJECT` and `SUSPEND`. |
 
+#### DoctorProfileQuery
+
+Filters for the platform admin's list of all doctor profiles.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `status` | [DoctorProfileStatus](#doctorprofilestatus) | optional | Only this review status. |
+| `q` | string | optional | Part of the name or NMC number (case-insensitive). |
+| `page` | number | optional | Zero-based page index. |
+| `size` | number | optional | Page size. |
+
 #### DoctorReviewItemDto
 
 A profile waiting in the approval queue, with where it is assigned.
@@ -1010,7 +1022,7 @@ An SMS or WhatsApp message in the outbox.
 
 | Type | Definition | Description |
 |---|---|---|
-| <a id="invoicestatus"></a>`InvoiceStatus` | `'UNPAID' \| 'PAID' \| 'PARTIALLY_REFUNDED' \| 'REFUNDED'` | Invoice payment state. |
+| <a id="invoicestatus"></a>`InvoiceStatus` | `'UNPAID' \| 'PAID' \| 'PARTIALLY_REFUNDED' \| 'REFUNDED' \| 'VOID'` | Invoice payment state. VOID: the appointment was cancelled with nothing paid; a VOID invoice takes no new lines and cannot be paid. |
 | <a id="invoicelinekind"></a>`InvoiceLineKind` | `'CONSULTATION' \| 'LAB' \| 'MEDICINE'` | What an invoice line charges for. |
 | <a id="paymentmethod"></a>`PaymentMethod` | `'ESEWA' \| 'KHALTI' \| 'FONEPAY' \| 'CASH'` | Payment method. Wallets are simulated in Phase 1. |
 | <a id="paymentstatus"></a>`PaymentStatus` | `'SUCCESS' \| 'FAILED'` | Outcome of a payment attempt. |

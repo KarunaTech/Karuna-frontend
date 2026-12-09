@@ -7,6 +7,7 @@ import type {
   DoctorAssignmentDto,
   DoctorLeaveDto,
   DoctorProfileDto,
+  DoctorProfileQuery,
   DoctorReviewItemDto,
   LinkDoctorRequest,
   OkDto,
@@ -20,6 +21,7 @@ import { defineHandler, fail, invalid, requireHospital, requireRoleIn, rolesOf }
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
+import { paginate } from '../paging';
 import { visibleDepartmentIds } from './hospital';
 
 const WEEKDAYS: Weekday[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -198,6 +200,15 @@ function pendingQueue(db: MockDb): DoctorReviewItemDto[] {
     .map(({ profile, assignments }) => ({ profile, assignments }));
 }
 
+function listProfiles(db: MockDb, query: DoctorProfileQuery | undefined) {
+  const q = (query?.q ?? '').trim().toLowerCase();
+  const rows = db.doctorProfiles
+    .filter((p) => !query?.status || p.status === query.status)
+    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.nmcNumber.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return paginate(rows, query);
+}
+
 function validateAssignment(body: UpsertAssignmentRequest | undefined): void {
   const errors: Record<string, string> = {};
   if (!Number.isInteger(body?.feePaisa) || (body?.feePaisa as number) < 0) errors.feePaisa = 'Fee must be a whole number of paisa, 0 or more';
@@ -324,6 +335,7 @@ export const doctorHandlers = {
   'doctor.updateProfile': defineHandler((ctx, req) => updateProfile(ctx, req.params.doctorProfileId, req.body as UpdateDoctorProfileRequest)),
   'doctor.submit': defineHandler((ctx, req) => submit(ctx, req.params.doctorProfileId)),
   'doctor.pendingQueue': defineHandler((ctx) => pendingQueue(ctx.db)),
+  'doctor.listProfiles': defineHandler((ctx, req) => listProfiles(ctx.db, req.query as DoctorProfileQuery | undefined)),
   'doctor.review': defineHandler((ctx, req) => review(ctx, req.params.doctorProfileId, req.body as ReviewDoctorRequest)),
   'doctor.listAssignments': defineHandler((ctx, req) => listAssignments(ctx, req.params.doctorProfileId)),
   'doctor.listLeaves': defineHandler((ctx, req) => listLeaves(ctx, req.params.doctorProfileId)),

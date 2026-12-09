@@ -38,6 +38,7 @@ export function refundable(db: MockDb, payment: PaymentDto): number {
 
 /** Adds lines to an invoice and recomputes the total (integer paisa) and the status; a balance left reopens it as UNPAID. */
 export function addInvoiceLines(invoice: InvoiceDto, lines: InvoiceLineDto[]): void {
+  if (invoice.status === 'VOID') invalid({ invoiceId: 'This invoice is void' });
   invoice.lines.push(...lines);
   invoice.totalPaisa = invoice.lines.reduce((sum, l) => sum + l.amountPaisa, 0);
   if (invoice.paidPaisa < invoice.totalPaisa) invoice.status = 'UNPAID';

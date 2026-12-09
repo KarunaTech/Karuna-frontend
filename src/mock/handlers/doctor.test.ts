@@ -83,6 +83,23 @@ describe('profile flow', () => {
     expect((await errorOf(() => api.doctor.review({ doctorProfileId: 'dp-karki' }, { decision: 'APPROVE' }))).code).toBe('VALIDATION');
   });
 
+  it('the platform admin lists profiles by status, suspends one and reinstates it from the SUSPENDED list', async () => {
+    await loginAs('ktm.head.cardio');
+    expect((await errorOf(() => api.doctor.listProfiles({ status: 'APPROVED' }))).code).toBe('FORBIDDEN');
+    await loginAs('platform');
+    const approved = await api.doctor.listProfiles({ status: 'APPROVED', size: 100 });
+    expect(approved.items.every((p) => p.status === 'APPROVED')).toBe(true);
+    expect(approved.items.map((p) => p.id)).toContain('dp-shrestha');
+    expect((await api.doctor.listProfiles({ q: '7421' })).items.map((p) => p.id)).toEqual(['dp-shrestha']);
+    await api.doctor.review({ doctorProfileId: 'dp-shrestha' }, { decision: 'SUSPEND', note: 'Complaint' });
+    expect((await api.doctor.listProfiles({ status: 'APPROVED', size: 100 })).items.map((p) => p.id)).not.toContain('dp-shrestha');
+    const held = await api.doctor.listProfiles({ status: 'SUSPENDED' });
+    expect(held.items.map((p) => p.id)).toEqual(['dp-shrestha']);
+    expect(held.items[0].reviewNote).toBe('Complaint');
+    expect((await api.doctor.review({ doctorProfileId: 'dp-shrestha' }, { decision: 'APPROVE' })).status).toBe('APPROVED');
+    expect((await api.doctor.listProfiles({ status: 'SUSPENDED' })).items).toEqual([]);
+  });
+
   it('only the platform admin reviews, and only heads edit', async () => {
     await loginAs('ktm.head.cardio');
     expect((await errorOf(() => api.doctor.review({ doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' }))).code).toBe('FORBIDDEN');

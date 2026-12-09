@@ -46,6 +46,7 @@ import type {
   DoctorAssignmentDto,
   DoctorLeaveDto,
   DoctorProfileDto,
+  DoctorProfileQuery,
   DoctorReviewItemDto,
   DoctorSearchQuery,
   DoctorSearchResultDto,
@@ -159,6 +160,7 @@ export interface ApiMap {
     updateProfile(params: { doctorProfileId: string }, body: UpdateDoctorProfileRequest): Promise<DoctorProfileDto>;
     submit(params: { doctorProfileId: string }): Promise<DoctorProfileDto>;
     pendingQueue(): Promise<DoctorReviewItemDto[]>;
+    listProfiles(query?: DoctorProfileQuery): Promise<PageResponse<DoctorProfileDto>>;
     review(params: { doctorProfileId: string }, body: ReviewDoctorRequest): Promise<DoctorProfileDto>;
     listAssignments(params: { doctorProfileId: string }): Promise<DoctorAssignmentDto[]>;
     listLeaves(params: { doctorProfileId: string }): Promise<DoctorLeaveDto[]>;

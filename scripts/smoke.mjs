@@ -71,6 +71,23 @@ try {
   await page.waitForURL('**/patient', { timeout: 30000 });
   console.log('ok: patient -> /patient');
 
+  // 3b. A wrong code gets its own message; a brand new number then completes the profile step and continues.
+  await page.click('#logout');
+  await page.goto(`${BASE}/patient/login?next=${encodeURIComponent('/patient/records')}`);
+  await page.fill('input[name=phone]', '9800000555');
+  await page.click('#otp-request button[type=submit]');
+  await page.fill('input[name=otp]', '000000');
+  await page.click('#otp-verify button[type=submit]');
+  await page.getByText(en['login.otpWrong']).waitFor({ timeout: 15000 });
+  await page.fill('input[name=otp]', '123456');
+  await page.click('#otp-verify button[type=submit]');
+  await page.locator('#patient-profile').waitFor({ timeout: 15000 });
+  await page.fill('#patient-profile input[name=name]', 'Smoke Newcomer');
+  await page.click('#patient-profile button[type=submit]');
+  await page.waitForURL('**/patient/records', { timeout: 30000 });
+  await page.getByText('Smoke Newcomer').first().waitFor({ timeout: 15000 });
+  console.log('ok: new patient completes the profile step and returns to next');
+
   // 4. "Reset demo data" reseeds and registers the current device again.
   await page.click('#logout');
   await page.goto(`${BASE}/login`);
@@ -536,7 +553,7 @@ try {
   await page.selectOption('#hosp-switch', 'hos-ltp');
   await page.locator('#no-consent').waitFor({ timeout: 15000 });
   await page.getByText(en['history.noConsent']).first().waitFor({ timeout: 15000 });
-  if ((await page.locator('#history-visits').innerText()).includes('Pain in knee')) throw new Error('without consent other hospitals stay hidden');
+  if ((await page.locator('#app').innerText()).includes('Pain in knee')) throw new Error('without consent other hospitals stay hidden');
   console.log('ok: history shows other hospitals only with consent, otherwise the No consent notice');
 
   // 24. Close & call next closes the visit and brings the next waiting patient in.

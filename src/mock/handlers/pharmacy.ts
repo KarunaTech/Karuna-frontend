@@ -175,16 +175,19 @@ function planStock(ctx: MockCtx, wanted: { medicine: MedicineDto; qty: number }[
   return takes;
 }
 
-/** Where the medicine lines go: the prescription's appointment invoice, else the patient's open invoice, else a new one. */
+/**
+ * Where the medicine lines go: the prescription's appointment invoice (unless that appointment is cancelled or the invoice is VOID),
+ * else the patient's open UNPAID invoice that has no appointment at this hospital, else a new one.
+ */
 function invoiceFor(ctx: MockCtx, hospitalId: string, patientId: string, prescriptionId?: string): { invoice: InvoiceDto; created: boolean } {
   const db = ctx.db;
   const rx = prescriptionId ? db.prescriptions.find((p) => p.id === prescriptionId) : undefined;
   const visit = rx ? db.visits.find((v) => v.id === rx.visitId) : undefined;
   const appt = visit ? db.appointments.find((a) => a.id === visit.appointmentId) : undefined;
-  const byAppt = appt ? db.invoices.find((i) => i.id === appt.invoiceId && i.hospitalId === hospitalId) : undefined;
+  const byAppt = appt && appt.status !== 'CANCELLED' ? db.invoices.find((i) => i.id === appt.invoiceId && i.hospitalId === hospitalId && i.status !== 'VOID') : undefined;
   if (byAppt) return { invoice: byAppt, created: false };
   const open = db.invoices
-    .filter((i) => i.hospitalId === hospitalId && i.patientId === patientId && i.status === 'UNPAID')
+    .filter((i) => i.hospitalId === hospitalId && i.patientId === patientId && i.status === 'UNPAID' && !i.appointmentId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (open) return { invoice: open, created: false };
   const created: InvoiceDto = { id: uid('inv'), hospitalId, patientId, lines: [], totalPaisa: 0, paidPaisa: 0, status: 'UNPAID', createdAt: ctx.now().toISOString() };

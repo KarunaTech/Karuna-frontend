@@ -1,4 +1,6 @@
+import { NEW_PATIENT_NAME } from '../../dto';
 import type { OkDto, OtpSentDto, PatientDto, PatientOtpRequest, PatientOtpVerifyRequest, SessionDto, StaffLoginRequest } from '../../dto';
+import { BRAND } from '../../lib/brand';
 import { audit } from '../audit';
 import { buildSession, defineHandler, fail, hasWorkplace, invalid, refuse, requireSession } from '../ctx';
 import type { MockCtx } from '../ctx';
@@ -67,7 +69,7 @@ function requestOtp(ctx: MockCtx, body: PatientOtpRequest): OtpSentDto {
     template: 'OTP',
     status: 'SENT',
     createdAt: ctx.now().toISOString(),
-    body: `Your Karun code is ${MOCK_OTP}`,
+    body: `Your ${BRAND} code is ${MOCK_OTP}`,
   });
   return { phone: body.phone, expiresAt };
 }
@@ -75,7 +77,7 @@ function requestOtp(ctx: MockCtx, body: PatientOtpRequest): OtpSentDto {
 function findOrCreatePatient(db: MockDb, phone: string): MockUser {
   const existing = db.users.find((u) => u.kind === 'PATIENT' && u.phone === phone);
   if (existing) return existing;
-  const patient: PatientDto = { id: uid('pt'), name: 'New patient', phone };
+  const patient: PatientDto = { id: uid('pt'), name: NEW_PATIENT_NAME, phone };
   db.patients.push(patient);
   const user: MockUser = { id: patient.id, name: patient.name, phone, kind: 'PATIENT', globalRoles: ['PATIENT'], active: true };
   db.users.push(user);

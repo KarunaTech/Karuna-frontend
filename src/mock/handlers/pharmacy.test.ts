@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { api } from '../../api/client';
 import type { MedicineOrderDto } from '../../dto';
 import { loadDb, saveDb } from '../db';
+import { detailMessages } from '../../lib/errors';
 import { errorOf, loginAs, setupMock } from '../testing';
 
 const NOW = new Date('2026-12-06T04:00:00.000Z');
@@ -41,6 +42,14 @@ function addOrder(medicineId: string, qty: number, extra: Partial<MedicineOrderD
 }
 
 describe('pharmacy', () => {
+  it('a dispense short of usable stock tells the pharmacist why (field message the UI lists)', async () => {
+    const { med } = await stockedMedicine();
+    const orderId = addOrder(med.id, 31); // 30 usable, the expired batch does not count
+    const err = await errorOf(() => api.pharmacy.dispense({ orderId }));
+    expect(err.code).toBe('VALIDATION');
+    expect(detailMessages(err)).toEqual([expect.stringContaining('Not enough usable stock of Testol')]);
+  });
+
   it('over-the-counter sale of a prescriptionRequired medicine is PRESCRIPTION_REQUIRED', async () => {
     await loginAs('ktm.pharma');
     const meds = await api.pharmacy.listMedicines({ hospitalId: KTM });

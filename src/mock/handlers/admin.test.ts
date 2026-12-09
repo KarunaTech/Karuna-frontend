@@ -27,7 +27,7 @@ describe('audit log', () => {
     expect((await errorOf(() => api.admin.platformAuditLog())).code).toBe('FORBIDDEN');
     await loginAs('platform');
     const all = await api.admin.platformAuditLog({ size: 100 });
-    expect(new Set(all.items.map((r) => r.hospitalId))).toEqual(expect.objectContaining(new Set(['hos-ktm', 'hos-ltp'])));
+    expect([...new Set(all.items.map((r) => r.hospitalId))]).toEqual(expect.arrayContaining(['hos-ktm', 'hos-ltp']));
     const ltp = await api.admin.platformAuditLog({ hospitalId: 'hos-ltp', size: 100 });
     expect(ltp.items.every((r) => r.hospitalId === 'hos-ltp')).toBe(true);
   });

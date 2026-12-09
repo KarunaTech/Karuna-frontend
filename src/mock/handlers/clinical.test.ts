@@ -211,10 +211,7 @@ describe('history and consent', () => {
   it('hospital B sees hospital A visits only while the patient consents', async () => {
     // pt-2 (9851100002) has two seeded visits at Lalitpur (LTP) and none at Kathmandu (KTM).
     await loginAs('dr.shrestha');
-    const own = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' });
-    expect(own.patient.id).toBe('pt-2');
-    expect(own.visits).toEqual([]);
-    expect(own.sharedFromHospitalIds).toEqual([]);
+    expect((await errorOf(() => api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' }))).code).toBe('NOT_FOUND');
 
     await asPatient('9851100002');
     const consent = await api.clinical.grantConsent({ hospitalId: 'hos-ktm' });
@@ -233,7 +230,25 @@ describe('history and consent', () => {
     const revoked = await api.clinical.revokeConsent({ consentId: consent.id });
     expect(revoked).toMatchObject({ active: false, revokedAt: T0 });
     await loginAs('dr.shrestha');
-    expect((await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' })).visits).toEqual([]);
+    expect((await errorOf(() => api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' }))).code).toBe('NOT_FOUND');
+  });
+
+  it('patientHistory of a patient unknown at the hospital is NOT_FOUND unless they consented to it', async () => {
+    await loginAs('dr.shrestha');
+    // pt-1 has dealings at KTM, so the history is returned (and own visits show without consent).
+    expect((await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-1' })).patient.id).toBe('pt-1');
+    expect((await errorOf(() => api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-2' }))).code).toBe('NOT_FOUND');
+  });
+
+  it('reading a visit, its note versions and restarting it each write a READ audit row with patient and hospital', async () => {
+    const { appt, visit } = await openVisit();
+    const before = loadDb().auditLogs.length;
+    await api.clinical.getVisit({ visitId: visit.id });
+    await api.clinical.noteVersions({ visitId: visit.id });
+    await api.clinical.startVisit({ appointmentId: appt.id });
+    const rows = loadDb().auditLogs.slice(before);
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r).toMatchObject({ action: 'READ', patientId: appt.patientId, hospitalId: 'hos-ktm' });
   });
 
   it('a consent to another hospital does not widen this hospital, and own visits always show', async () => {
@@ -242,8 +257,7 @@ describe('history and consent', () => {
     const ktm = await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-4' });
     expect(hospitalsOf(ktm).sort()).toEqual(['hos-ktm', 'hos-ktm', 'hos-pkr']);
     await loginAs('dr.joshi');
-    const ltp = await api.clinical.patientHistory({ hospitalId: 'hos-ltp', patientId: 'pt-4' });
-    expect(ltp.visits).toEqual([]);
+    expect((await errorOf(() => api.clinical.patientHistory({ hospitalId: 'hos-ltp', patientId: 'pt-4' }))).code).toBe('NOT_FOUND');
   });
 
   it('every patientHistory call writes an audit row carrying patientId', async () => {

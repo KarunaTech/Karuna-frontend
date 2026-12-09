@@ -1,7 +1,7 @@
 /* A dialog that asks for a note (required or optional) and runs an action with it. */
 import { useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
-import { errorMessage } from '@/lib/errors';
+import { fullErrorMessage } from '@/lib/errors';
 import { Modal } from '../Modal';
 
 export default function NoteDialog({ title, message, label, required, submitLabel, danger = false, onSubmit, onClose }: {
@@ -30,7 +30,7 @@ export default function NoteDialog({ title, message, label, required, submitLabe
       await onSubmit(note.trim());
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(fullErrorMessage(err));
       setBusy(false);
     }
   };

@@ -21,7 +21,8 @@ export default function PlatformDoctors() {
   const toast = useToast();
   const modal = useModal();
   const queue = useQuery({ queryKey: ['platform', 'doctors', 'pending'], queryFn: () => api.doctor.pendingQueue() });
-  const approved = useQuery({ queryKey: ['public', 'doctors', 'platform-approved'], queryFn: () => api.booking.searchDoctors() });
+  const approved = useQuery({ queryKey: ['platform', 'doctors', 'APPROVED'], queryFn: () => api.doctor.listProfiles({ status: 'APPROVED', size: 100 }) });
+  const suspended = useQuery({ queryKey: ['platform', 'doctors', 'SUSPENDED'], queryFn: () => api.doctor.listProfiles({ status: 'SUSPENDED', size: 100 }) });
   const hospitals = useQuery({ queryKey: ['platform', 'hospitals'], queryFn: () => api.hospital.list() });
   const hospitalIds = [...new Set((queue.data ?? []).flatMap((q) => q.assignments.map((a) => a.hospitalId)))];
   const depts = useQueries({
@@ -31,24 +32,15 @@ export default function PlatformDoctors() {
   const deptName = (hospitalId: string, id: string) => depts[hospitalIds.indexOf(hospitalId)]?.data?.find((d) => d.id === id)?.name ?? id;
 
   const review = useMutation({
-    mutationFn: (v: { id: string; decision: DoctorReviewDecision; note?: string }) =>
+    mutationFn: (v: { id: string; decision: DoctorReviewDecision; note?: string; reinstate?: boolean }) =>
       api.doctor.review({ doctorProfileId: v.id }, { decision: v.decision, note: v.note || undefined }),
     onSuccess: (p, v) => {
-      toast(t(`doctors.done.${v.decision}`, { name: p.name }), 'success');
+      toast(t(v.reinstate ? 'doctors.done.REINSTATE' : `doctors.done.${v.decision}`, { name: p.name }), 'success');
       queryClient.invalidateQueries({ queryKey: ['platform', 'doctors'] });
       queryClient.invalidateQueries({ queryKey: ['public'] });
     },
   });
-  // Reject and Suspend run in a dialog that shows its own error; Approve shows its error on the page.
-  const decide = useMutation({
-    mutationFn: (v: { id: string; decision: DoctorReviewDecision; note?: string }) =>
-      api.doctor.review({ doctorProfileId: v.id }, { decision: v.decision, note: v.note || undefined }),
-    onSuccess: (p, v) => {
-      toast(t(`doctors.done.${v.decision}`, { name: p.name }), 'success');
-      queryClient.invalidateQueries({ queryKey: ['platform', 'doctors'] });
-      queryClient.invalidateQueries({ queryKey: ['public'] });
-    },
-  });
+  // Reject and Suspend run in a dialog that shows its own error; Approve and Reinstate show theirs on the page.
   const ask = (id: string, decision: 'REJECT' | 'SUSPEND', name: string) => modal.open((close) => (
     <NoteDialog
       title={t(decision === 'REJECT' ? 'doctors.rejectTitle' : 'doctors.suspendTitle', { name })}
@@ -57,17 +49,18 @@ export default function PlatformDoctors() {
       required
       danger
       submitLabel={t(decision === 'REJECT' ? 'doctors.reject' : 'doctors.suspend')}
-      onSubmit={(note) => decide.mutateAsync({ id, decision, note })}
+      onSubmit={(note) => review.mutateAsync({ id, decision, note })}
       onClose={close}
     />
   ));
 
   const items = queue.data ?? [];
-  const live = approved.data ?? [];
+  const live = approved.data?.items ?? [];
+  const held = suspended.data?.items ?? [];
   return (
     <AdminPage role="PLATFORM_ADMIN" title={t('platform.nav.doctors')}>
       <h3 className="list-title">{t('doctors.queue', { n: items.length })}</h3>
-      <ErrorText error={queue.error ?? review.error} />
+      <ErrorText error={queue.error ?? approved.error ?? suspended.error ?? review.error} />
       {queue.isSuccess && items.length === 0 && <div className="empty">{t('doctors.queueEmpty')}</div>}
       {items.map(({ profile, assignments }) => (
         <div key={profile.id} className="panel" data-doctor={profile.id}>
@@ -96,15 +89,37 @@ export default function PlatformDoctors() {
           <table className="table">
             <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.nmc')}</th><th>{t('doctors.qualifications')}</th><th /></tr></thead>
             <tbody>
-              {live.map((r) => (
-                <tr key={r.profile.id} data-approved={r.profile.id}>
-                  <td>{r.profile.name}</td>
-                  <td>{r.profile.nmcNumber}</td>
-                  <td>{r.profile.qualifications}</td>
-                  <td className="right"><button className="btn btn-danger-ghost btn-sm" data-suspend onClick={() => ask(r.profile.id, 'SUSPEND', r.profile.name)}>{t('doctors.suspend')}</button></td>
+              {live.map((p) => (
+                <tr key={p.id} data-approved={p.id}>
+                  <td>{p.name}</td>
+                  <td>{p.nmcNumber}</td>
+                  <td>{p.qualifications}</td>
+
+                  <td className="right"><button className="btn btn-danger-ghost btn-sm" data-suspend onClick={() => ask(p.id, 'SUSPEND', p.name)}>{t('doctors.suspend')}</button></td>
                 </tr>
               ))}
               {approved.isSuccess && live.length === 0 && <tr><td colSpan={4} className="muted">{t('doctors.noneApproved')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <h3 className="list-title">{t('doctors.suspendedTitle')}</h3>
+      <div className="panel">
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.nmc')}</th><th>{t('doctors.qualifications')}</th><th>{t('doctors.note')}</th><th /></tr></thead>
+            <tbody>
+              {held.map((p) => (
+                <tr key={p.id} data-suspended={p.id}>
+                  <td>{p.name}</td>
+                  <td>{p.nmcNumber}</td>
+                  <td>{p.qualifications}</td>
+                  <td>{p.reviewNote}</td>
+                  <td className="right"><button className="btn btn-primary btn-sm" data-reinstate disabled={review.isPending} onClick={() => review.mutate({ id: p.id, decision: 'APPROVE', reinstate: true })}>{t('doctors.reinstate')}</button></td>
+                </tr>
+              ))}
+              {suspended.isSuccess && held.length === 0 && <tr><td colSpan={5} className="muted">{t('doctors.noneSuspended')}</td></tr>}
             </tbody>
           </table>
         </div>

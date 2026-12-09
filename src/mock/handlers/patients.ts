@@ -13,7 +13,7 @@ const GENDERS = ['MALE', 'FEMALE', 'OTHER'];
 const MIN_QUERY = 3;
 
 /** Patient ids with an appointment, visit, invoice or medicine order at this hospital. */
-function knownHere(ctx: MockCtx, hospitalId: string): Set<string> {
+export function knownHere(ctx: MockCtx, hospitalId: string): Set<string> {
   return new Set([
     ...ctx.db.appointments.filter((a) => a.hospitalId === hospitalId).map((a) => a.patientId),
     ...ctx.db.visits.filter((v) => v.hospitalId === hospitalId).map((v) => v.patientId),
@@ -94,6 +94,9 @@ function updateMe(ctx: MockCtx, body: UpdatePatientRequest): PatientDto {
   else delete patient.gender;
   const user = ctx.db.users.find((u) => u.id === patient.id);
   if (user) user.name = name;
+  // The mock keeps denormalized copies of the name; a real backend resolves it at read time instead.
+  for (const a of ctx.db.appointments) if (a.patientId === patient.id) a.patientName = name;
+  for (const o of ctx.db.medicineOrders) if (o.patientId === patient.id) o.patientName = name;
   audit(ctx, 'UPDATE', 'Patient', patient.id, patient.id);
   return patient;
 }
