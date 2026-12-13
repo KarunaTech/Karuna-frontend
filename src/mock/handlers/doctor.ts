@@ -78,14 +78,14 @@ function emptyAssignment(profileId: string, dept: DepartmentDto): DoctorAssignme
   };
 }
 
-function nmcTaken(db: MockDb, nmc: string, exceptId?: string): boolean {
-  return db.doctorProfiles.some((p) => p.id !== exceptId && p.nmcNumber.trim().toLowerCase() === nmc.toLowerCase());
+function licenseTaken(db: MockDb, license: string, exceptId?: string): boolean {
+  return db.doctorProfiles.some((p) => p.id !== exceptId && p.licenseNumber.trim().toLowerCase() === license.toLowerCase());
 }
 
 function validateProfileBody(body: CreateDoctorProfileRequest | UpdateDoctorProfileRequest | undefined): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!norm(body?.name)) errors.name = 'Name is required';
-  if (!norm(body?.nmcNumber)) errors.nmcNumber = 'NMC number is required';
+  if (!norm(body?.licenseNumber)) errors.licenseNumber = 'license number is required';
   if (!norm(body?.qualifications)) errors.qualifications = 'Qualifications are required';
   return errors;
 }
@@ -93,12 +93,12 @@ function validateProfileBody(body: CreateDoctorProfileRequest | UpdateDoctorProf
 function createProfile(ctx: MockCtx, departmentId: string, body: CreateDoctorProfileRequest): DepartmentDoctorDto {
   const dept = requireHead(ctx, departmentId);
   const errors = validateProfileBody(body);
-  const nmc = norm(body?.nmcNumber);
-  const duplicate = nmc !== '' && nmcTaken(ctx.db, nmc);
-  if (duplicate) errors.nmcNumber = 'A doctor with this NMC number already exists';
-  if (Object.keys(errors).length > 0) invalid(errors, duplicate ? 'A doctor with this NMC number already exists: find the profile by NMC number and link it instead' : undefined);
+  const license = norm(body?.licenseNumber);
+  const duplicate = license !== '' && licenseTaken(ctx.db, license);
+  if (duplicate) errors.licenseNumber = 'A doctor with this license number already exists';
+  if (Object.keys(errors).length > 0) invalid(errors, duplicate ? 'A doctor with this license number already exists: find the profile by license number and link it instead' : undefined);
 
-  const profile: DoctorProfileDto = { id: uid('dp'), name: norm(body.name), nmcNumber: nmc, qualifications: norm(body.qualifications), status: 'DRAFT', tier: 'STANDARD' };
+  const profile: DoctorProfileDto = { id: uid('dp'), name: norm(body.name), licenseNumber: license, qualifications: norm(body.qualifications), status: 'DRAFT', tier: 'STANDARD' };
   if (norm(body.specialty)) profile.specialty = norm(body.specialty);
   if (norm(body.photoUrl)) profile.photoUrl = norm(body.photoUrl);
   const assignment = emptyAssignment(profile.id, dept);
@@ -125,14 +125,14 @@ function linkExisting(ctx: MockCtx, departmentId: string, body: LinkDoctorReques
 function updateProfile(ctx: MockCtx, profileId: string, body: UpdateDoctorProfileRequest): DoctorProfileDto {
   const profile = requireProfileOfHead(ctx, profileId);
   const errors = validateProfileBody(body);
-  const nmc = norm(body?.nmcNumber);
-  if (nmc && nmcTaken(ctx.db, nmc, profile.id)) errors.nmcNumber = 'Another doctor already has this NMC number';
+  const license = norm(body?.licenseNumber);
+  if (license && licenseTaken(ctx.db, license, profile.id)) errors.licenseNumber = 'Another doctor already has this license number';
   if (Object.keys(errors).length > 0) invalid(errors);
 
-  const next = { name: norm(body.name), nmcNumber: nmc, qualifications: norm(body.qualifications), photoUrl: norm(body.photoUrl) };
-  const identityChanged = next.name !== profile.name || next.nmcNumber !== profile.nmcNumber || next.qualifications !== profile.qualifications || next.photoUrl !== norm(profile.photoUrl);
+  const next = { name: norm(body.name), licenseNumber: license, qualifications: norm(body.qualifications), photoUrl: norm(body.photoUrl) };
+  const identityChanged = next.name !== profile.name || next.licenseNumber !== profile.licenseNumber || next.qualifications !== profile.qualifications || next.photoUrl !== norm(profile.photoUrl);
   profile.name = next.name;
-  profile.nmcNumber = next.nmcNumber;
+  profile.licenseNumber = next.licenseNumber;
   profile.qualifications = next.qualifications;
   if (next.photoUrl) profile.photoUrl = next.photoUrl;
   else delete profile.photoUrl;
@@ -204,7 +204,7 @@ function listProfiles(db: MockDb, query: DoctorProfileQuery | undefined) {
   const q = (query?.q ?? '').trim().toLowerCase();
   const rows = db.doctorProfiles
     .filter((p) => !query?.status || p.status === query.status)
-    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.nmcNumber.toLowerCase().includes(q))
+    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.licenseNumber.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
   return paginate(rows, query);
 }
@@ -248,9 +248,9 @@ function upsertAssignment(ctx: MockCtx, departmentId: string, profileId: string,
 
 function listForDepartment(ctx: MockCtx, departmentId: string): DepartmentDoctorDto[] {
   const dept = departmentOrThrow(ctx.db, departmentId);
-  requireRoleIn(ctx, dept.hospitalId, 'HOSPITAL_ADMIN', 'DEPT_HEAD', 'RECEPTIONIST');
+  requireRoleIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD', 'RECEPTIONIST');
   const here = rolesOf(ctx, dept.hospitalId);
-  if (!here.has('HOSPITAL_ADMIN') && !here.has('DEPT_HEAD') && !visibleDepartmentIds(ctx.db, ctx.session?.user.id ?? '', dept.hospitalId).includes(departmentId)) {
+  if (!here.has('CLIENT_ADMIN') && !here.has('DEPT_HEAD') && !visibleDepartmentIds(ctx.db, ctx.session?.user.id ?? '', dept.hospitalId).includes(departmentId)) {
     fail(403, 'FORBIDDEN', 'This department is not served by your desks');
   }
   return ctx.db.assignments
@@ -272,7 +272,7 @@ function listAssignments(ctx: MockCtx, profileId: string): DoctorAssignmentDto[]
   profileOrThrow(ctx.db, profileId);
   const all = ctx.db.assignments.filter((a) => a.doctorProfileId === profileId);
   if (ctx.session?.user.globalRoles?.includes('PLATFORM_ADMIN') || isOwnProfile(ctx, profileId)) return all;
-  const mine = hospitalsWith(ctx, 'HOSPITAL_ADMIN', 'DEPT_HEAD');
+  const mine = hospitalsWith(ctx, 'CLIENT_ADMIN', 'DEPT_HEAD');
   if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your role may not do this');
   return all.filter((a) => mine.has(a.hospitalId));
 }
@@ -281,7 +281,7 @@ function listLeaves(ctx: MockCtx, profileId: string): DoctorLeaveDto[] {
   profileOrThrow(ctx.db, profileId);
   const all = ctx.db.leaves.filter((l) => l.doctorProfileId === profileId);
   if (isOwnProfile(ctx, profileId)) return all;
-  const mine = hospitalsWith(ctx, 'HOSPITAL_ADMIN', 'DEPT_HEAD');
+  const mine = hospitalsWith(ctx, 'CLIENT_ADMIN', 'DEPT_HEAD');
   if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your role may not do this');
   return all.filter((l) => mine.has(l.hospitalId));
 }
@@ -326,10 +326,10 @@ export const doctorHandlers = {
   'doctor.linkExisting': defineHandler((ctx, req) => linkExisting(ctx, req.params.departmentId, req.body as LinkDoctorRequest)),
   'doctor.upsertAssignment': defineHandler((ctx, req) => upsertAssignment(ctx, req.params.departmentId, req.params.doctorProfileId, req.body as UpsertAssignmentRequest)),
   'doctor.getProfile': defineHandler((ctx, req) => profileOrThrow(ctx.db, req.params.doctorProfileId)),
-  'doctor.findByNmc': defineHandler((ctx, req) => {
-    const nmc = norm(req.params.nmcNumber).toLowerCase();
-    const p = ctx.db.doctorProfiles.find((x) => x.nmcNumber.trim().toLowerCase() === nmc);
-    if (!p) fail(404, 'NOT_FOUND', 'No doctor with this NMC number');
+  'doctor.findByLicense': defineHandler((ctx, req) => {
+    const license = norm(req.params.licenseNumber).toLowerCase();
+    const p = ctx.db.doctorProfiles.find((x) => x.licenseNumber.trim().toLowerCase() === license);
+    if (!p) fail(404, 'NOT_FOUND', 'No doctor with this license number');
     return p;
   }),
   'doctor.updateProfile': defineHandler((ctx, req) => updateProfile(ctx, req.params.doctorProfileId, req.body as UpdateDoctorProfileRequest)),

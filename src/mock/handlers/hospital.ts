@@ -1,4 +1,4 @@
-// Mock handlers: hospital setup (platform admin), departments, desks and staff (hospital admin), desk links (department head).
+// Mock handlers: hospital setup (platform admin), departments, desks and staff (client admin), desk links (department head).
 import type {
   AppointHeadRequest,
   AssignDesksRequest,
@@ -25,8 +25,8 @@ import { uid } from '../db';
 import { membershipActive } from '../db';
 import type { MockDb, MockMembership, MockUser } from '../db';
 
-/** Roles a hospital admin may hand out; DEPT_HEAD only comes from `appointHead`. */
-const ASSIGNABLE_ROLES: Role[] = ['HOSPITAL_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
+/** Roles a client admin may hand out; DEPT_HEAD only comes from `appointHead`. */
+const ASSIGNABLE_ROLES: Role[] = ['CLIENT_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
 
 const DEFAULT_SETTINGS = { cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 };
 
@@ -129,14 +129,14 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
   const initialPassword = randomPassword();
   const user: MockUser = { id: uid('usr'), name: body.adminName.trim(), username: adminUsername, password: initialPassword, kind: 'STAFF', globalRoles: [], active: true };
   ctx.db.users.push(user);
-  const membership: MockMembership = { userId: user.id, hospitalId: hospital.id, roles: ['HOSPITAL_ADMIN'], deskIds: [], headOfDepartmentIds: [] };
+  const membership: MockMembership = { userId: user.id, hospitalId: hospital.id, roles: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] };
   ctx.db.memberships.push(membership);
   audit(ctx, 'CREATE', 'Hospital', hospital.id, undefined, { hospitalId: hospital.id });
   return { hospital, admin: toStaffDto(membership, user), initialPassword };
 }
 
 function updateSettings(ctx: MockCtx, hospitalId: string, body: UpdateHospitalSettingsRequest): HospitalDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN', 'PLATFORM_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
   const h = hospitalOrThrow(ctx.db, hospitalId);
   validateSettings(body);
   h.settings = { ...h.settings, cancelBeforeHours: body.cancelBeforeHours, refundPercent: body.refundPercent };
@@ -145,7 +145,7 @@ function updateSettings(ctx: MockCtx, hospitalId: string, body: UpdateHospitalSe
 }
 
 function createDepartment(ctx: MockCtx, hospitalId: string, body: CreateDepartmentRequest): DepartmentDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   hospitalOrThrow(ctx.db, hospitalId);
   const name = body?.name?.trim() ?? '';
   if (!name) invalid({ name: 'Name is required' });
@@ -157,7 +157,7 @@ function createDepartment(ctx: MockCtx, hospitalId: string, body: CreateDepartme
 }
 
 function appointHead(ctx: MockCtx, hospitalId: string, departmentId: string, body: AppointHeadRequest): DepartmentDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   const dept = ctx.db.departments.find((d) => d.id === departmentId && d.hospitalId === hospitalId);
   if (!dept) fail(404, 'NOT_FOUND', 'Department not found');
   const target = ctx.db.memberships.find((m) => m.hospitalId === hospitalId && m.userId === body?.userId);
@@ -179,7 +179,7 @@ function appointHead(ctx: MockCtx, hospitalId: string, departmentId: string, bod
 }
 
 function createDesk(ctx: MockCtx, hospitalId: string, body: CreateDeskRequest): ReceptionDeskDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   hospitalOrThrow(ctx.db, hospitalId);
   const name = body?.name?.trim() ?? '';
   if (!name) invalid({ name: 'Name is required' });
@@ -190,7 +190,7 @@ function createDesk(ctx: MockCtx, hospitalId: string, body: CreateDeskRequest): 
 }
 
 function updateDesk(ctx: MockCtx, hospitalId: string, deskId: string, body: UpdateDeskRequest): ReceptionDeskDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   const desk = deskOrThrow(ctx.db, hospitalId, deskId);
   const name = body?.name?.trim() ?? '';
   if (!name) invalid({ name: 'Name is required' });
@@ -260,7 +260,7 @@ function attachDoctor(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest
 }
 
 function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest): CreateStaffResultDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   hospitalOrThrow(ctx.db, hospitalId);
   const attached = attachDoctor(ctx, hospitalId, body);
   if (attached) return attached;
@@ -291,7 +291,7 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
 }
 
 function updateStaff(ctx: MockCtx, hospitalId: string, userId: string, body: UpdateStaffRequest): StaffDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   const { user, membership } = membershipOrThrow(ctx.db, hospitalId, userId);
   const heads = membership.headOfDepartmentIds.length > 0;
   let roles: Role[] | undefined;
@@ -314,7 +314,7 @@ function updateStaff(ctx: MockCtx, hospitalId: string, userId: string, body: Upd
 }
 
 function assignDesks(ctx: MockCtx, hospitalId: string, userId: string, body: AssignDesksRequest): StaffDto {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
   const { user, membership } = membershipOrThrow(ctx.db, hospitalId, userId);
   const deskError = validateDesks(ctx.db, hospitalId, body?.deskIds);
   if (deskError) invalid({ deskIds: deskError });

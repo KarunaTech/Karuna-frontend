@@ -14,7 +14,7 @@ const ROLE_KEY = 'karun_active_role';
 
 export const ROLE_HOME: Record<Role, string> = {
   PLATFORM_ADMIN: '/platform',
-  HOSPITAL_ADMIN: '/hospital',
+  CLIENT_ADMIN: '/hospital',
   DEPT_HEAD: '/department',
   RECEPTIONIST: '/reception',
   DOCTOR: '/doctor',

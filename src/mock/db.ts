@@ -73,7 +73,7 @@ export interface MockUser {
 /** One staff user's roles in one hospital. */
 export interface MockMembership extends StaffMembershipDto {
   userId: string;
-  /** False once the hospital admin deactivated this user here; absent means active. Per hospital, so other memberships are unaffected. */
+  /** False once the client admin deactivated this user here; absent means active. Per hospital, so other memberships are unaffected. */
   active?: boolean;
 }
 

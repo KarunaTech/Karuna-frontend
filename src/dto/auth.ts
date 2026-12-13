@@ -136,7 +136,7 @@ export interface DeviceQuery {
   status?: DeviceStatus;
 }
 
-/** Request, raised by a hospital admin for a staff member, to move that member's login to a new device; reviewed by the platform admin. */
+/** Request, raised by a client admin for a staff member, to move that member's login to a new device; reviewed by the platform admin. */
 export interface DeviceChangeRequestDto {
   /** Request id. */
   id: string;
@@ -162,7 +162,7 @@ export interface DeviceChangeRequestDto {
   reviewNote?: string;
 }
 
-/** Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. */
+/** Client admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. */
 export interface CreateDeviceChangeRequest {
   /** Staff user whose device changes (member of the hospital in the path). */
   userId: string;

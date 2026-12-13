@@ -133,7 +133,7 @@ function requireAppointmentRead(ctx: MockCtx, appt: AppointmentDto): void {
   const roles = rolesOf(ctx, appt.hospitalId);
   const m = membershipIn(ctx, appt.hospitalId);
   const ok =
-    roles.has('HOSPITAL_ADMIN') ||
+    roles.has('CLIENT_ADMIN') ||
     (roles.has('DEPT_HEAD') && !!m?.headOfDepartmentIds.includes(appt.departmentId)) ||
     (roles.has('RECEPTIONIST') && visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', appt.hospitalId).includes(appt.departmentId)) ||
     isOwnDoctor(ctx, appt.hospitalId, appt.doctorProfileId);
@@ -643,8 +643,8 @@ function deskAppointments(ctx: MockCtx, hospitalId: string, query: DeskAppointme
 function departmentAppointments(ctx: MockCtx, departmentId: string, query: AppointmentQuery | undefined) {
   const dept = ctx.db.departments.find((d) => d.id === departmentId);
   if (!dept) fail(404, 'NOT_FOUND', 'Department not found');
-  requireRoleIn(ctx, dept.hospitalId, 'HOSPITAL_ADMIN', 'DEPT_HEAD');
-  const isAdmin = rolesOf(ctx, dept.hospitalId).has('HOSPITAL_ADMIN');
+  requireRoleIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD');
+  const isAdmin = rolesOf(ctx, dept.hospitalId).has('CLIENT_ADMIN');
   if (!isAdmin && !membershipIn(ctx, dept.hospitalId)?.headOfDepartmentIds.includes(departmentId)) fail(403, 'FORBIDDEN', 'You are not the head of this department');
   return paginate(ctx.db.appointments.filter((a) => a.departmentId === departmentId && inRange(a, query)).sort(byStart), query);
 }

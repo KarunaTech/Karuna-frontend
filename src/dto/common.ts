@@ -13,7 +13,7 @@ export type LocalTime = string;
 /** The seven roles of the platform (spec §2). A staff user holds roles per hospital. */
 export type Role =
   | 'PLATFORM_ADMIN'
-  | 'HOSPITAL_ADMIN'
+  | 'CLIENT_ADMIN'
   | 'DEPT_HEAD'
   | 'RECEPTIONIST'
   | 'DOCTOR'
@@ -23,7 +23,7 @@ export type Role =
 /** Every role, in display order. */
 export const ROLES: readonly Role[] = [
   'PLATFORM_ADMIN',
-  'HOSPITAL_ADMIN',
+  'CLIENT_ADMIN',
   'DEPT_HEAD',
   'RECEPTIONIST',
   'DOCTOR',

@@ -15,18 +15,18 @@ export default function ProfileDialog({ profile, onClose }: { profile: DoctorPro
   const queryClient = useQueryClient();
   const toast = useToast();
   const [name, setName] = useState(profile.name);
-  const [nmc, setNmc] = useState(profile.nmcNumber);
+  const [license, setLicense] = useState(profile.licenseNumber);
   const [qualifications, setQualifications] = useState(profile.qualifications);
   const [specialty, setSpecialty] = useState(profile.specialty ?? '');
   const [photoUrl, setPhotoUrl] = useState(profile.photoUrl ?? '');
 
-  const identityChanged = name.trim() !== profile.name || nmc.trim() !== profile.nmcNumber || qualifications.trim() !== profile.qualifications || photoUrl.trim() !== (profile.photoUrl ?? '');
+  const identityChanged = name.trim() !== profile.name || license.trim() !== profile.licenseNumber || qualifications.trim() !== profile.qualifications || photoUrl.trim() !== (profile.photoUrl ?? '');
   const reapproval = identityChanged && profile.status === 'APPROVED';
 
   const save = useMutation({
     mutationFn: () => api.doctor.updateProfile({ doctorProfileId: profile.id }, {
       name: name.trim(),
-      nmcNumber: nmc.trim(),
+      licenseNumber: license.trim(),
       qualifications: qualifications.trim(),
       specialty: specialty.trim() || undefined,
       photoUrl: photoUrl.trim() || undefined,
@@ -49,8 +49,8 @@ export default function ProfileDialog({ profile, onClose }: { profile: DoctorPro
         <label className="field"><span>{t('doctor.name')}</span>
           <input className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} {...bad(save.error, 'name')} />
         </label>
-        <label className="field"><span>{t('doctors.nmc')}</span>
-          <input className="input" name="nmcNumber" value={nmc} onChange={(e) => setNmc(e.target.value)} {...bad(save.error, 'nmcNumber')} />
+        <label className="field"><span>{t('doctors.license')}</span>
+          <input className="input" name="licenseNumber" value={license} onChange={(e) => setLicense(e.target.value)} {...bad(save.error, 'licenseNumber')} />
         </label>
         <label className="field"><span>{t('doctors.qualifications')}</span>
           <input className="input" name="qualifications" value={qualifications} onChange={(e) => setQualifications(e.target.value)} {...bad(save.error, 'qualifications')} />

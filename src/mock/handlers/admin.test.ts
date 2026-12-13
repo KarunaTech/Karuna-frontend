@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe('audit log', () => {
-  it('hospital admin sees only own hospital rows; platform sees all', async () => {
+  it('client admin sees only own hospital rows; platform sees all', async () => {
     await loginAs('ktm.pharma');
     await api.pharmacy.saveMedicine({ hospitalId: 'hos-ktm' }, { name: 'KtmOnly', form: 'T', strength: '1', prescriptionRequired: false, pricePaisa: 100 });
     await loginAs('ltp.pharma');

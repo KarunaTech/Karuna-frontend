@@ -15,7 +15,7 @@ export interface DemoAccount {
   /** Patient OTP. */
   otp?: string;
   name: string;
-  /** Short description for the login screen, e.g. "Hospital admin, Kathmandu". */
+  /** Short description for the login screen, e.g. "Client admin, Kathmandu". */
   label: string;
 }
 
@@ -144,7 +144,7 @@ export function buildOrg(): Org {
     });
     const city = o.city;
 
-    addStaff(`${code}.admin`, o.admin, `Hospital admin, ${city}`, [{ hospitalId: hid, roles: ['HOSPITAL_ADMIN'], deskIds: [], headOfDepartmentIds: [] }]);
+    addStaff(`${code}.admin`, o.admin, `Client admin, ${city}`, [{ hospitalId: hid, roles: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] }]);
 
     for (const d of o.depts) {
       const username = `${code}.head.${d.key}`;

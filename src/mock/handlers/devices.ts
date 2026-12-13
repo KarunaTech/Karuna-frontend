@@ -121,10 +121,10 @@ function unblock(ctx: MockCtx, deviceId: string): DeviceDto {
 
 /**
  * Sets who uses a device that already exists and is ACTIVE at the hospital; never registers a machine.
- * The hospital admin may only list members of their hospital; platform admins already on the device stay.
+ * The client admin may only list members of their hospital; platform admins already on the device stay.
  */
 function setUsers(ctx: MockCtx, hospitalId: string, deviceId: string, body: SetDeviceUsersRequest): DeviceDto {
-  const session = requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN', 'PLATFORM_ADMIN');
+  const session = requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
   const device = ctx.db.devices.find((d) => d.hospitalId === hospitalId && d.id === deviceId);
   if (!device) fail(404, 'NOT_FOUND', 'Device not found');
   if (device.status !== 'ACTIVE') fail(403, 'FORBIDDEN', 'Only an active device can be changed');
@@ -132,7 +132,7 @@ function setUsers(ctx: MockCtx, hospitalId: string, deviceId: string, body: SetD
   const members = new Set(ctx.db.memberships.filter((m) => m.hospitalId === hospitalId).map((m) => m.userId));
   const platform = session.user.globalRoles?.includes('PLATFORM_ADMIN') ?? false;
   if (body.userIds.some((u) => (platform ? !canUseDeviceOf(ctx.db, u, hospitalId) : !members.has(u)))) invalid({ userIds: 'Every user must be staff of this hospital' });
-  // Platform admins listed on the device are not the hospital admin's to remove.
+  // Platform admins listed on the device are not the client admin's to remove.
   const kept = platform ? [] : device.userIds.filter((u) => !members.has(u));
   const next = [...new Set([...body.userIds, ...kept])];
   for (const removed of device.userIds.filter((u) => !next.includes(u))) endSessions(ctx.db, deviceId, removed);

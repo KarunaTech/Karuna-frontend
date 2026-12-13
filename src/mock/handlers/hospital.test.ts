@@ -12,15 +12,15 @@ const uidOf = (username: string) => loadDb().users.find((u) => u.username === us
 const membership = (username: string, code: string) => loadDb().memberships.find((m) => m.userId === uidOf(username) && m.hospitalId === hid(code))!;
 
 describe('hospital.create / list / get / updateSettings', () => {
-  it('platform admin creates a hospital with default settings and a HOSPITAL_ADMIN user', async () => {
+  it('platform admin creates a hospital with default settings and a CLIENT_ADMIN user', async () => {
     await loginAs('platform');
     const r = await api.hospital.create({ code: 'BRT', name: 'Biratnagar Hospital', city: 'Biratnagar', address: 'Main Road', phone: '021-123456', adminName: 'Gita Rai', adminUsername: 'BRT.admin' });
     expect(r.hospital).toMatchObject({ code: 'BRT', active: true, settings: { cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 } });
-    expect(r.admin).toMatchObject({ hospitalId: r.hospital.id, username: 'brt.admin', roles: ['HOSPITAL_ADMIN'], active: true });
+    expect(r.admin).toMatchObject({ hospitalId: r.hospital.id, username: 'brt.admin', roles: ['CLIENT_ADMIN'], active: true });
     expect(r.initialPassword.length).toBeGreaterThanOrEqual(8);
     expect(JSON.stringify(r)).not.toContain('"password"');
     const m = loadDb().memberships.find((x) => x.userId === r.admin.id)!;
-    expect(m).toMatchObject({ hospitalId: r.hospital.id, roles: ['HOSPITAL_ADMIN'] });
+    expect(m).toMatchObject({ hospitalId: r.hospital.id, roles: ['CLIENT_ADMIN'] });
     expect(await api.hospital.list()).toHaveLength(4);
     expect(loadDb().auditLogs.some((a) => a.entity === 'Hospital' && a.entityId === r.hospital.id)).toBe(true);
   });

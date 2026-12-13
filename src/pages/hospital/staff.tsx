@@ -1,4 +1,4 @@
-/* Hospital admin: staff logins of this hospital. */
+/* Client admin: staff logins of this hospital. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api';
 import AdminPage from '@/components/admin/AdminPage';
@@ -29,7 +29,7 @@ export default function HospitalStaff() {
   const open = (person?: StaffDto) => modal.open((close) => <StaffDialog person={person} departments={departments.data ?? []} desks={desks.data ?? []} onClose={close} />);
 
   return (
-    <AdminPage role="HOSPITAL_ADMIN" title={t('hospital.nav.staff')}>
+    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.staff')}>
       <div className="toolbar">
         <button className="btn btn-primary" id="new-staff" disabled={!departments.data || !desks.data} onClick={() => open()}>{t('staff.new')}</button>
       </div>

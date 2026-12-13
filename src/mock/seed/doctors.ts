@@ -30,7 +30,7 @@ interface AssignmentSpec {
 interface DoctorSpec {
   surname: string;
   name: string;
-  nmc: string;
+  license: string;
   qualifications: string;
   specialty: string;
   status: DoctorProfileDto['status'];
@@ -40,38 +40,38 @@ interface DoctorSpec {
 }
 
 const DOCTORS: DoctorSpec[] = [
-  { surname: 'shrestha', name: 'Dr. Rajesh Shrestha', nmc: '7421', qualifications: 'MBBS, MD (Medicine), DM (Cardiology)', specialty: 'Cardiologist', status: 'APPROVED', premium: true,
+  { surname: 'shrestha', name: 'Dr. Rajesh Shrestha', license: '7421', qualifications: 'MBBS, MD (Medicine), DM (Cardiology)', specialty: 'Cardiologist', status: 'APPROVED', premium: true,
     assignments: [{ hospital: 'KTM', dept: 'cardio', feePaisa: 150000, mode: 'SLOT', schedule: sched(MWF, slot('10:00', '13:00', 20), slot('14:00', '16:00', 20)) }] },
-  { surname: 'karki', name: 'Dr. Meena Karki', nmc: '7910', qualifications: 'MBBS, MD (Cardiology)', specialty: 'Cardiologist', status: 'APPROVED',
+  { surname: 'karki', name: 'Dr. Meena Karki', license: '7910', qualifications: 'MBBS, MD (Cardiology)', specialty: 'Cardiologist', status: 'APPROVED',
     assignments: [{ hospital: 'KTM', dept: 'cardio', feePaisa: 120000, mode: 'TOKEN', schedule: sched(STT, token('09:00', '12:00', 25)) }] },
-  { surname: 'adhikari', name: 'Dr. Sunita Adhikari', nmc: '6310', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
+  { surname: 'adhikari', name: 'Dr. Sunita Adhikari', license: '6310', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
     assignments: [
       { hospital: 'KTM', dept: 'gm', feePaisa: 60000, mode: 'SLOT', schedule: sched(['SUNDAY', 'MONDAY', 'WEDNESDAY', 'FRIDAY'], slot('09:00', '13:00', 15)) },
       { hospital: 'LTP', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(['MONDAY', 'TUESDAY', 'THURSDAY'], slot('14:00', '17:00', 15)) },
     ] },
-  { surname: 'poudel', name: 'Dr. Bikash Poudel', nmc: '10234', qualifications: 'MBBS, MD (Internal Medicine)', specialty: 'General Physician', status: 'APPROVED',
+  { surname: 'poudel', name: 'Dr. Bikash Poudel', license: '10234', qualifications: 'MBBS, MD (Internal Medicine)', specialty: 'General Physician', status: 'APPROVED',
     assignments: [{ hospital: 'KTM', dept: 'gm', feePaisa: 50000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('10:00', '14:00', 30)) }] },
-  { surname: 'bhattarai', name: 'Dr. Prakash Bhattarai', nmc: '8855', qualifications: 'MBBS, MS (Orthopedics)', specialty: 'Orthopedic Surgeon', status: 'APPROVED',
+  { surname: 'bhattarai', name: 'Dr. Prakash Bhattarai', license: '8855', qualifications: 'MBBS, MS (Orthopedics)', specialty: 'Orthopedic Surgeon', status: 'APPROVED',
     assignments: [{ hospital: 'KTM', dept: 'ortho', feePaisa: 100000, mode: 'SLOT', schedule: sched(MWF, slot('11:00', '15:00', 20)) }] },
-  { surname: 'gurung', name: 'Dr. Anita Gurung', nmc: '9102', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'APPROVED',
+  { surname: 'gurung', name: 'Dr. Anita Gurung', license: '9102', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'APPROVED',
     assignments: [{ hospital: 'KTM', dept: 'peds', feePaisa: 80000, mode: 'SLOT', schedule: sched(SUN_THU, slot('10:00', '13:00', 15)) }] },
-  { surname: 'maharjan', name: 'Dr. Sabina Maharjan', nmc: '8123', qualifications: 'MBBS, MD (Obstetrics and Gynecology)', specialty: 'Gynecologist', status: 'APPROVED',
+  { surname: 'maharjan', name: 'Dr. Sabina Maharjan', license: '8123', qualifications: 'MBBS, MD (Obstetrics and Gynecology)', specialty: 'Gynecologist', status: 'APPROVED',
     assignments: [{ hospital: 'LTP', dept: 'obgyn', feePaisa: 90000, mode: 'SLOT', schedule: sched(STT, slot('10:00', '14:00', 20)) }] },
-  { surname: 'tamang', name: 'Dr. Kabita Tamang', nmc: '11005', qualifications: 'MBBS, MD (Dermatology)', specialty: 'Dermatologist', status: 'APPROVED',
+  { surname: 'tamang', name: 'Dr. Kabita Tamang', license: '11005', qualifications: 'MBBS, MD (Dermatology)', specialty: 'Dermatologist', status: 'APPROVED',
     assignments: [{ hospital: 'LTP', dept: 'derma', feePaisa: 70000, mode: 'TOKEN', schedule: sched(MON_THU, token('11:00', '14:00', 20)) }] },
-  { surname: 'joshi', name: 'Dr. Rohan Joshi', nmc: '9644', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
+  { surname: 'joshi', name: 'Dr. Rohan Joshi', license: '9644', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
     assignments: [{ hospital: 'LTP', dept: 'gm', feePaisa: 40000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('08:00', '12:00', 30)) }] },
-  { surname: 'thapa', name: 'Dr. Deepak Thapa', nmc: '7788', qualifications: 'MBBS, MD (Internal Medicine)', specialty: 'General Physician', status: 'APPROVED',
+  { surname: 'thapa', name: 'Dr. Deepak Thapa', license: '7788', qualifications: 'MBBS, MD (Internal Medicine)', specialty: 'General Physician', status: 'APPROVED',
     assignments: [{ hospital: 'PKR', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(SUN_FRI, slot('09:00', '13:00', 15)) }] },
-  { surname: 'rai', name: 'Dr. Nirmala Rai', nmc: '8390', qualifications: 'MBBS, MS (Otorhinolaryngology)', specialty: 'ENT Specialist', status: 'APPROVED',
+  { surname: 'rai', name: 'Dr. Nirmala Rai', license: '8390', qualifications: 'MBBS, MS (Otorhinolaryngology)', specialty: 'ENT Specialist', status: 'APPROVED',
     assignments: [{ hospital: 'PKR', dept: 'ent', feePaisa: 80000, mode: 'SLOT', schedule: sched(['SUNDAY', 'MONDAY', 'WEDNESDAY'], slot('12:00', '16:00', 20)) }] },
-  { surname: 'basnet', name: 'Dr. Suraj Basnet', nmc: '10477', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'APPROVED',
+  { surname: 'basnet', name: 'Dr. Suraj Basnet', license: '10477', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'APPROVED',
     assignments: [{ hospital: 'PKR', dept: 'peds', feePaisa: 75000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('09:00', '12:00', 25)) }] },
-  { surname: 'khadka', name: 'Dr. Binod Khadka', nmc: '12980', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'PENDING',
+  { surname: 'khadka', name: 'Dr. Binod Khadka', license: '12980', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'PENDING',
     // The head already set the schedule up; approval alone makes the doctor bookable.
     assignments: [{ hospital: 'PKR', dept: 'gm', feePaisa: 50000, mode: 'SLOT', schedule: sched(MON_THU, slot('14:00', '17:00', 15)), active: true }] },
-  { surname: 'neupane', name: 'Dr. Gita Neupane', nmc: '12544', qualifications: 'MBBS, DDV', specialty: 'Dermatologist', status: 'REJECTED',
-    reviewNote: 'NMC registration could not be verified. Please attach a clear copy of the certificate and submit again.',
+  { surname: 'neupane', name: 'Dr. Gita Neupane', license: '12544', qualifications: 'MBBS, DDV', specialty: 'Dermatologist', status: 'REJECTED',
+    reviewNote: 'The license could not be verified. Please attach a clear copy of the certificate and submit again.',
     assignments: [{ hospital: 'LTP', dept: 'derma', feePaisa: 60000, mode: 'SLOT', schedule: sched(MWF, slot('15:00', '17:00', 20)) }] },
 ];
 
@@ -91,7 +91,7 @@ export function buildDoctors(now: Date): Doctors {
     const profile: DoctorProfileDto = {
       id: profileId(d.surname),
       name: d.name,
-      nmcNumber: d.nmc,
+      licenseNumber: d.license,
       qualifications: d.qualifications,
       specialty: d.specialty,
       status: d.status,

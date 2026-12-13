@@ -1,4 +1,4 @@
-/* Hospital admin: reception desks (name only) and which desks each receptionist works at. Department links are read-only here. */
+/* Client admin: reception desks (name only) and which desks each receptionist works at. Department links are read-only here. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
@@ -72,7 +72,7 @@ export default function HospitalDesks() {
   };
 
   return (
-    <AdminPage role="HOSPITAL_ADMIN" title={t('hospital.nav.desks')}>
+    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.desks')}>
       <form className="panel inline-form" id="desk-form" onSubmit={onCreate} noValidate>
         <input className="input" name="name" aria-label={t('desks.name')} placeholder={t('desks.name')} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn btn-primary" type="submit" disabled={create.isPending}>{t('desks.add')}</button>

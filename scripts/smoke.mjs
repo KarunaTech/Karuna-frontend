@@ -177,7 +177,7 @@ try {
   await page.evaluate(() => { globalThis.__karunNow = undefined; });
   console.log('ok: expired hold returns to the slot step');
 
-  // ---- Task 11: platform and hospital admin portals. Each scenario starts from fresh demo data. ----
+  // ---- Task 11: platform and client admin portals. Each scenario starts from fresh demo data. ----
   const freshDemo = async (pg) => {
     await pg.goto(`${BASE}/login`);
     await pg.evaluate(() => sessionStorage.clear());
@@ -211,7 +211,7 @@ try {
   if (!(await page.locator('#f-results').innerText()).includes('Binod Khadka')) throw new Error('approved doctor missing from search');
   console.log('ok: platform approves the pending doctor and patients can find them');
 
-  // 11b. The hospital admin can now give the approved doctor a login (the profile has an assignment at that hospital).
+  // 11b. The client admin can now give the approved doctor a login (the profile has an assignment at that hospital).
   await staffLogin(page, 'pkr.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
   await page.goto(`${BASE}/hospital/staff`);
@@ -224,7 +224,7 @@ try {
   await page.click('#staff-save');
   await page.locator('#staff-outcome').getByText('dr.khadka').waitFor({ timeout: 15000 });
   await shots(page, 'hospital-staff');
-  console.log('ok: hospital admin creates the approved doctor login');
+  console.log('ok: client admin creates the approved doctor login');
 
   // 12. Platform registers a second KTM device for ktm.desk1 and blocks it: that login is refused there, platform keeps
   // working here (the platform session never uses the blocked id); unblocking lets the login through again.
@@ -263,7 +263,7 @@ try {
   await useDevice(ownDevice);
   console.log('ok: blocked device refuses staff, platform keeps working, unblock restores');
 
-  // 13. Hospital admin creates a brand-new login, adds it to the KTM device, appoints it head; that login lands on /department.
+  // 13. Client admin creates a brand-new login, adds it to the KTM device, appoints it head; that login lands on /department.
   await freshDemo(page);
   await staffLogin(page, 'ktm.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
@@ -326,7 +326,7 @@ try {
   await page.locator('#cancel-preview').getByText('55%').waitFor({ timeout: 15000 });
   console.log('ok: refundPercent change shows in the cancel preview');
 
-  // 15. Hospital admin pages load (desks read-only links, staff, devices, reports).
+  // 15. Client admin pages load (desks read-only links, staff, devices, reports).
   await page.goto(`${BASE}/login`);
   await page.evaluate(() => sessionStorage.clear());
   await page.evaluate(() => localStorage.removeItem('karun_patient_token'));
@@ -343,7 +343,7 @@ try {
   await page.locator('#report-result').waitFor({ timeout: 15000 });
   await page.goto(`${BASE}/platform`);
   await page.waitForURL('**/hospital', { timeout: 15000 });
-  console.log('ok: hospital admin pages load and platform pages are closed to them');
+  console.log('ok: client admin pages load and platform pages are closed to them');
 
   // ---- Task 12: department head and reception portals. A fixed Monday noon keeps Dr. Rai's ENT session open. ----
   await context.addInitScript(() => { globalThis.__karunNow = () => new Date('2026-12-07T07:00:00.000Z'); });
@@ -366,14 +366,14 @@ try {
     await pg.locator('.slip').waitFor({ timeout: 15000 });
   };
 
-  // 16. Head creates a doctor (new NMC number), sets fee and schedule, submits; platform approves; patients find the doctor.
+  // 16. Head creates a doctor (new license number), sets fee and schedule, submits; platform approves; patients find the doctor.
   await freshDemo(page);
   await staffLogin(page, 'pkr.head.gm');
   await page.waitForURL('**/department', { timeout: 30000 });
   await page.click('#new-doctor');
-  await page.fill('#nmc-form input[name=nmc]', '99999');
-  await page.click('#nmc-find');
-  await page.getByText(en['doctor.nmcNotFound']).waitFor({ timeout: 15000 });
+  await page.fill('#license-form input[name=license]', '99999');
+  await page.click('#license-find');
+  await page.getByText(en['doctor.licenseNotFound']).waitFor({ timeout: 15000 });
   await page.fill('#doctor-form input[name=name]', 'Dr. Smoke Test');
   await page.fill('#doctor-form input[name=qualifications]', 'MBBS');
   await page.fill('#doctor-form input[name=specialty]', 'Physician');

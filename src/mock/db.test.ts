@@ -31,8 +31,8 @@ describe('seed', () => {
     expect(rejected[0].reviewNote).toBeTruthy();
     const multi = approved.filter((p) => new Set(db.assignments.filter((a) => a.doctorProfileId === p.id).map((a) => a.hospitalId)).size >= 2);
     expect(multi.length).toBeGreaterThanOrEqual(1);
-    for (const p of db.doctorProfiles) expect(p.nmcNumber).toMatch(/^\d+$/);
-    expect(new Set(db.doctorProfiles.map((p) => p.nmcNumber)).size).toBe(db.doctorProfiles.length);
+    for (const p of db.doctorProfiles) expect(p.licenseNumber).toMatch(/^\d+$/);
+    expect(new Set(db.doctorProfiles.map((p) => p.licenseNumber)).size).toBe(db.doctorProfiles.length);
   });
 
   it('mixes SLOT and TOKEN assignments with Nepal HH:mm sessions and paisa fees', () => {

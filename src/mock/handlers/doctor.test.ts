@@ -10,7 +10,7 @@ const hid = (code: string) => loadDb().hospitals.find((h) => h.code === code)!.i
 const did = (code: string, name: string) => loadDb().departments.find((d) => d.hospitalId === hid(code) && d.name === name)!.id;
 const profile = (id: string) => loadDb().doctorProfiles.find((p) => p.id === id)!;
 
-const newDoctor = { name: 'Dr. Asha Lama', nmcNumber: '15001', qualifications: 'MBBS, MD (Cardiology)', specialty: 'Cardiologist' };
+const newDoctor = { name: 'Dr. Asha Lama', licenseNumber: '15001', qualifications: 'MBBS, MD (Cardiology)', specialty: 'Cardiologist' };
 const assignmentBody: UpsertAssignmentRequest = {
   feePaisa: 120000,
   mode: 'SLOT',
@@ -34,7 +34,7 @@ describe('profile flow', () => {
     await loginAs('ktm.head.cardio');
     const cardio = did('KTM', 'Cardiology');
     const created = await api.doctor.createProfile({ departmentId: cardio }, newDoctor);
-    expect(created.profile).toMatchObject({ status: 'DRAFT', nmcNumber: '15001', tier: 'STANDARD' });
+    expect(created.profile).toMatchObject({ status: 'DRAFT', licenseNumber: '15001', tier: 'STANDARD' });
     expect(created.assignment).toMatchObject({ doctorProfileId: created.profile.id, hospitalId: hid('KTM'), departmentId: cardio, active: false, feePaisa: 0 });
     const id = created.profile.id;
 
@@ -117,35 +117,35 @@ describe('profile flow', () => {
     expect((await errorOf(() => api.doctor.createProfile({ departmentId: 'nope' }, newDoctor))).code).toBe('NOT_FOUND');
     // not a profile of this head's departments
     expect((await errorOf(() => api.doctor.submit({ doctorProfileId: 'dp-khadka' }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.updateProfile({ doctorProfileId: 'dp-gurung' }, { name: 'x', nmcNumber: '1', qualifications: 'x' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.updateProfile({ doctorProfileId: 'dp-gurung' }, { name: 'x', licenseNumber: '1', qualifications: 'x' }))).code).toBe('FORBIDDEN');
     expect((await errorOf(() => api.doctor.upsertAssignment({ departmentId: did('KTM', 'Pediatrics'), doctorProfileId: 'dp-gurung' }, assignmentBody))).code).toBe('FORBIDDEN');
   });
 
-  it('validates the create request and refuses a duplicate NMC number, pointing to link', async () => {
+  it('validates the create request and refuses a duplicate license number, pointing to link', async () => {
     await loginAs('ktm.head.cardio');
     const cardio = did('KTM', 'Cardiology');
-    expect((await errorOf(() => api.doctor.createProfile({ departmentId: cardio }, { name: '', nmcNumber: '', qualifications: '' }))).code).toBe('VALIDATION');
-    const dup = await errorOf(() => api.doctor.createProfile({ departmentId: cardio }, { ...newDoctor, nmcNumber: ' 7421 ' }));
+    expect((await errorOf(() => api.doctor.createProfile({ departmentId: cardio }, { name: '', licenseNumber: '', qualifications: '' }))).code).toBe('VALIDATION');
+    const dup = await errorOf(() => api.doctor.createProfile({ departmentId: cardio }, { ...newDoctor, licenseNumber: ' 7421 ' }));
     expect(dup.code).toBe('VALIDATION');
     expect(dup.message.toLowerCase()).toContain('link');
-    expect(loadDb().doctorProfiles.filter((p) => p.nmcNumber === '7421')).toHaveLength(1);
+    expect(loadDb().doctorProfiles.filter((p) => p.licenseNumber === '7421')).toHaveLength(1);
   });
 });
 
 describe('re-approval', () => {
-  it('changing nmcNumber, name, qualifications or photo on an approved profile sends it to PENDING', async () => {
+  it('changing licenseNumber, name, qualifications or photo on an approved profile sends it to PENDING', async () => {
     await loginAs('ktm.head.cardio');
-    const base = { name: 'Dr. Rajesh Shrestha', nmcNumber: '7421', qualifications: 'MBBS, MD (Medicine), DM (Cardiology)', specialty: 'Cardiologist' };
+    const base = { name: 'Dr. Rajesh Shrestha', licenseNumber: '7421', qualifications: 'MBBS, MD (Medicine), DM (Cardiology)', specialty: 'Cardiologist' };
     const params = { doctorProfileId: 'dp-shrestha' };
     // same values and a specialty change stay approved
     expect((await api.doctor.updateProfile(params, { ...base, specialty: 'Heart specialist' })).status).toBe('APPROVED');
-    expect((await api.doctor.updateProfile(params, { ...base, nmcNumber: '7422' })).status).toBe('PENDING');
+    expect((await api.doctor.updateProfile(params, { ...base, licenseNumber: '7422' })).status).toBe('PENDING');
     for (const change of [{ name: 'Dr. R. Shrestha' }, { qualifications: 'MBBS' }, { photoUrl: 'https://x/y.jpg' }]) {
       await loginAs('platform');
       await api.doctor.review(params, { decision: 'APPROVE' });
       await loginAs('ktm.head.cardio');
       const cur = profile('dp-shrestha');
-      const res = await api.doctor.updateProfile(params, { name: cur.name, nmcNumber: cur.nmcNumber, qualifications: cur.qualifications, photoUrl: cur.photoUrl, ...change });
+      const res = await api.doctor.updateProfile(params, { name: cur.name, licenseNumber: cur.licenseNumber, qualifications: cur.qualifications, photoUrl: cur.photoUrl, ...change });
       expect(res.status).toBe('PENDING');
     }
   });
@@ -173,19 +173,19 @@ describe('re-approval', () => {
 });
 
 describe('find and link', () => {
-  it('findByNmc returns a profile of any status and 404 otherwise', async () => {
+  it('findByLicense returns a profile of any status and 404 otherwise', async () => {
     await loginAs('ktm.head.cardio');
-    expect((await api.doctor.findByNmc({ nmcNumber: '12980' })).status).toBe('PENDING');
-    expect((await api.doctor.findByNmc({ nmcNumber: '7421' })).id).toBe('dp-shrestha');
-    expect((await errorOf(() => api.doctor.findByNmc({ nmcNumber: '99999' }))).code).toBe('NOT_FOUND');
+    expect((await api.doctor.findByLicense({ licenseNumber: '12980' })).status).toBe('PENDING');
+    expect((await api.doctor.findByLicense({ licenseNumber: '7421' })).id).toBe('dp-shrestha');
+    expect((await errorOf(() => api.doctor.findByLicense({ licenseNumber: '99999' }))).code).toBe('NOT_FOUND');
     await loginAs('ktm.admin');
-    expect((await errorOf(() => api.doctor.findByNmc({ nmcNumber: '7421' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.findByLicense({ licenseNumber: '7421' }))).code).toBe('FORBIDDEN');
   });
 
   it('linkExisting adds an assignment to an approved profile and creates no second profile', async () => {
     await loginAs('ktm.head.peds');
     const before = loadDb().doctorProfiles.length;
-    const found = await api.doctor.findByNmc({ nmcNumber: '7421' });
+    const found = await api.doctor.findByLicense({ licenseNumber: '7421' });
     const linked = await api.doctor.linkExisting({ departmentId: did('KTM', 'Pediatrics') }, { doctorProfileId: found.id });
     expect(linked.profile.id).toBe('dp-shrestha');
     expect(linked.assignment).toMatchObject({ departmentId: did('KTM', 'Pediatrics'), active: false });
@@ -229,7 +229,7 @@ describe('lists, visibility and leaves', () => {
 
   it('getProfile and listAssignments respect the hospital', async () => {
     await loginAs('ktm.admin');
-    expect((await api.doctor.getProfile({ doctorProfileId: 'dp-adhikari' })).nmcNumber).toBe('6310');
+    expect((await api.doctor.getProfile({ doctorProfileId: 'dp-adhikari' })).licenseNumber).toBe('6310');
     expect((await api.doctor.listAssignments({ doctorProfileId: 'dp-adhikari' })).map((a) => a.hospitalId)).toEqual([hid('KTM')]);
     await loginAs('dr.adhikari');
     expect(await api.doctor.listAssignments({ doctorProfileId: 'dp-adhikari' })).toHaveLength(2);

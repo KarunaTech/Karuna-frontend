@@ -22,14 +22,14 @@ export interface EndpointDef {
 }
 
 const PA: Role = 'PLATFORM_ADMIN';
-const HA: Role = 'HOSPITAL_ADMIN';
+const CA: Role = 'CLIENT_ADMIN';
 const DH: Role = 'DEPT_HEAD';
 const RC: Role = 'RECEPTIONIST';
 const DR: Role = 'DOCTOR';
 const PH: Role = 'PHARMACIST';
 const PT: Role = 'PATIENT';
 /** Every role that works inside a hospital. */
-const STAFF: readonly Role[] = [HA, DH, RC, DR, PH];
+const STAFF: readonly Role[] = [CA, DH, RC, DR, PH];
 const ANY: readonly Role[] = [PA, ...STAFF, PT];
 
 export const ENDPOINT_LIST = [
@@ -46,20 +46,20 @@ export const ENDPOINT_LIST = [
     summary: 'Ends the current session.' },
 
   // ---- devices ----
-  { id: 'devices.list', method: 'GET', path: '/hospitals/{hospitalId}/devices', request: 'DeviceQuery', response: 'DeviceDto[]', roles: [PA, HA],
-    summary: 'Lists the staff devices of a hospital (hospital admin: own hospital only).' },
+  { id: 'devices.list', method: 'GET', path: '/hospitals/{hospitalId}/devices', request: 'DeviceQuery', response: 'DeviceDto[]', roles: [PA, CA],
+    summary: 'Lists the staff devices of a hospital (client admin: own hospital only).' },
   { id: 'devices.register', method: 'POST', path: '/hospitals/{hospitalId}/devices', request: 'RegisterDeviceRequest', response: 'DeviceDto', roles: [PA],
     summary: 'Platform admin registers a device so the listed staff can log in from it.' },
   { id: 'devices.block', method: 'POST', path: '/devices/{deviceId}/block', response: 'DeviceDto', roles: [PA],
     summary: 'Platform admin blocks a device; logins from it fail with 403 DEVICE_BLOCKED.' },
   { id: 'devices.unblock', method: 'POST', path: '/devices/{deviceId}/unblock', response: 'DeviceDto', roles: [PA],
     summary: 'Platform admin lifts a block: the device is ACTIVE again at every hospital where it was blocked.' },
-  { id: 'devices.setUsers', method: 'PUT', path: '/hospitals/{hospitalId}/devices/{deviceId}/users', request: 'SetDeviceUsersRequest', response: 'DeviceDto', roles: [PA, HA],
-    summary: 'Sets which staff of the hospital use a device. Hospital admin: only a device that is ACTIVE at their own hospital and only members of that hospital; adds no new machine.' },
-  { id: 'devices.requestChange', method: 'POST', path: '/hospitals/{hospitalId}/device-change-requests', request: 'CreateDeviceChangeRequest', response: 'DeviceChangeRequestDto', roles: [HA],
-    summary: 'Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member\'s login to a new device. Reviewed by the platform admin.' },
-  { id: 'devices.listChangeRequests', method: 'GET', path: '/hospitals/{hospitalId}/device-change-requests', request: 'DeviceChangeQuery', response: 'DeviceChangeRequestDto[]', roles: [PA, HA],
-    summary: 'Lists the device change requests of a hospital (hospital admin: own hospital only).' },
+  { id: 'devices.setUsers', method: 'PUT', path: '/hospitals/{hospitalId}/devices/{deviceId}/users', request: 'SetDeviceUsersRequest', response: 'DeviceDto', roles: [PA, CA],
+    summary: 'Sets which staff of the hospital use a device. Client admin: only a device that is ACTIVE at their own hospital and only members of that hospital; adds no new machine.' },
+  { id: 'devices.requestChange', method: 'POST', path: '/hospitals/{hospitalId}/device-change-requests', request: 'CreateDeviceChangeRequest', response: 'DeviceChangeRequestDto', roles: [CA],
+    summary: 'Client admin asks, on behalf of a staff member (who may have lost their device), to move that member\'s login to a new device. Reviewed by the platform admin.' },
+  { id: 'devices.listChangeRequests', method: 'GET', path: '/hospitals/{hospitalId}/device-change-requests', request: 'DeviceChangeQuery', response: 'DeviceChangeRequestDto[]', roles: [PA, CA],
+    summary: 'Lists the device change requests of a hospital (client admin: own hospital only).' },
   { id: 'devices.listAll', method: 'GET', path: '/devices', request: 'DeviceQuery', response: 'DeviceDto[]', roles: [PA],
     summary: 'Platform admin lists the staff devices of every hospital.' },
   { id: 'devices.listAllChangeRequests', method: 'GET', path: '/device-change-requests', request: 'DeviceChangeQuery', response: 'DeviceChangeRequestDto[]', roles: [PA],
@@ -69,51 +69,51 @@ export const ENDPOINT_LIST = [
 
   // ---- hospital ----
   { id: 'hospital.create', method: 'POST', path: '/hospitals', request: 'CreateHospitalRequest', response: 'CreateHospitalResultDto', roles: [PA],
-    summary: 'Creates a hospital and its first HOSPITAL_ADMIN user.' },
+    summary: 'Creates a hospital and its first CLIENT_ADMIN user.' },
   { id: 'hospital.list', method: 'GET', path: '/hospitals', response: 'HospitalDto[]', roles: [PA],
     summary: 'Lists all hospitals, active or not.' },
   { id: 'hospital.get', method: 'GET', path: '/hospitals/{hospitalId}', response: 'HospitalDto', roles: [PA, ...STAFF],
     summary: 'Gets a hospital. Staff: own hospitals only (403 TENANT_FORBIDDEN).' },
-  { id: 'hospital.updateSettings', method: 'PUT', path: '/hospitals/{hospitalId}/settings', request: 'UpdateHospitalSettingsRequest', response: 'HospitalDto', roles: [PA, HA],
+  { id: 'hospital.updateSettings', method: 'PUT', path: '/hospitals/{hospitalId}/settings', request: 'UpdateHospitalSettingsRequest', response: 'HospitalDto', roles: [PA, CA],
     summary: 'Changes cancellation window and refund percent.' },
   { id: 'hospital.listDepartments', method: 'GET', path: '/hospitals/{hospitalId}/departments', response: 'DepartmentDto[]', roles: [PA, ...STAFF],
     summary: 'Lists the departments of a hospital.' },
-  { id: 'hospital.createDepartment', method: 'POST', path: '/hospitals/{hospitalId}/departments', request: 'CreateDepartmentRequest', response: 'DepartmentDto', roles: [HA],
+  { id: 'hospital.createDepartment', method: 'POST', path: '/hospitals/{hospitalId}/departments', request: 'CreateDepartmentRequest', response: 'DepartmentDto', roles: [CA],
     summary: 'Creates a department.' },
-  { id: 'hospital.appointHead', method: 'PUT', path: '/hospitals/{hospitalId}/departments/{departmentId}/head', request: 'AppointHeadRequest', response: 'DepartmentDto', roles: [HA],
+  { id: 'hospital.appointHead', method: 'PUT', path: '/hospitals/{hospitalId}/departments/{departmentId}/head', request: 'AppointHeadRequest', response: 'DepartmentDto', roles: [CA],
     summary: 'Appoints or changes the department head; grants DEPT_HEAD to the new head and removes it from the old one if they head nothing else.' },
-  { id: 'hospital.listDesks', method: 'GET', path: '/hospitals/{hospitalId}/desks', response: 'ReceptionDeskDto[]', roles: [HA, DH, RC],
+  { id: 'hospital.listDesks', method: 'GET', path: '/hospitals/{hospitalId}/desks', response: 'ReceptionDeskDto[]', roles: [CA, DH, RC],
     summary: 'Lists reception desks with the departments they serve.' },
-  { id: 'hospital.createDesk', method: 'POST', path: '/hospitals/{hospitalId}/desks', request: 'CreateDeskRequest', response: 'ReceptionDeskDto', roles: [HA],
+  { id: 'hospital.createDesk', method: 'POST', path: '/hospitals/{hospitalId}/desks', request: 'CreateDeskRequest', response: 'ReceptionDeskDto', roles: [CA],
     summary: 'Creates a reception desk with no department links (department heads add them).' },
-  { id: 'hospital.updateDesk', method: 'PUT', path: '/hospitals/{hospitalId}/desks/{deskId}', request: 'UpdateDeskRequest', response: 'ReceptionDeskDto', roles: [HA],
+  { id: 'hospital.updateDesk', method: 'PUT', path: '/hospitals/{hospitalId}/desks/{deskId}', request: 'UpdateDeskRequest', response: 'ReceptionDeskDto', roles: [CA],
     summary: 'Renames a reception desk.' },
   { id: 'hospital.setDeskDepartments', method: 'PUT', path: '/hospitals/{hospitalId}/desks/{deskId}/departments', request: 'SetDeskDepartmentsRequest', response: 'ReceptionDeskDto', roles: [DH],
     summary: 'Department head sets which of their own departments the desk serves; links to departments they do not head stay unchanged, and trying to change them → 403 FORBIDDEN.' },
-  { id: 'hospital.listStaff', method: 'GET', path: '/hospitals/{hospitalId}/staff', response: 'StaffDto[]', roles: [PA, HA, DH],
+  { id: 'hospital.listStaff', method: 'GET', path: '/hospitals/{hospitalId}/staff', response: 'StaffDto[]', roles: [PA, CA, DH],
     summary: 'Lists the staff of a hospital.' },
-  { id: 'hospital.createStaff', method: 'POST', path: '/hospitals/{hospitalId}/staff', request: 'CreateStaffRequest', response: 'CreateStaffResultDto', roles: [HA],
+  { id: 'hospital.createStaff', method: 'POST', path: '/hospitals/{hospitalId}/staff', request: 'CreateStaffRequest', response: 'CreateStaffResultDto', roles: [CA],
     summary: 'Creates a staff user with roles in this hospital; for a doctor whose profile already has a login it attaches that login instead (created=false).' },
-  { id: 'hospital.updateStaff', method: 'PATCH', path: '/hospitals/{hospitalId}/staff/{userId}', request: 'UpdateStaffRequest', response: 'StaffDto', roles: [HA],
+  { id: 'hospital.updateStaff', method: 'PATCH', path: '/hospitals/{hospitalId}/staff/{userId}', request: 'UpdateStaffRequest', response: 'StaffDto', roles: [CA],
     summary: 'Changes a staff member\'s name, roles or active flag.' },
-  { id: 'hospital.assignDesks', method: 'PUT', path: '/hospitals/{hospitalId}/staff/{userId}/desks', request: 'AssignDesksRequest', response: 'StaffDto', roles: [HA],
+  { id: 'hospital.assignDesks', method: 'PUT', path: '/hospitals/{hospitalId}/staff/{userId}/desks', request: 'AssignDesksRequest', response: 'StaffDto', roles: [CA],
     summary: 'Sets the desks a receptionist works at (several allowed).' },
 
   // ---- doctor ----
-  { id: 'doctor.listForDepartment', method: 'GET', path: '/departments/{departmentId}/doctors', response: 'DepartmentDoctorDto[]', roles: [HA, DH, RC],
+  { id: 'doctor.listForDepartment', method: 'GET', path: '/departments/{departmentId}/doctors', response: 'DepartmentDoctorDto[]', roles: [CA, DH, RC],
     summary: 'Lists the doctors of a department with their assignment there.' },
   { id: 'doctor.createProfile', method: 'POST', path: '/departments/{departmentId}/doctors', request: 'CreateDoctorProfileRequest', response: 'DepartmentDoctorDto', roles: [DH],
-    summary: 'Creates a DRAFT doctor profile and an inactive assignment in the department. Existing NMC number → 422 VALIDATION.' },
+    summary: 'Creates a DRAFT doctor profile and an inactive assignment in the department. Existing license number → 422 VALIDATION.' },
   { id: 'doctor.linkExisting', method: 'POST', path: '/departments/{departmentId}/doctors/link', request: 'LinkDoctorRequest', response: 'DepartmentDoctorDto', roles: [DH],
     summary: 'Links an existing APPROVED profile to the department with an inactive assignment.' },
   { id: 'doctor.upsertAssignment', method: 'PUT', path: '/departments/{departmentId}/doctors/{doctorProfileId}/assignment', request: 'UpsertAssignmentRequest', response: 'DoctorAssignmentDto', roles: [DH],
     summary: 'Sets fee, booking mode, weekly schedule and active flag; changes go live at once.' },
   { id: 'doctor.getProfile', method: 'GET', path: '/doctor-profiles/{doctorProfileId}', response: 'DoctorProfileDto', roles: [PA, ...STAFF],
     summary: 'Gets a doctor profile.' },
-  { id: 'doctor.findByNmc', method: 'GET', path: '/doctor-profiles/by-nmc/{nmcNumber}', response: 'DoctorProfileDto', roles: [DH],
-    summary: 'Finds a profile by NMC number before linking; 404 NOT_FOUND if none.' },
+  { id: 'doctor.findByLicense', method: 'GET', path: '/doctor-profiles/by-license/{licenseNumber}', response: 'DoctorProfileDto', roles: [DH],
+    summary: 'Finds a profile by license number before linking; 404 NOT_FOUND if none.' },
   { id: 'doctor.updateProfile', method: 'PUT', path: '/doctor-profiles/{doctorProfileId}', request: 'UpdateDoctorProfileRequest', response: 'DoctorProfileDto', roles: [DH],
-    summary: 'Edits a profile; changing name, NMC number, qualifications or photo sends an APPROVED profile back to PENDING.' },
+    summary: 'Edits a profile; changing name, license number, qualifications or photo sends an APPROVED profile back to PENDING.' },
   { id: 'doctor.submit', method: 'POST', path: '/doctor-profiles/{doctorProfileId}/submit', response: 'DoctorProfileDto', roles: [DH],
     summary: 'Submits a DRAFT or REJECTED profile for Karun approval (→ PENDING).' },
   { id: 'doctor.pendingQueue', method: 'GET', path: '/doctor-profiles/pending', response: 'DoctorReviewItemDto[]', roles: [PA],
@@ -122,9 +122,9 @@ export const ENDPOINT_LIST = [
     summary: 'Lists all doctor profiles of any status (platform admin), by name; used to find approved or suspended doctors.' },
   { id: 'doctor.review', method: 'POST', path: '/doctor-profiles/{doctorProfileId}/review', request: 'ReviewDoctorRequest', response: 'DoctorProfileDto', roles: [PA],
     summary: 'Approves or rejects a PENDING profile, or suspends an APPROVED one.' },
-  { id: 'doctor.listAssignments', method: 'GET', path: '/doctor-profiles/{doctorProfileId}/assignments', response: 'DoctorAssignmentDto[]', roles: [PA, HA, DH, DR],
+  { id: 'doctor.listAssignments', method: 'GET', path: '/doctor-profiles/{doctorProfileId}/assignments', response: 'DoctorAssignmentDto[]', roles: [PA, CA, DH, DR],
     summary: 'All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital.' },
-  { id: 'doctor.listLeaves', method: 'GET', path: '/doctor-profiles/{doctorProfileId}/leaves', response: 'DoctorLeaveDto[]', roles: [HA, DH, DR],
+  { id: 'doctor.listLeaves', method: 'GET', path: '/doctor-profiles/{doctorProfileId}/leaves', response: 'DoctorLeaveDto[]', roles: [CA, DH, DR],
     summary: 'Leave days of a doctor.' },
   { id: 'doctor.addLeave', method: 'POST', path: '/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/leaves', request: 'AddLeaveRequest', response: 'DoctorLeaveDto', roles: [DH],
     summary: 'Adds a leave day at the hospital in the path (the head\'s hospital); slots on that day become unavailable.' },
@@ -152,7 +152,7 @@ export const ENDPOINT_LIST = [
     summary: 'Releases a hold early.' },
   { id: 'booking.confirm', method: 'POST', path: '/appointments', request: 'ConfirmBookingRequest', response: 'BookingResultDto', roles: [PT, RC],
     summary: 'Confirms a hold: creates the appointment, invoice and payment, queues SMS + WhatsApp. Expired hold → 409 HOLD_EXPIRED. CASH is staff only.' },
-  { id: 'booking.getAppointment', method: 'GET', path: '/appointments/{appointmentId}', response: 'AppointmentDto', roles: [PT, HA, DH, RC, DR],
+  { id: 'booking.getAppointment', method: 'GET', path: '/appointments/{appointmentId}', response: 'AppointmentDto', roles: [PT, CA, DH, RC, DR],
     summary: 'Gets an appointment (patients: own only).' },
   { id: 'booking.reschedule', method: 'POST', path: '/appointments/{appointmentId}/reschedule', request: 'RescheduleRequest', response: 'AppointmentDto', roles: [PT, RC],
     summary: 'Moves a BOOKED appointment to a newly held slot; payment carries over; notifies the patient.' },
@@ -168,7 +168,7 @@ export const ENDPOINT_LIST = [
     summary: 'The patient\'s own appointments across hospitals.' },
   { id: 'booking.deskAppointments', method: 'GET', path: '/hospitals/{hospitalId}/desk-appointments', request: 'DeskAppointmentsQuery', response: 'PageResponse<AppointmentDto>', roles: [RC],
     summary: 'A day\'s appointments for the departments served by the receptionist\'s desks only.' },
-  { id: 'booking.departmentAppointments', method: 'GET', path: '/departments/{departmentId}/appointments', request: 'AppointmentQuery', response: 'PageResponse<AppointmentDto>', roles: [HA, DH],
+  { id: 'booking.departmentAppointments', method: 'GET', path: '/departments/{departmentId}/appointments', request: 'AppointmentQuery', response: 'PageResponse<AppointmentDto>', roles: [CA, DH],
     summary: 'Appointments of a department.' },
   { id: 'booking.doctorAppointments', method: 'GET', path: '/doctor-profiles/{doctorProfileId}/appointments', request: 'AppointmentQuery', response: 'PageResponse<AppointmentDto>', roles: [DR, DH],
     summary: 'A doctor\'s appointments; the doctor sees all own hospitals.' },
@@ -178,13 +178,13 @@ export const ENDPOINT_LIST = [
     summary: 'Calls the next checked-in patient (token / start order) and returns the queue.' },
 
   // ---- billing ----
-  { id: 'billing.getInvoice', method: 'GET', path: '/invoices/{invoiceId}', response: 'InvoiceDetailDto', roles: [PT, HA, RC, PH],
+  { id: 'billing.getInvoice', method: 'GET', path: '/invoices/{invoiceId}', response: 'InvoiceDetailDto', roles: [PT, CA, RC, PH],
     summary: 'Invoice with payments and refunds (patients: own only).' },
-  { id: 'billing.listInvoices', method: 'GET', path: '/hospitals/{hospitalId}/invoices', request: 'InvoiceQuery', response: 'PageResponse<InvoiceDto>', roles: [HA, RC, PH],
+  { id: 'billing.listInvoices', method: 'GET', path: '/hospitals/{hospitalId}/invoices', request: 'InvoiceQuery', response: 'PageResponse<InvoiceDto>', roles: [CA, RC, PH],
     summary: 'Invoices of a hospital.' },
   { id: 'billing.recordPayment', method: 'POST', path: '/invoices/{invoiceId}/payments', request: 'RecordPaymentRequest', response: 'InvoiceDetailDto', roles: [RC, PH],
     summary: 'Records a desk or counter payment, usually CASH.' },
-  { id: 'billing.refund', method: 'POST', path: '/invoices/{invoiceId}/refunds', request: 'RefundRequest', response: 'InvoiceDetailDto', roles: [HA, RC],
+  { id: 'billing.refund', method: 'POST', path: '/invoices/{invoiceId}/refunds', request: 'RefundRequest', response: 'InvoiceDetailDto', roles: [CA, RC],
     summary: 'Refunds part or all of a payment.' },
 
   // ---- clinical ----
@@ -242,14 +242,14 @@ export const ENDPOINT_LIST = [
     summary: 'Over-the-counter sale. A prescriptionRequired medicine without a covering prescription line → 422 PRESCRIPTION_REQUIRED.' },
 
   // ---- admin ----
-  { id: 'admin.auditLog', method: 'GET', path: '/hospitals/{hospitalId}/audit-logs', request: 'AuditQuery', response: 'PageResponse<AuditLogDto>', roles: [PA, HA],
-    summary: 'Audit log of one hospital, newest first (hospital admin: own hospital only).' },
+  { id: 'admin.auditLog', method: 'GET', path: '/hospitals/{hospitalId}/audit-logs', request: 'AuditQuery', response: 'PageResponse<AuditLogDto>', roles: [PA, CA],
+    summary: 'Audit log of one hospital, newest first (client admin: own hospital only).' },
   { id: 'admin.platformAuditLog', method: 'GET', path: '/audit-logs', request: 'PlatformAuditQuery', response: 'PageResponse<AuditLogDto>', roles: [PA],
     summary: 'Platform-wide audit log, newest first, including entries without a hospital (e.g. refused logins).' },
   { id: 'admin.notifications', method: 'GET', path: '/notifications', request: 'NotificationQuery', response: 'PageResponse<NotificationDto>', roles: [PA],
     summary: 'SMS / WhatsApp outbox, newest first.' },
-  { id: 'admin.report', method: 'GET', path: '/hospitals/{hospitalId}/reports', request: 'ReportQuery', response: 'ReportDto', roles: [PA, HA],
-    summary: 'Appointments by department and doctor, revenue by method and no-show rate for a period (hospital admin: own hospital only).' },
+  { id: 'admin.report', method: 'GET', path: '/hospitals/{hospitalId}/reports', request: 'ReportQuery', response: 'ReportDto', roles: [PA, CA],
+    summary: 'Appointments by department and doctor, revenue by method and no-show rate for a period (client admin: own hospital only).' },
   { id: 'admin.resetDemo', method: 'POST', path: '/admin/reset-demo', response: 'OkDto', roles: [PA],
     summary: 'Re-seeds the demo data (mock backend only; the Java backend may return 404).' },
 

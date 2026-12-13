@@ -1,4 +1,4 @@
-/* Hospital admin asks, for a staff member (who may have lost their device), to move their login to a new device. */
+/* Client admin asks, for a staff member (who may have lost their device), to move their login to a new device. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';

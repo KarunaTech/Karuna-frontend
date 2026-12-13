@@ -23,7 +23,7 @@ describe('auth.staffLogin', () => {
 
   it('is case-insensitive on the username', async () => {
     const s = await loginAs('KTM.Admin');
-    expect(s.memberships[0].roles).toContain('HOSPITAL_ADMIN');
+    expect(s.memberships[0].roles).toContain('CLIENT_ADMIN');
   });
 
   it('logs the platform admin in from this browser', async () => {

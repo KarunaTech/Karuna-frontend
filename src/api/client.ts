@@ -156,7 +156,7 @@ export interface ApiMap {
     linkExisting(params: { departmentId: string }, body: LinkDoctorRequest): Promise<DepartmentDoctorDto>;
     upsertAssignment(params: { departmentId: string; doctorProfileId: string }, body: UpsertAssignmentRequest): Promise<DoctorAssignmentDto>;
     getProfile(params: { doctorProfileId: string }): Promise<DoctorProfileDto>;
-    findByNmc(params: { nmcNumber: string }): Promise<DoctorProfileDto>;
+    findByLicense(params: { licenseNumber: string }): Promise<DoctorProfileDto>;
     updateProfile(params: { doctorProfileId: string }, body: UpdateDoctorProfileRequest): Promise<DoctorProfileDto>;
     submit(params: { doctorProfileId: string }): Promise<DoctorProfileDto>;
     pendingQueue(): Promise<DoctorReviewItemDto[]>;

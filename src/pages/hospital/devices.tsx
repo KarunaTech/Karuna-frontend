@@ -1,4 +1,4 @@
-/* Hospital admin: this hospital's staff devices and device change requests. */
+/* Client admin: this hospital's staff devices and device change requests. */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api';
 import AdminPage from '@/components/admin/AdminPage';
@@ -18,7 +18,7 @@ export default function HospitalDevices() {
   const changes = useQuery({ queryKey: ['hospital', hospitalId, 'device-changes'], queryFn: () => api.devices.listChangeRequests({ hospitalId }), enabled: !!hospitalId });
 
   return (
-    <AdminPage role="HOSPITAL_ADMIN" title={t('hospital.nav.devices')}>
+    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.devices')}>
       <p className="muted">{t('devices.hospitalIntro')}</p>
       <div className="toolbar">
         <button className="btn btn-primary" id="request-change" disabled={!staff.data || !devices.data} onClick={() => modal.open((close) => <ChangeRequestDialog staff={staff.data ?? []} devices={devices.data ?? []} onClose={close} />)}>{t('devices.requestChange')}</button>

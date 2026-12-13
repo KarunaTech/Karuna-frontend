@@ -18,7 +18,7 @@ export default function DeviceUsersDialog({ device, onClose }: { device: DeviceD
   const [ids, setIds] = useState<string[]>(device.userIds);
   const platform = session?.user.globalRoles?.includes('PLATFORM_ADMIN') ?? false;
   const save = useMutation({
-    // A hospital admin may only name members of the hospital; platform admins on the device stay untouched by the server.
+    // A client admin may only name members of the hospital; platform admins on the device stay untouched by the server.
     mutationFn: () => {
       const members = new Set((staff.data ?? []).map((s) => s.id));
       return api.devices.setUsers({ hospitalId: device.hospitalId, deviceId: device.id }, { userIds: platform ? ids : ids.filter((id) => members.has(id)) });

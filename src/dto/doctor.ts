@@ -15,7 +15,7 @@ export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY'
 /** Platform admin decision on a doctor profile. */
 export type DoctorReviewDecision = 'APPROVE' | 'REJECT' | 'SUSPEND';
 
-/** A doctor's platform-wide profile (one per NMC number). */
+/** A doctor's platform-wide profile (one per license number). */
 export interface DoctorProfileDto {
   /** Profile id. */
   id: string;
@@ -23,8 +23,8 @@ export interface DoctorProfileDto {
   name: string;
   /** Photo URL. */
   photoUrl?: string;
-  /** Nepal Medical Council registration number; unique. */
-  nmcNumber: string;
+  /** Professional license number (e.g. medical council registration); unique. */
+  licenseNumber: string;
   /** Degrees, e.g. "MBBS, MD (Cardiology)". */
   qualifications: string;
   /** Speciality shown in search, e.g. Cardiologist. */
@@ -43,8 +43,8 @@ export interface DoctorProfileDto {
 export interface CreateDoctorProfileRequest {
   /** Full name. */
   name: string;
-  /** NMC number; must not exist yet (use findByNmc + linkExisting otherwise). */
-  nmcNumber: string;
+  /** License number; must not exist yet (use findByLicense + linkExisting otherwise). */
+  licenseNumber: string;
   /** Degrees. */
   qualifications: string;
   /** Speciality. */
@@ -53,12 +53,12 @@ export interface CreateDoctorProfileRequest {
   photoUrl?: string;
 }
 
-/** Edits a doctor profile. Changing name, NMC number, qualifications or photo sends an approved profile back to `PENDING`. */
+/** Edits a doctor profile. Changing name, license number, qualifications or photo sends an approved profile back to `PENDING`. */
 export interface UpdateDoctorProfileRequest {
   /** Full name. */
   name: string;
-  /** NMC number. */
-  nmcNumber: string;
+  /** License number. */
+  licenseNumber: string;
   /** Degrees. */
   qualifications: string;
   /** Speciality. */
@@ -69,7 +69,7 @@ export interface UpdateDoctorProfileRequest {
 
 /** Links an existing approved doctor profile to a department (creates an inactive assignment). */
 export interface LinkDoctorRequest {
-  /** Existing doctor profile id (found by NMC number). */
+  /** Existing doctor profile id (found by license number). */
   doctorProfileId: string;
 }
 
@@ -85,7 +85,7 @@ export interface ReviewDoctorRequest {
 export interface DoctorProfileQuery {
   /** Only this review status. */
   status?: DoctorProfileStatus;
-  /** Part of the name or NMC number (case-insensitive). */
+  /** Part of the name or license number (case-insensitive). */
   q?: string;
   /** Zero-based page index. */
   page?: number;

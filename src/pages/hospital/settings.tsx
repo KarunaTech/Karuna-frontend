@@ -1,4 +1,4 @@
-/* Hospital admin: cancellation window and refund percent. */
+/* Client admin: cancellation window and refund percent. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/api';
@@ -39,7 +39,7 @@ export default function HospitalSettings() {
   };
 
   return (
-    <AdminPage role="HOSPITAL_ADMIN" title={t('hospital.nav.settings')}>
+    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.settings')}>
       <ErrorText error={hospital.error} />
       <form className="panel" id="settings-form" onSubmit={onSubmit} noValidate style={{ maxWidth: 560, display: 'grid', gap: 14 }}>
         <p className="muted">{t('settings.intro')}</p>

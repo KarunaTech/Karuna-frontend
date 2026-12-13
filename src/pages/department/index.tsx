@@ -40,14 +40,14 @@ function Doctors({ department }: { department: DepartmentDto }) {
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.nmc')}</th><th>{t('consents.status')}</th><th>{t('doctor.schedule')}</th><th /></tr></thead>
+            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.license')}</th><th>{t('consents.status')}</th><th>{t('doctor.schedule')}</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => {
                 const { profile, assignment } = r;
                 return (
                   <tr key={assignment.id} data-doctor-row={profile.id}>
                     <td><b>{profile.name}</b><br /><small className="muted">{profile.specialty ?? profile.qualifications}</small></td>
-                    <td>{profile.nmcNumber}</td>
+                    <td>{profile.licenseNumber}</td>
                     <td>
                       <span className={`badge ${STATUS_CLASS[profile.status]}`} data-profile-status>{t(`dprofile.${profile.status}`)}</span>
                       {' '}<span className={`badge ${assignment.active && profile.status === 'APPROVED' ? 'b-green' : assignment.active ? 'b-amber' : 'b-gray'}`}>{assignment.active ? t(profile.status === 'APPROVED' ? 'doctor.bookable' : 'doctor.awaitingApproval') : t('doctor.notBookable')}</span>

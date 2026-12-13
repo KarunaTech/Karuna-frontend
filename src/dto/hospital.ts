@@ -30,7 +30,7 @@ export interface HospitalSettingsDto {
   slotHoldMinutes: number;
 }
 
-/** Creates a hospital together with its first hospital admin user. */
+/** Creates a hospital together with its first client admin user. */
 export interface CreateHospitalRequest {
   /** Short unique code. */
   code: string;
@@ -44,9 +44,9 @@ export interface CreateHospitalRequest {
   phone: string;
   /** Initial settings; defaults are 24 h, 100 %, 5 min. */
   settings?: UpdateHospitalSettingsRequest;
-  /** Name of the hospital admin user to create. */
+  /** Name of the client admin user to create. */
   adminName: string;
-  /** Username of the hospital admin user to create. */
+  /** Username of the client admin user to create. */
   adminUsername: string;
 }
 
@@ -54,7 +54,7 @@ export interface CreateHospitalRequest {
 export interface CreateHospitalResultDto {
   /** The new hospital. */
   hospital: HospitalDto;
-  /** The new hospital admin. */
+  /** The new client admin. */
   admin: StaffDto;
   /** One-time initial password for the admin; shown once. */
   initialPassword: string;

@@ -1,4 +1,4 @@
-/* Device and device-change-request tables shared by the platform and hospital admin screens. */
+/* Device and device-change-request tables shared by the platform and client admin screens. */
 import type { ReactNode } from 'react';
 import type { DeviceChangeRequestDto, DeviceDto } from '@/dto';
 import { t } from '@/i18n';

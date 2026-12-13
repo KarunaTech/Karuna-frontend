@@ -10,16 +10,16 @@ import { Modal } from '../Modal';
 import { useToast } from '../Toast';
 import { bad } from './form';
 
-const ASSIGNABLE: Role[] = ['HOSPITAL_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
+const ASSIGNABLE: Role[] = ['CLIENT_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
 
 /** Approved doctors with an assignment in one of this hospital's departments (what the API needs for a doctor login). */
 function useAssignableDoctors(departments: DepartmentDto[]) {
   const lists = useQueries({
     queries: departments.map((d) => ({ queryKey: ['hospital', d.hospitalId, 'department-doctors', d.id], queryFn: () => api.doctor.listForDepartment({ departmentId: d.id }) })),
   });
-  const seen = new Map<string, { id: string; name: string; nmc: string }>();
+  const seen = new Map<string, { id: string; name: string; license: string }>();
   for (const l of lists) {
-    for (const x of l.data ?? []) if (x.profile.status === 'APPROVED') seen.set(x.profile.id, { id: x.profile.id, name: x.profile.name, nmc: x.profile.nmcNumber });
+    for (const x of l.data ?? []) if (x.profile.status === 'APPROVED') seen.set(x.profile.id, { id: x.profile.id, name: x.profile.name, license: x.profile.licenseNumber });
   }
   return [...seen.values()];
 }
@@ -133,7 +133,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
           <label className="field"><span>{t('staff.doctorProfile')}</span>
             <select className="input" name="doctorProfileId" value={doctorProfileId} onChange={(e) => setDoctorProfileId(e.target.value)} {...bad(save.error, 'doctorProfileId')}>
               <option value="">{t('staff.chooseDoctor')}</option>
-              {doctors.map((d) => <option key={d.id} value={d.id}>{d.name} ({t('doctors.nmc')} {d.nmc})</option>)}
+              {doctors.map((d) => <option key={d.id} value={d.id}>{d.name} ({t('doctors.license')} {d.license})</option>)}
             </select>
             <small className="muted">{t('staff.doctorHint')}</small>
           </label>

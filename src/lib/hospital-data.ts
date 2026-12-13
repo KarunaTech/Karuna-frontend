@@ -1,4 +1,4 @@
-/* Queries the hospital admin screens share; every key starts with ['hospital', hospitalId] so one invalidation refreshes them all. */
+/* Queries the client admin screens share; every key starts with ['hospital', hospitalId] so one invalidation refreshes them all. */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api';
 import { useSession } from './session';

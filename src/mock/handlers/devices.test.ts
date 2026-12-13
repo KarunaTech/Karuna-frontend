@@ -9,7 +9,7 @@ const hid = (code: string) => loadDb().hospitals.find((h) => h.code === code)!.i
 const uid = (username: string) => loadDb().users.find((u) => u.username === username)!.id;
 
 describe('devices.list / listAll / listAllChangeRequests', () => {
-  it('hospital admin lists own devices, optionally filtered by status', async () => {
+  it('client admin lists own devices, optionally filtered by status', async () => {
     await loginAs('ktm.admin');
     const all = await api.devices.list({ hospitalId: hid('KTM') });
     expect(all).toHaveLength(1);
@@ -39,7 +39,7 @@ describe('devices.register / block', () => {
     expect((await errorOf(() => loginAs('ltp.admin', stranger))).code).toBe('DEVICE_NOT_REGISTERED');
   });
 
-  it('hospital admin cannot register', async () => {
+  it('client admin cannot register', async () => {
     await loginAs('ktm.admin');
     const e = await errorOf(() => api.devices.register({ hospitalId: hid('KTM') }, { deviceId: 'x', label: 'x', userIds: [] }));
     expect(e.code).toBe('FORBIDDEN');
@@ -171,7 +171,7 @@ describe('device change requests', () => {
     expect((await errorOf(() => api.devices.reviewChange({ requestId: req.id }, { decision: 'APPROVE' }))).code).toBe('VALIDATION');
   });
 
-  it('only the hospital admin of that hospital may request; the user must be a member and own the old device', async () => {
+  it('only the client admin of that hospital may request; the user must be a member and own the old device', async () => {
     await loginAs('ltp.admin');
     expect((await errorOf(() => api.devices.requestChange({ hospitalId: hid('KTM') }, body(uid('ktm.desk1'), getDeviceId())))).code).toBe('TENANT_FORBIDDEN');
     await loginAs('ktm.admin');
@@ -208,7 +208,7 @@ describe('devices.unblock', () => {
 });
 
 describe('devices.setUsers', () => {
-  it('a hospital admin adds a new staff login to the existing device, which can then sign in', async () => {
+  it('a client admin adds a new staff login to the existing device, which can then sign in', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
     const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', password: 'demo123', roles: ['RECEPTIONIST'] });

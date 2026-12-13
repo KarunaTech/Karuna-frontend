@@ -79,7 +79,7 @@ function recordPayment(ctx: MockCtx, invoiceId: string, body: RecordPaymentReque
 
 function refund(ctx: MockCtx, invoiceId: string, body: RefundRequest): InvoiceDetailDto {
   const invoice = invoiceOrThrow(ctx.db, invoiceId);
-  requireRoleIn(ctx, invoice.hospitalId, 'HOSPITAL_ADMIN', 'RECEPTIONIST');
+  requireRoleIn(ctx, invoice.hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST');
   const payment = ctx.db.payments.find((p) => p.id === body?.paymentId && p.invoiceId === invoiceId);
   if (!payment) fail(404, 'NOT_FOUND', 'Payment not found on this invoice');
   const errors: Record<string, string> = {};
@@ -93,7 +93,7 @@ function refund(ctx: MockCtx, invoiceId: string, body: RefundRequest): InvoiceDe
 }
 
 function listInvoices(ctx: MockCtx, hospitalId: string, query?: InvoiceQuery) {
-  requireRoleIn(ctx, hospitalId, 'HOSPITAL_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
+  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
   const rows = ctx.db.invoices
     .filter((i) => i.hospitalId === hospitalId)
     .filter((i) => !query?.status || i.status === query.status)
@@ -107,7 +107,7 @@ function listInvoices(ctx: MockCtx, hospitalId: string, query?: InvoiceQuery) {
 export const billingHandlers = {
   'billing.getInvoice': defineHandler((ctx, req) => {
     const invoice = invoiceOrThrow(ctx.db, req.params.invoiceId);
-    requireInvoiceAccess(ctx, invoice, 'HOSPITAL_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
+    requireInvoiceAccess(ctx, invoice, 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
     return detail(ctx.db, invoice);
   }),
   'billing.listInvoices': defineHandler((ctx, req) => listInvoices(ctx, req.params.hospitalId, req.query as InvoiceQuery | undefined)),

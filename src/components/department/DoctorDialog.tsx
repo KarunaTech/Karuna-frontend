@@ -1,4 +1,4 @@
-/* Add a doctor to a department: look the NMC number up first; link an approved profile, or create a new draft profile. */
+/* Add a doctor to a department: look the license number up first; link an approved profile, or create a new draft profile. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '@/api';
@@ -15,7 +15,7 @@ export default function DoctorDialog({ department, onClose }: { department: Depa
   const hospitalId = useHospitalId();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [nmc, setNmc] = useState('');
+  const [license, setLicense] = useState('');
   const [found, setFound] = useState<DoctorProfileDto | null>(null);
   const [looked, setLooked] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export default function DoctorDialog({ department, onClose }: { department: Depa
     queryClient.invalidateQueries({ queryKey: ['public'] });
   };
   const find = useMutation({
-    mutationFn: () => api.doctor.findByNmc({ nmcNumber: nmc.trim() }),
+    mutationFn: () => api.doctor.findByLicense({ licenseNumber: license.trim() }),
     onSuccess: (p) => {
       setFound(p);
       setLooked(true);
@@ -56,7 +56,7 @@ export default function DoctorDialog({ department, onClose }: { department: Depa
   const create = useMutation({
     mutationFn: () => api.doctor.createProfile({ departmentId: department.id }, {
       name: name.trim(),
-      nmcNumber: nmc.trim(),
+      licenseNumber: license.trim(),
       qualifications: qualifications.trim(),
       specialty: specialty.trim() || undefined,
       photoUrl: photoUrl.trim() || undefined,
@@ -80,38 +80,38 @@ export default function DoctorDialog({ department, onClose }: { department: Depa
 
   return (
     <Modal title={t('doctor.addTitle', { dept: department.name })}>
-      <form id="nmc-form" onSubmit={onFind} noValidate>
-        <label className="field"><span>{t('doctor.findByNmc')}</span>
+      <form id="license-form" onSubmit={onFind} noValidate>
+        <label className="field"><span>{t('doctor.findByLicense')}</span>
           <div className="btn-row">
-            <input className="input" name="nmc" value={nmc} onChange={(e) => { setNmc(e.target.value); setLooked(false); setFound(null); }} style={{ flex: 1 }} />
-            <button type="submit" id="nmc-find" className="btn btn-outline" disabled={!nmc.trim() || find.isPending}>{t('doctor.find')}</button>
+            <input className="input" name="license" value={license} onChange={(e) => { setLicense(e.target.value); setLooked(false); setFound(null); }} style={{ flex: 1 }} />
+            <button type="submit" id="license-find" className="btn btn-outline" disabled={!license.trim() || find.isPending}>{t('doctor.find')}</button>
           </div>
         </label>
         {lookupError && <p className="form-error" role="alert">{lookupError}</p>}
       </form>
 
       {found && (
-        <div className="panel" id="nmc-found" style={{ marginTop: 14 }}>
+        <div className="panel" id="license-found" style={{ marginTop: 14 }}>
           <h3 style={{ margin: 0 }}>{found.name}</h3>
           <p className="muted">{found.qualifications}{found.specialty ? ` · ${found.specialty}` : ''}</p>
           <p><span className="badge b-outline">{t(`dprofile.${found.status}`)}</span></p>
           {found.status === 'APPROVED' ? (
             <>
-              <p>{t('doctor.nmcApproved')}</p>
+              <p>{t('doctor.licenseApproved')}</p>
               <ErrorText error={link.error} />
               <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
                 <button type="button" id="doctor-link" className="btn btn-primary" disabled={link.isPending} onClick={() => link.mutate(found.id)}>{t('doctor.link')}</button>
               </div>
             </>
           ) : (
-            <p className="form-error" role="alert">{t('doctor.nmcNotApproved', { status: t(`dprofile.${found.status}`) })}</p>
+            <p className="form-error" role="alert">{t('doctor.licenseNotApproved', { status: t(`dprofile.${found.status}`) })}</p>
           )}
         </div>
       )}
 
       {looked && !found && (
         <form id="doctor-form" onSubmit={onCreate} noValidate style={{ marginTop: 14 }}>
-          <p className="muted">{t('doctor.nmcNotFound')}</p>
+          <p className="muted">{t('doctor.licenseNotFound')}</p>
           <label className="field"><span>{t('doctor.name')}</span>
             <input className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} {...bad(create.error, 'name')} />
           </label>

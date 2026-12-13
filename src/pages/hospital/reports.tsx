@@ -1,4 +1,4 @@
-/* Hospital admin: report for a period, and this hospital's audit log. */
+/* Client admin: report for a period, and this hospital's audit log. */
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '@/api';
@@ -50,7 +50,7 @@ export default function HospitalReports() {
   const total = r ? METHODS.reduce((sum, m) => sum + r.revenueByMethodPaisa[m], 0) : 0;
 
   return (
-    <AdminPage role="HOSPITAL_ADMIN" title={t('hospital.nav.reports')}>
+    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.reports')}>
       <div className="toolbar">
         <label className="field"><span>{t('reports.from')}</span><input className="input" type="date" name="from" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="field"><span>{t('reports.to')}</span><input className="input" type="date" name="to" value={to} onChange={(e) => setTo(e.target.value)} /></label>

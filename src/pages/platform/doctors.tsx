@@ -74,7 +74,7 @@ export default function PlatformDoctors() {
               <button className="btn btn-danger-ghost btn-sm" data-reject onClick={() => ask(profile.id, 'REJECT', profile.name)}>{t('doctors.reject')}</button>
             </div>
           </div>
-          <p><b>{t('doctors.nmc')}:</b> {profile.nmcNumber}</p>
+          <p><b>{t('doctors.license')}:</b> {profile.licenseNumber}</p>
           <p><b>{t('doctors.qualifications')}:</b> {profile.qualifications}</p>
           <p><b>{t('doctors.placedAt')}:</b></p>
           <ul>
@@ -87,12 +87,12 @@ export default function PlatformDoctors() {
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.nmc')}</th><th>{t('doctors.qualifications')}</th><th /></tr></thead>
+            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.license')}</th><th>{t('doctors.qualifications')}</th><th /></tr></thead>
             <tbody>
               {live.map((p) => (
                 <tr key={p.id} data-approved={p.id}>
                   <td>{p.name}</td>
-                  <td>{p.nmcNumber}</td>
+                  <td>{p.licenseNumber}</td>
                   <td>{p.qualifications}</td>
 
                   <td className="right"><button className="btn btn-danger-ghost btn-sm" data-suspend onClick={() => ask(p.id, 'SUSPEND', p.name)}>{t('doctors.suspend')}</button></td>
@@ -108,12 +108,12 @@ export default function PlatformDoctors() {
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.nmc')}</th><th>{t('doctors.qualifications')}</th><th>{t('doctors.note')}</th><th /></tr></thead>
+            <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.license')}</th><th>{t('doctors.qualifications')}</th><th>{t('doctors.note')}</th><th /></tr></thead>
             <tbody>
               {held.map((p) => (
                 <tr key={p.id} data-suspended={p.id}>
                   <td>{p.name}</td>
-                  <td>{p.nmcNumber}</td>
+                  <td>{p.licenseNumber}</td>
                   <td>{p.qualifications}</td>
                   <td>{p.reviewNote}</td>
                   <td className="right"><button className="btn btn-primary btn-sm" data-reinstate disabled={review.isPending} onClick={() => review.mutate({ id: p.id, decision: 'APPROVE', reinstate: true })}>{t('doctors.reinstate')}</button></td>
