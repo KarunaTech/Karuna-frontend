@@ -69,7 +69,7 @@ function Queues({ desk, departments }: { desk: ReceptionDeskDto; departments: De
     queryFn: () => api.booking.deskAppointments({ hospitalId }, { date, deskId: desk.id, status: 'IN_CONSULTATION', size: 100 }),
     refetchInterval: LIVE_MS,
   });
-  const entries = lists.flatMap((l) => l.data ?? []).filter((d) => d.assignment.active && d.profile.status === 'APPROVED');
+  const entries = lists.flatMap((l) => l.data ?? []).filter((d) => d.assignment.active && d.approval.status === 'APPROVED');
   const loaded = lists.every((l) => l.isSuccess);
   return (
     <>

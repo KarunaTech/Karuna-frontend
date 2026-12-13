@@ -58,6 +58,7 @@ export function buildSeed(now: Date, browserDeviceId: string): MockDb {
     users,
     memberships,
     doctorProfiles: doctors.profiles,
+    doctorApprovals: doctors.approvals,
     assignments: doctors.assignments,
     leaves: [],
     patients: patients.patients,

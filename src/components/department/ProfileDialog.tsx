@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
-import type { DoctorProfileDto } from '@/dto';
+import type { DoctorApprovalStatus, DoctorProfileDto } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { bad } from '../admin/form';
@@ -10,7 +10,8 @@ import ErrorText from '../ErrorText';
 import { Modal } from '../Modal';
 import { useToast } from '../Toast';
 
-export default function ProfileDialog({ profile, onClose }: { profile: DoctorProfileDto; onClose: () => void }) {
+/** `status` is the doctor's approval at this hospital; an identity change sends every hospital's approval back for review. */
+export default function ProfileDialog({ profile, status, onClose }: { profile: DoctorProfileDto; status: DoctorApprovalStatus; onClose: () => void }) {
   const hospitalId = useHospitalId();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -21,7 +22,7 @@ export default function ProfileDialog({ profile, onClose }: { profile: DoctorPro
   const [photoUrl, setPhotoUrl] = useState(profile.photoUrl ?? '');
 
   const identityChanged = name.trim() !== profile.name || license.trim() !== profile.licenseNumber || qualifications.trim() !== profile.qualifications || photoUrl.trim() !== (profile.photoUrl ?? '');
-  const reapproval = identityChanged && profile.status === 'APPROVED';
+  const reapproval = identityChanged && status === 'APPROVED';
 
   const save = useMutation({
     mutationFn: () => api.doctor.updateProfile({ doctorProfileId: profile.id }, {
@@ -32,7 +33,7 @@ export default function ProfileDialog({ profile, onClose }: { profile: DoctorPro
       photoUrl: photoUrl.trim() || undefined,
     }),
     onSuccess: (p) => {
-      toast(t(p.status === 'PENDING' && profile.status === 'APPROVED' ? 'doctor.savedReapproval' : 'doctor.saved', { name: p.name }), 'success');
+      toast(t(reapproval ? 'doctor.savedReapproval' : 'doctor.saved', { name: p.name }), 'success');
       queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
       queryClient.invalidateQueries({ queryKey: ['public'] });
       onClose();

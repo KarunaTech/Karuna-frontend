@@ -23,12 +23,14 @@ describe('seed', () => {
 
   it('has an approved doctor assigned in two hospitals, 12+ approved doctors, one pending and one rejected', () => {
     const db = loadDb();
-    const approved = db.doctorProfiles.filter((p) => p.status === 'APPROVED');
+    const status = (s: string) => db.doctorProfiles.filter((p) => db.doctorApprovals.some((a) => a.doctorProfileId === p.id && a.status === s));
+    const approved = status('APPROVED');
     expect(approved.length).toBeGreaterThanOrEqual(12);
-    expect(db.doctorProfiles.filter((p) => p.status === 'PENDING')).toHaveLength(1);
-    const rejected = db.doctorProfiles.filter((p) => p.status === 'REJECTED');
-    expect(rejected).toHaveLength(1);
-    expect(rejected[0].reviewNote).toBeTruthy();
+    expect(status('PENDING')).toHaveLength(1);
+    expect(status('REJECTED')).toHaveLength(1);
+    expect(db.doctorApprovals.find((a) => a.status === 'REJECTED')!.reviewNote).toBeTruthy();
+    // every assignment's hospital has an approval for that doctor
+    for (const a of db.assignments) expect(db.doctorApprovals.some((x) => x.doctorProfileId === a.doctorProfileId && x.hospitalId === a.hospitalId)).toBe(true);
     const multi = approved.filter((p) => new Set(db.assignments.filter((a) => a.doctorProfileId === p.id).map((a) => a.hospitalId)).size >= 2);
     expect(multi.length).toBeGreaterThanOrEqual(1);
     for (const p of db.doctorProfiles) expect(p.licenseNumber).toMatch(/^\d+$/);

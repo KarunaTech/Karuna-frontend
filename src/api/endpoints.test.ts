@@ -40,7 +40,7 @@ const EXPECTED_IDS: Record<string, string[]> = {
   ],
   doctor: [
     'createProfile', 'getProfile', 'findByLicense', 'linkExisting', 'updateProfile', 'submit', 'review',
-    'pendingQueue', 'listForDepartment', 'upsertAssignment', 'listAssignments', 'addLeave', 'removeLeave',
+    'hospitalDoctors', 'review', 'listForDepartment', 'upsertAssignment', 'listAssignments', 'addLeave', 'removeLeave',
     'listLeaves',
   ],
   booking: [

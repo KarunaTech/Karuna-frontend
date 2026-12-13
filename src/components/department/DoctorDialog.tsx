@@ -94,18 +94,12 @@ export default function DoctorDialog({ department, onClose }: { department: Depa
         <div className="panel" id="license-found" style={{ marginTop: 14 }}>
           <h3 style={{ margin: 0 }}>{found.name}</h3>
           <p className="muted">{found.qualifications}{found.specialty ? ` · ${found.specialty}` : ''}</p>
-          <p><span className="badge b-outline">{t(`dprofile.${found.status}`)}</span></p>
-          {found.status === 'APPROVED' ? (
-            <>
-              <p>{t('doctor.licenseApproved')}</p>
-              <ErrorText error={link.error} />
-              <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" id="doctor-link" className="btn btn-primary" disabled={link.isPending} onClick={() => link.mutate(found.id)}>{t('doctor.link')}</button>
-              </div>
-            </>
-          ) : (
-            <p className="form-error" role="alert">{t('doctor.licenseNotApproved', { status: t(`dprofile.${found.status}`) })}</p>
-          )}
+          <p><b>{t('doctors.license')}:</b> {found.licenseNumber}</p>
+          <p>{t('doctor.licenseFound')}</p>
+          <ErrorText error={link.error} />
+          <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" id="doctor-link" className="btn btn-primary" disabled={link.isPending} onClick={() => link.mutate(found.id)}>{t('doctor.link')}</button>
+          </div>
         </div>
       )}
 

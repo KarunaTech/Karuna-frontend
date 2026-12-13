@@ -11,6 +11,16 @@ const did = (code: string, name: string) => loadDb().departments.find((d) => d.h
 const uidOf = (username: string) => loadDb().users.find((u) => u.username === username)!.id;
 const membership = (username: string, code: string) => loadDb().memberships.find((m) => m.userId === uidOf(username) && m.hospitalId === hid(code))!;
 
+
+/** Dr. Poudel (KTM) is linked to LTP General Medicine, submitted, and approved by the LTP client admin, who stays logged in. */
+async function linkPoudelAtLtp(): Promise<void> {
+  await loginAs('ltp.head.gm');
+  await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
+  await api.doctor.submit({ hospitalId: hid('LTP'), doctorProfileId: 'dp-poudel' });
+  await loginAs('ltp.admin');
+  await api.doctor.review({ hospitalId: hid('LTP'), doctorProfileId: 'dp-poudel' }, { decision: 'APPROVE' });
+}
+
 describe('hospital.create / list / get / updateSettings', () => {
   it('platform admin creates a hospital with default settings and a CLIENT_ADMIN user', async () => {
     await loginAs('platform');
@@ -197,9 +207,7 @@ describe('staff', () => {
   });
 
   it('attaches a membership to the existing doctor login and keeps its password', async () => {
-    await loginAs('ltp.head.gm');
-    await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
-    await loginAs('ltp.admin');
+    await linkPoudelAtLtp();
     const body = { name: 'Other Name', username: 'hijack', password: 'newpass99', roles: ['DOCTOR' as const], doctorProfileId: 'dp-poudel' };
     const result = await api.hospital.createStaff({ hospitalId: hid('LTP') }, body);
     expect(result.created).toBe(false); // attached, not created: the typed username and password were ignored
@@ -215,9 +223,7 @@ describe('staff', () => {
   });
 
   it('typing the real username of an existing doctor login still reports created=false', async () => {
-    await loginAs('ltp.head.gm');
-    await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
-    await loginAs('ltp.admin');
+    await linkPoudelAtLtp();
     const r = await api.hospital.createStaff({ hospitalId: hid('LTP') }, { name: 'Dr. Bikash Poudel', username: 'dr.poudel', password: 'wrong-pass', roles: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
     expect(r.created).toBe(false);
     expect(loadDb().users.find((u) => u.username === 'dr.poudel')).toMatchObject({ password: 'demo123' });

@@ -33,6 +33,7 @@ import type {
 } from '../../dto';
 import { formatNpr } from '../../lib/money';
 import { instantFromNpt, nptDate, nptTime, nptToday } from '../../lib/time';
+import { approvedAt } from '../approval';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, refuse, requireHospital, requireRoleIn, rolesOf } from '../ctx';
 import type { MockCtx } from '../ctx';
@@ -70,11 +71,11 @@ interface Bookable {
   hospital: HospitalDto;
 }
 
-/** Controller ruling 1: APPROVED profile, active assignment and active hospital; anything else is NOT_FOUND. */
+/** Controller ruling 1: doctor APPROVED at the assignment's hospital, active assignment and active hospital; anything else is NOT_FOUND. */
 function bookableOf(db: MockDb, assignment: DoctorAssignmentDto): Bookable | undefined {
   const profile = db.doctorProfiles.find((p) => p.id === assignment.doctorProfileId);
   const hospital = db.hospitals.find((h) => h.id === assignment.hospitalId);
-  if (!profile || profile.status !== 'APPROVED' || !assignment.active || !hospital?.active) return undefined;
+  if (!profile || !approvedAt(db, profile.id, assignment.hospitalId) || !assignment.active || !hospital?.active) return undefined;
   return { assignment, profile, hospital };
 }
 
@@ -257,7 +258,6 @@ function searchDoctors(ctx: MockCtx, query: DoctorSearchQuery | undefined): Doct
   if (query?.date !== undefined && !DATE.test(query.date)) invalid({ date: 'Enter a date as YYYY-MM-DD' });
   const results: DoctorSearchResultDto[] = [];
   for (const profile of ctx.db.doctorProfiles) {
-    if (profile.status !== 'APPROVED') continue;
     const kept = bookableAssignments(ctx.db, profile.id).filter(({ assignment: a, hospital }) => {
       if (query?.hospitalId && a.hospitalId !== query.hospitalId) return false;
       if (query?.departmentId && a.departmentId !== query.departmentId) return false;
@@ -281,7 +281,7 @@ function searchDoctors(ctx: MockCtx, query: DoctorSearchQuery | undefined): Doct
 
 function getDoctor(ctx: MockCtx, profileId: string): DoctorSearchResultDto {
   const profile = ctx.db.doctorProfiles.find((p) => p.id === profileId);
-  const list = profile?.status === 'APPROVED' ? bookableAssignments(ctx.db, profileId) : [];
+  const list = profile ? bookableAssignments(ctx.db, profileId) : [];
   if (!profile || list.length === 0) fail(404, 'NOT_FOUND', 'Doctor not found');
   return withNext(ctx.db, profile, list, ctx.now());
 }

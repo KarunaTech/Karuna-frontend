@@ -40,7 +40,7 @@ function Book({ desk, departments }: { desk: ReceptionDeskDto; departments: { id
     queryFn: () => api.doctor.listForDepartment({ departmentId: deptId }),
     enabled: !!deptId,
   });
-  const bookable = (doctors.data ?? []).filter((d) => d.assignment.active && d.profile.status === 'APPROVED');
+  const bookable = (doctors.data ?? []).filter((d) => d.assignment.active && d.approval.status === 'APPROVED');
   const selected = bookable.find((d) => d.assignment.id === assignmentId);
   const avail = useAvailability(selected?.assignment.id);
 

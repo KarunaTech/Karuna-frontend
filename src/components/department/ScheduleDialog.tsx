@@ -24,7 +24,7 @@ const blankRow = (): Row => ({ start: '09:00', end: '13:00', slotMinutes: '15', 
 const fromSession = (s: ScheduleSessionDto): Row => ({ start: s.start, end: s.end, slotMinutes: String(s.slotMinutes ?? 15), tokenLimit: String(s.tokenLimit ?? 20) });
 
 export default function ScheduleDialog({ entry, onClose }: { entry: DepartmentDoctorDto; onClose: () => void }) {
-  const { profile, assignment } = entry;
+  const { profile, approval, assignment } = entry;
   const hospitalId = useHospitalId();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -127,7 +127,7 @@ export default function ScheduleDialog({ entry, onClose }: { entry: DepartmentDo
         <label className="chip" style={{ cursor: 'pointer', marginTop: 14 }}>
           <input type="checkbox" name="active" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t('schedule.active')}
         </label>
-        {profile.status !== 'APPROVED' && <p className="muted small">{t('schedule.notApproved', { status: t(`dprofile.${profile.status}`) })}</p>}
+        {approval.status !== 'APPROVED' && <p className="muted small">{t('schedule.notApproved', { status: t(`dprofile.${approval.status}`) })}</p>}
         {invalid && <p className="form-error" role="alert">{t('schedule.invalid')}</p>}
         <ErrorText error={save.error} />
         <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>

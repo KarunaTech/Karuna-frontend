@@ -185,7 +185,7 @@ describe('search and bookability', () => {
   it('pending, suspended and inactive-hospital doctors are not searchable and cannot be held', async () => {
     edit((db) => {
       db.assignments.find((a) => a.id === 'as-khadka-1')!.active = true;
-      db.doctorProfiles.find((p) => p.id === 'dp-bhattarai')!.status = 'SUSPENDED';
+      for (const a of db.doctorApprovals.filter((x) => x.doctorProfileId === 'dp-bhattarai')) a.status = 'SUSPENDED';
       db.hospitals.find((h) => h.id === 'hos-pkr')!.active = false;
     });
     const ids = (await api.booking.searchDoctors()).map((r) => r.profile.id);

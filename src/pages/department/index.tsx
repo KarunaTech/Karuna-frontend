@@ -8,13 +8,13 @@ import ScheduleDialog from '@/components/department/ScheduleDialog';
 import ErrorText from '@/components/ErrorText';
 import { useModal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
-import type { DepartmentDoctorDto, DepartmentDto, DoctorProfileStatus } from '@/dto';
+import type { DepartmentDoctorDto, DepartmentDto, DoctorApprovalStatus } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { formatNpr } from '@/lib/money';
 import { scheduleText } from '@/lib/patient';
 
-const STATUS_CLASS: Record<DoctorProfileStatus, string> = { DRAFT: 'b-gray', PENDING: 'b-amber', APPROVED: 'b-green', REJECTED: 'b-red', SUSPENDED: 'b-red' };
+const STATUS_CLASS: Record<DoctorApprovalStatus, string> = { DRAFT: 'b-gray', PENDING: 'b-amber', APPROVED: 'b-green', REJECTED: 'b-red', SUSPENDED: 'b-red' };
 
 function Doctors({ department }: { department: DepartmentDto }) {
   const hospitalId = useHospitalId();
@@ -23,9 +23,9 @@ function Doctors({ department }: { department: DepartmentDto }) {
   const modal = useModal();
   const doctors = useQuery({ queryKey: ['hospital', hospitalId, 'department-doctors', department.id], queryFn: () => api.doctor.listForDepartment({ departmentId: department.id }) });
   const submit = useMutation({
-    mutationFn: (profileId: string) => api.doctor.submit({ doctorProfileId: profileId }),
-    onSuccess: (p) => {
-      toast(t('doctor.submitted', { name: p.name }), 'success');
+    mutationFn: (profile: { id: string; name: string }) => api.doctor.submit({ hospitalId: department.hospitalId, doctorProfileId: profile.id }),
+    onSuccess: (_a, profile) => {
+      toast(t('doctor.submitted', { name: profile.name }), 'success');
       queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
     },
   });
@@ -43,23 +43,23 @@ function Doctors({ department }: { department: DepartmentDto }) {
             <thead><tr><th>{t('platform.f.name')}</th><th>{t('doctors.license')}</th><th>{t('consents.status')}</th><th>{t('doctor.schedule')}</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => {
-                const { profile, assignment } = r;
+                const { profile, approval, assignment } = r;
                 return (
                   <tr key={assignment.id} data-doctor-row={profile.id}>
                     <td><b>{profile.name}</b><br /><small className="muted">{profile.specialty ?? profile.qualifications}</small></td>
                     <td>{profile.licenseNumber}</td>
                     <td>
-                      <span className={`badge ${STATUS_CLASS[profile.status]}`} data-profile-status>{t(`dprofile.${profile.status}`)}</span>
-                      {' '}<span className={`badge ${assignment.active && profile.status === 'APPROVED' ? 'b-green' : assignment.active ? 'b-amber' : 'b-gray'}`}>{assignment.active ? t(profile.status === 'APPROVED' ? 'doctor.bookable' : 'doctor.awaitingApproval') : t('doctor.notBookable')}</span>
-                      {profile.reviewNote && <><br /><small className="muted">{t('doctor.reviewNote')}: {profile.reviewNote}</small></>}
+                      <span className={`badge ${STATUS_CLASS[approval.status]}`} data-profile-status>{t(`dprofile.${approval.status}`)}</span>
+                      {' '}<span className={`badge ${assignment.active && approval.status === 'APPROVED' ? 'b-green' : assignment.active ? 'b-amber' : 'b-gray'}`}>{assignment.active ? t(approval.status === 'APPROVED' ? 'doctor.bookable' : 'doctor.awaitingApproval') : t('doctor.notBookable')}</span>
+                      {approval.reviewNote && <><br /><small className="muted">{t('doctor.reviewNote')}: {approval.reviewNote}</small></>}
                     </td>
                     <td>{formatNpr(assignment.feePaisa)} · {t(`schedule.mode.${assignment.mode}`)}<br /><small className="muted">{scheduleText(assignment.schedule)}</small></td>
                     <td className="right">
                       <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
-                        <button className="btn btn-ghost btn-sm" data-edit onClick={() => modal.open((close) => <ProfileDialog profile={profile} onClose={close} />)}>{t('staff.edit')}</button>
+                        <button className="btn btn-ghost btn-sm" data-edit onClick={() => modal.open((close) => <ProfileDialog profile={profile} status={approval.status} onClose={close} />)}>{t('staff.edit')}</button>
                         <button className="btn btn-outline btn-sm" data-schedule onClick={() => modal.open((close) => <ScheduleDialog entry={r} onClose={close} />)}>{t('doctor.scheduleBtn')}</button>
-                        {(profile.status === 'DRAFT' || profile.status === 'REJECTED') && (
-                          <button className="btn btn-primary btn-sm" data-submit disabled={submit.isPending} onClick={() => submit.mutate(profile.id)}>{t('doctor.submit')}</button>
+                        {(approval.status === 'DRAFT' || approval.status === 'REJECTED') && (
+                          <button className="btn btn-primary btn-sm" data-submit disabled={submit.isPending} onClick={() => submit.mutate(profile)}>{t('doctor.submit')}</button>
                         )}
                       </div>
                     </td>

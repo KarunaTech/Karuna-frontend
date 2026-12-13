@@ -18,6 +18,7 @@ import type {
   UpdateHospitalSettingsRequest,
   UpdateStaffRequest,
 } from '../../dto';
+import { approvedAt } from '../approval';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireHospital, requireRoleIn } from '../ctx';
 import type { MockCtx } from '../ctx';
@@ -231,11 +232,11 @@ function validateDesks(db: MockDb, hospitalId: string, deskIds: string[]): strin
   return undefined;
 }
 
-/** A doctor login needs an APPROVED profile with an assignment (active or not) in this hospital. */
+/** A doctor login needs the doctor APPROVED at this hospital, with an assignment (active or not) here. */
 function doctorLinkError(db: MockDb, hospitalId: string, profileId: string | undefined): string | undefined {
   const profile = db.doctorProfiles.find((p) => p.id === profileId);
   if (!profile) return 'Choose an existing doctor profile';
-  if (profile.status !== 'APPROVED') return 'The doctor profile must be approved';
+  if (!approvedAt(db, profile.id, hospitalId)) return 'The doctor must be approved at this hospital';
   if (!db.assignments.some((a) => a.doctorProfileId === profile.id && a.hospitalId === hospitalId)) return 'The doctor is not assigned to a department of this hospital';
   return undefined;
 }

@@ -12,6 +12,7 @@ import type {
   DiagnosisDto,
   DoctorAssignmentDto,
   DoctorLeaveDto,
+  DoctorApprovalDto,
   DoctorProfileDto,
   HospitalDto,
   InvoiceDto,
@@ -117,6 +118,8 @@ export interface MockDb {
   users: MockUser[];
   memberships: MockMembership[];
   doctorProfiles: DoctorProfileDto[];
+  /** Per-hospital approval of each doctor. */
+  doctorApprovals: DoctorApprovalDto[];
   assignments: DoctorAssignmentDto[];
   leaves: DoctorLeaveDto[];
   patients: PatientDto[];

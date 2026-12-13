@@ -19,7 +19,7 @@ function useAssignableDoctors(departments: DepartmentDto[]) {
   });
   const seen = new Map<string, { id: string; name: string; license: string }>();
   for (const l of lists) {
-    for (const x of l.data ?? []) if (x.profile.status === 'APPROVED') seen.set(x.profile.id, { id: x.profile.id, name: x.profile.name, license: x.profile.licenseNumber });
+    for (const x of l.data ?? []) if (x.approval.status === 'APPROVED') seen.set(x.profile.id, { id: x.profile.id, name: x.profile.name, license: x.profile.licenseNumber });
   }
   return [...seen.values()];
 }

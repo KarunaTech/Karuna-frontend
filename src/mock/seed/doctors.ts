@@ -1,5 +1,5 @@
 // Seed: doctor profiles, their assignments (fee, mode, weekly schedule) and doctor logins.
-import type { BookingMode, DoctorAssignmentDto, DoctorProfileDto, ScheduleSessionDto, Weekday, WeeklyScheduleDto } from '../../dto';
+import type { BookingMode, DoctorApprovalDto, DoctorApprovalStatus, DoctorAssignmentDto, DoctorProfileDto, ScheduleSessionDto, Weekday, WeeklyScheduleDto } from '../../dto';
 import type { MockMembership, MockUser } from '../db';
 import { DEMO_PASSWORD, departmentId, hospitalId, userIdOf } from './org';
 import type { DemoAccount } from './org';
@@ -33,7 +33,7 @@ interface DoctorSpec {
   license: string;
   qualifications: string;
   specialty: string;
-  status: DoctorProfileDto['status'];
+  status: DoctorApprovalStatus;
   reviewNote?: string;
   premium?: boolean;
   assignments: AssignmentSpec[];
@@ -79,6 +79,7 @@ export const profileId = (surname: string) => `dp-${surname}`;
 
 export interface Doctors {
   profiles: DoctorProfileDto[];
+  approvals: DoctorApprovalDto[];
   assignments: DoctorAssignmentDto[];
   users: MockUser[];
   memberships: MockMembership[];
@@ -86,7 +87,7 @@ export interface Doctors {
 }
 
 export function buildDoctors(now: Date): Doctors {
-  const out: Doctors = { profiles: [], assignments: [], users: [], memberships: [], demo: [] };
+  const out: Doctors = { profiles: [], approvals: [], assignments: [], users: [], memberships: [], demo: [] };
   for (const d of DOCTORS) {
     const profile: DoctorProfileDto = {
       id: profileId(d.surname),
@@ -94,10 +95,13 @@ export function buildDoctors(now: Date): Doctors {
       licenseNumber: d.license,
       qualifications: d.qualifications,
       specialty: d.specialty,
-      status: d.status,
       tier: d.premium ? 'PREMIUM' : 'STANDARD',
     };
-    if (d.reviewNote) profile.reviewNote = d.reviewNote;
+    for (const hosp of [...new Set(d.assignments.map((a) => a.hospital))]) {
+      const approval: DoctorApprovalDto = { doctorProfileId: profile.id, hospitalId: hospitalId(hosp), status: d.status };
+      if (d.reviewNote) approval.reviewNote = d.reviewNote;
+      out.approvals.push(approval);
+    }
     if (d.premium) profile.premiumUntil = new Date(now.getTime() + 180 * 86400000).toISOString();
     out.profiles.push(profile);
 

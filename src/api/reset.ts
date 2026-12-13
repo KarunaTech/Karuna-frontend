@@ -1,5 +1,5 @@
 /** localStorage key of the in-browser mock database (shared with `src/mock/db.ts`). */
-export const MOCK_DB_KEY = 'karun_db_v1';
+export const MOCK_DB_KEY = 'karun_db_v2';
 
 /** True when the app runs against the in-browser mock backend (the default). */
 export const isMockMode = (): boolean => process.env.NEXT_PUBLIC_API_MODE !== 'http';

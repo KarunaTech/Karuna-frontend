@@ -1,7 +1,7 @@
 import type { IsoDate, IsoInstant, LocalTime, MoneyPaisa } from './common';
 
-/** Doctor profile status flow (spec §3 rule 14). */
-export type DoctorProfileStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+/** Approval of a doctor at one hospital (spec §3 rule 14, per hospital): DRAFT → PENDING → APPROVED or REJECTED; APPROVED ↔ SUSPENDED. */
+export type DoctorApprovalStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
 
 /** Listing tier; only stored in Phase 1, no paid placement. */
 export type DoctorTier = 'STANDARD' | 'PREMIUM';
@@ -12,7 +12,7 @@ export type BookingMode = 'SLOT' | 'TOKEN';
 /** Day of week, same names as `java.time.DayOfWeek`. */
 export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
-/** Platform admin decision on a doctor profile. */
+/** Client admin decision on a doctor at their hospital. */
 export type DoctorReviewDecision = 'APPROVE' | 'REJECT' | 'SUSPEND';
 
 /** A doctor's platform-wide profile (one per license number). */
@@ -29,10 +29,6 @@ export interface DoctorProfileDto {
   qualifications: string;
   /** Speciality shown in search, e.g. Cardiologist. */
   specialty?: string;
-  /** Review status; only `APPROVED` profiles are searchable and bookable. */
-  status: DoctorProfileStatus;
-  /** Reason given by the platform admin on reject or suspend. */
-  reviewNote?: string;
   /** Listing tier. */
   tier: DoctorTier;
   /** End of the premium period (UTC instant). */
@@ -53,7 +49,7 @@ export interface CreateDoctorProfileRequest {
   photoUrl?: string;
 }
 
-/** Edits a doctor profile. Changing name, license number, qualifications or photo sends an approved profile back to `PENDING`. */
+/** Edits a doctor profile. Changing name, license number, qualifications or photo sends every hospital's `APPROVED` approval back to `PENDING`. */
 export interface UpdateDoctorProfileRequest {
   /** Full name. */
   name: string;
@@ -67,37 +63,45 @@ export interface UpdateDoctorProfileRequest {
   photoUrl?: string;
 }
 
-/** Links an existing approved doctor profile to a department (creates an inactive assignment). */
+/** Links an existing doctor profile to a department (creates an inactive assignment, and a `DRAFT` approval if the doctor has none at this hospital yet). */
 export interface LinkDoctorRequest {
   /** Existing doctor profile id (found by license number). */
   doctorProfileId: string;
 }
 
-/** Platform admin review of a doctor profile. */
+/** A doctor's approval at one hospital. Only a doctor `APPROVED` at a hospital can be booked or given a login there. */
+export interface DoctorApprovalDto {
+  /** Doctor profile id. */
+  doctorProfileId: string;
+  /** Hospital id. */
+  hospitalId: string;
+  /** Approval status at this hospital. */
+  status: DoctorApprovalStatus;
+  /** Reason given by the client admin on reject or suspend. */
+  reviewNote?: string;
+}
+
+/** Client admin review of a doctor at their hospital. */
 export interface ReviewDoctorRequest {
-  /** Approve, reject (needs note) or suspend an approved profile. */
+  /** Approve (a pending or suspended doctor), reject (pending; needs note) or suspend (approved). */
   decision: DoctorReviewDecision;
   /** Reason, required for `REJECT` and `SUSPEND`. */
   note?: string;
 }
 
-/** Filters for the platform admin's list of all doctor profiles. */
-export interface DoctorProfileQuery {
-  /** Only this review status. */
-  status?: DoctorProfileStatus;
-  /** Part of the name or license number (case-insensitive). */
-  q?: string;
-  /** Zero-based page index. */
-  page?: number;
-  /** Page size. */
-  size?: number;
+/** Filters for the client admin's list of the hospital's doctors. */
+export interface HospitalDoctorQuery {
+  /** Only this approval status. */
+  status?: DoctorApprovalStatus;
 }
 
-/** A profile waiting in the approval queue, with where it is assigned. */
-export interface DoctorReviewItemDto {
-  /** The profile (status `PENDING`). */
+/** A doctor of the hospital as the client admin sees it: profile, approval here, and assignments here. */
+export interface HospitalDoctorDto {
+  /** The profile. */
   profile: DoctorProfileDto;
-  /** Its assignments, to show which hospitals and departments submitted it. */
+  /** Approval at this hospital. */
+  approval: DoctorApprovalDto;
+  /** Assignments at this hospital, to show which departments the doctor is in. */
   assignments: DoctorAssignmentDto[];
 }
 
@@ -121,10 +125,12 @@ export interface DoctorAssignmentDto {
   active: boolean;
 }
 
-/** A doctor in a department: profile plus the department's assignment. */
+/** A doctor in a department: profile, approval at the department's hospital, and the department's assignment. */
 export interface DepartmentDoctorDto {
   /** Doctor profile. */
   profile: DoctorProfileDto;
+  /** Approval at the department's hospital. */
+  approval: DoctorApprovalDto;
   /** Assignment in this department. */
   assignment: DoctorAssignmentDto;
 }
@@ -137,7 +143,7 @@ export interface UpsertAssignmentRequest {
   mode: BookingMode;
   /** Weekly working sessions. */
   schedule: WeeklyScheduleDto;
-  /** Whether the assignment is bookable (needs an `APPROVED` profile). */
+  /** Whether the assignment is bookable (also needs the doctor `APPROVED` at this hospital). */
   active: boolean;
 }
 

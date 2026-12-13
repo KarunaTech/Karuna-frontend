@@ -46,8 +46,9 @@ import type {
   DoctorAssignmentDto,
   DoctorLeaveDto,
   DoctorProfileDto,
-  DoctorProfileQuery,
-  DoctorReviewItemDto,
+  DoctorApprovalDto,
+  HospitalDoctorDto,
+  HospitalDoctorQuery,
   DoctorSearchQuery,
   DoctorSearchResultDto,
   GrantConsentRequest,
@@ -158,10 +159,9 @@ export interface ApiMap {
     getProfile(params: { doctorProfileId: string }): Promise<DoctorProfileDto>;
     findByLicense(params: { licenseNumber: string }): Promise<DoctorProfileDto>;
     updateProfile(params: { doctorProfileId: string }, body: UpdateDoctorProfileRequest): Promise<DoctorProfileDto>;
-    submit(params: { doctorProfileId: string }): Promise<DoctorProfileDto>;
-    pendingQueue(): Promise<DoctorReviewItemDto[]>;
-    listProfiles(query?: DoctorProfileQuery): Promise<PageResponse<DoctorProfileDto>>;
-    review(params: { doctorProfileId: string }, body: ReviewDoctorRequest): Promise<DoctorProfileDto>;
+    submit(params: { hospitalId: string; doctorProfileId: string }): Promise<DoctorApprovalDto>;
+    hospitalDoctors(params: { hospitalId: string }, query?: HospitalDoctorQuery): Promise<HospitalDoctorDto[]>;
+    review(params: { hospitalId: string; doctorProfileId: string }, body: ReviewDoctorRequest): Promise<DoctorApprovalDto>;
     listAssignments(params: { doctorProfileId: string }): Promise<DoctorAssignmentDto[]>;
     listLeaves(params: { doctorProfileId: string }): Promise<DoctorLeaveDto[]>;
     addLeave(params: { hospitalId: string; doctorProfileId: string }, body: AddLeaveRequest): Promise<DoctorLeaveDto>;

@@ -186,21 +186,26 @@ try {
     await pg.waitForLoadState('load');
   };
 
-  // 11. Platform approves the seeded pending profile; Reject needs a note; the doctor then appears in patient search.
+  // 11. The PKR client admin approves the seeded pending doctor; Reject needs a note; the doctor then appears in patient search.
+  // The platform admin no longer has a doctors page.
   await freshDemo(page);
   await staffLogin(page, 'platform');
   await page.waitForURL('**/platform', { timeout: 30000 });
-  await page.goto(`${BASE}/platform/doctors`);
+  if (await page.locator('a[href="/platform/doctors"]').count()) throw new Error('platform admin must not see doctor approvals');
+  await page.click('#logout');
+  await staffLogin(page, 'pkr.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/doctors`);
   const pending = page.locator('[data-doctor="dp-khadka"]');
   await pending.waitFor({ timeout: 15000 });
-  for (const need of ['12980', 'MBBS, MD (General Practice)', 'Fewa Lake Medical Centre', 'General Medicine']) {
+  for (const need of ['12980', 'MBBS, MD (General Practice)', 'General Medicine']) {
     await pending.getByText(need).first().waitFor({ timeout: 15000 }); // names load after the queue
   }
   await pending.locator('[data-reject]').click();
   await page.click('#review-submit');
   await page.getByText(en['doctors.noteRequired']).waitFor({ timeout: 5000 });
   await page.click('#review-cancel');
-  await shots(page, 'platform-doctors');
+  await shots(page, 'hospital-doctors');
   await pending.locator('[data-approve]').click();
   await pending.waitFor({ state: 'detached', timeout: 15000 });
   await page.click('#logout');
@@ -209,7 +214,7 @@ try {
   await page.click('#finder button[type=submit]');
   await page.locator('#f-results .doc-result').first().waitFor({ timeout: 15000 });
   if (!(await page.locator('#f-results').innerText()).includes('Binod Khadka')) throw new Error('approved doctor missing from search');
-  console.log('ok: platform approves the pending doctor and patients can find them');
+  console.log('ok: client admin approves the pending doctor and patients can find them');
 
   // 11b. The client admin can now give the approved doctor a login (the profile has an assignment at that hospital).
   await staffLogin(page, 'pkr.admin');
@@ -366,7 +371,7 @@ try {
     await pg.locator('.slip').waitFor({ timeout: 15000 });
   };
 
-  // 16. Head creates a doctor (new license number), sets fee and schedule, submits; platform approves; patients find the doctor.
+  // 16. Head creates a doctor (new license number), sets fee and schedule, submits; the client admin approves; patients find the doctor.
   await freshDemo(page);
   await staffLogin(page, 'pkr.head.gm');
   await page.waitForURL('**/department', { timeout: 30000 });
@@ -390,9 +395,9 @@ try {
   await mine.locator('[data-profile-status]', { hasText: en['dprofile.PENDING'] }).waitFor({ timeout: 15000 });
   await shots(page, 'department');
   await signOut(page);
-  await staffLogin(page, 'platform');
-  await page.waitForURL('**/platform', { timeout: 30000 });
-  await page.goto(`${BASE}/platform/doctors`);
+  await staffLogin(page, 'pkr.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/doctors`);
   await page.locator('[data-doctor]', { hasText: 'Dr. Smoke Test' }).locator('[data-approve]').click({ timeout: 15000 });
   await page.locator('[data-doctor]', { hasText: 'Dr. Smoke Test' }).waitFor({ state: 'detached', timeout: 15000 });
   await page.click('#logout');
@@ -401,7 +406,7 @@ try {
   await page.click('#finder button[type=submit]');
   await page.locator('#f-results .doc-result').first().waitFor({ timeout: 15000 });
   if (!(await page.locator('#f-results').innerText()).includes('Dr. Smoke Test')) throw new Error('new doctor missing from patient search');
-  console.log('ok: head creates a doctor, platform approves, patients can book them');
+  console.log('ok: head creates a doctor, client admin approves, patients can book them');
 
   // 17 + 18. A desk books a walk-in with cash and the invoice is PAID; the head then unlinks ENT from desk 1 and that desk no longer sees ENT.
   await freshDemo(page);
