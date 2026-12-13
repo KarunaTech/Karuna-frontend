@@ -9,6 +9,7 @@ import { useCatalog, useDoctorHits } from '@/lib/directory';
 import { formatNpr } from '@/lib/money';
 import { relDay, scheduleText } from '@/lib/patient';
 import { nptDate, nptTime, nptToday } from '@/lib/time';
+import { formatAddress } from '@/lib/address';
 
 /** One hospital: contact details, departments and the doctors who can be booked there. */
 export default function HospitalPage() {
@@ -25,7 +26,7 @@ export default function HospitalPage() {
   return (
     <section className="container narrow-top">
       <div className="section-head"><div><Link className="btn btn-ghost btn-sm" href="/hospitals">← {t('nav.hospitals')}</Link><h2>{h.name}</h2>
-        <p className="icon-line muted"><Icon name="pin" />{h.address}, {h.city}</p>
+        <p className="icon-line muted"><Icon name="pin" />{formatAddress(h.address)}</p>
         <p className="icon-line muted"><Icon name="phone" />{h.phone}</p></div>
         <button type="button" className="btn btn-primary" onClick={() => startBooking({ hospital: h.id, step: 2 })}>{t('hospital.bookHere')}</button></div>
       <div className="chips">{catalog.departmentsOf(h.id).map((d) => <span key={d.id} className="chip">{d.name}</span>)}</div>

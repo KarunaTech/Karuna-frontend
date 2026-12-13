@@ -1,4 +1,4 @@
-import type { Role } from './common';
+import type { AddressDto, ContactPersonDto, Role } from './common';
 
 /** A hospital (tenant). */
 export interface HospitalDto {
@@ -8,12 +8,14 @@ export interface HospitalDto {
   code: string;
   /** Hospital name. */
   name: string;
-  /** City, e.g. Kathmandu. */
-  city: string;
-  /** Street address. */
-  address: string;
-  /** Contact phone. */
+  /** Full address; `address.city` is what patients filter by. */
+  address: AddressDto;
+  /** Main phone. */
   phone: string;
+  /** Main administrative contact person. */
+  primaryContact: ContactPersonDto;
+  /** Second administrative contact person, when given. */
+  secondaryContact?: ContactPersonDto;
   /** Inactive hospitals are hidden from patients and cannot take bookings. */
   active: boolean;
   /** Booking, cancellation and refund settings. */
@@ -36,18 +38,22 @@ export interface CreateHospitalRequest {
   code: string;
   /** Hospital name. */
   name: string;
-  /** City. */
-  city: string;
-  /** Street address. */
-  address: string;
-  /** Contact phone. */
+  /** Full address; every part is required. */
+  address: AddressDto;
+  /** Main phone. */
   phone: string;
+  /** Main administrative contact person (name, phone and email required). */
+  primaryContact: ContactPersonDto;
+  /** Second administrative contact person; optional, but when given name, phone and email are required. */
+  secondaryContact?: ContactPersonDto;
   /** Initial settings; defaults are 24 h, 100 %, 5 min. */
   settings?: UpdateHospitalSettingsRequest;
   /** Name of the client admin user to create. */
   adminName: string;
   /** Username of the client admin user to create. */
   adminUsername: string;
+  /** Email of the client admin user to create; required. */
+  adminEmail: string;
 }
 
 /** Result of creating a hospital. */
@@ -138,8 +144,12 @@ export interface StaffDto {
   deskIds: string[];
   /** Inactive staff cannot log in. */
   active: boolean;
+  /** Email address; required for every staff login. */
+  email: string;
   /** Mobile number. */
   phone?: string;
+  /** Home address. */
+  address?: AddressDto;
   /** Doctor profile, for users with the `DOCTOR` role. */
   doctorProfileId?: string;
 }
@@ -154,8 +164,12 @@ export interface CreateStaffRequest {
   password: string;
   /** Roles in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). */
   roles: Role[];
+  /** Email address; required and unique platform-wide (ignored when attaching an existing doctor login). */
+  email: string;
   /** Mobile number. */
   phone?: string;
+  /** Home address; every part is required (ignored when attaching an existing doctor login). */
+  address: AddressDto;
   /** Reception desks, for receptionists. */
   deskIds?: string[];
   /** Doctor profile this login belongs to; required with the `DOCTOR` role (the only way to create a doctor login). */
@@ -170,10 +184,16 @@ export interface CreateStaffResultDto {
   created: boolean;
 }
 
-/** Changes a staff member's name, roles or active flag. */
+/** Changes a staff member's details, roles or active flag. Name, email, phone and address belong to the login, so they change in every hospital the person works at. */
 export interface UpdateStaffRequest {
   /** New display name. */
   name?: string;
+  /** New email address (unique platform-wide). */
+  email?: string;
+  /** New mobile number; an empty string removes it. */
+  phone?: string;
+  /** New home address; every part is required. */
+  address?: AddressDto;
   /** New roles in this hospital. */
   roles?: Role[];
   /** Activates or deactivates the user. */

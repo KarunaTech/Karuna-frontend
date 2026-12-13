@@ -3,6 +3,8 @@ import { api, setAuthToken, setDeviceIdProvider } from '../../api/client';
 import { getDeviceId, loadDb, withDb } from '../db';
 import { errorOf, loginAs, setupMock } from '../testing';
 
+const ADDR = { country: 'Nepal', state: 'Bagmati Province', city: 'Kathmandu', street: 'Ward 1' };
+
 beforeEach(setupMock);
 
 const hid = (code: string) => loadDb().hospitals.find((h) => h.code === code)!.id;
@@ -211,7 +213,7 @@ describe('devices.setUsers', () => {
   it('a client admin adds a new staff login to the existing device, which can then sign in', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
-    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', password: 'demo123', roles: ['RECEPTIONIST'] });
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', email: 'ktm.new@mail.test', address: ADDR, password: 'demo123', roles: ['RECEPTIONIST'] });
     expect((await errorOf(() => loginAs('ktm.new'))).code).toBe('DEVICE_NOT_REGISTERED');
     await loginAs('ktm.admin');
     const [device] = await api.devices.list({ hospitalId: h });

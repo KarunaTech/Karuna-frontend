@@ -7,6 +7,7 @@ import { formatNpr } from '@/lib/money';
 import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
 import ErrorText from '../ErrorText';
 import { Modal } from '../Modal';
+import { formatAddress } from '@/lib/address';
 
 export default function InvoiceSheet({ invoiceId, patientName }: { invoiceId: string; patientName: string }) {
   const hospitalId = useHospitalId();
@@ -26,7 +27,7 @@ export default function InvoiceSheet({ invoiceId, patientName }: { invoiceId: st
       {inv && (
         <div className="slip print-area" id="invoice-sheet">
           <div className="slip-head">
-            <div><strong>{hospital.data?.name}</strong><br />{hospital.data && <small>{hospital.data.address} · {hospital.data.phone}</small>}</div>
+            <div><strong>{hospital.data?.name}</strong><br />{hospital.data && <small>{formatAddress(hospital.data.address)} · {hospital.data.phone}</small>}</div>
             <span className={`badge ${inv.status === 'PAID' ? 'b-green' : inv.status === 'UNPAID' ? 'b-amber' : 'b-gray'}`}>{t(`invoice.${inv.status}`)}</span>
           </div>
           <dl className="slip-grid" style={{ margin: '14px 0' }}>

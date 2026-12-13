@@ -1,5 +1,6 @@
 // Mock handlers: staff lookup and registration of patients (walk-in and phone bookings at a desk).
 import type { CreatePatientRequest, PageResponse, PatientDto, PatientSearchQuery, UpdatePatientRequest } from '../../dto';
+import { checkAddress, isBlank } from '../address';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireRoleIn } from '../ctx';
 import type { MockCtx } from '../ctx';
@@ -51,11 +52,13 @@ function createPatient(ctx: MockCtx, hospitalId: string, body: CreatePatientRequ
   else if (ctx.db.patients.some((p) => p.phone === phone)) errors.phone = 'A patient with this phone number already exists';
   if (body?.dob && !DATE.test(body.dob)) errors.dob = 'Enter the date of birth as YYYY-MM-DD';
   if (body?.gender && !GENDERS.includes(body.gender)) errors.gender = 'Choose male, female or other';
+  const address = isBlank(body?.address) ? undefined : checkAddress(body?.address, 'address', errors);
   if (Object.keys(errors).length > 0) invalid(errors);
 
   const patient: PatientDto = { id: uid('pt'), name, phone };
   if (body.dob) patient.dob = body.dob;
   if (body.gender) patient.gender = body.gender;
+  if (address) patient.address = address;
   ctx.db.patients.push(patient);
   ctx.db.users.push({ id: patient.id, name, phone, kind: 'PATIENT', globalRoles: ['PATIENT'], active: true });
   audit(ctx, 'CREATE', 'Patient', patient.id, patient.id, { hospitalId });
@@ -86,8 +89,11 @@ function updateMe(ctx: MockCtx, body: UpdatePatientRequest): PatientDto {
   if (!name) errors.name = 'Name is required';
   if (body?.dob && !DATE.test(body.dob)) errors.dob = 'Enter the date of birth as YYYY-MM-DD';
   if (body?.gender && !GENDERS.includes(body.gender)) errors.gender = 'Choose male, female or other';
+  const address = isBlank(body?.address) ? undefined : checkAddress(body?.address, 'address', errors);
   if (Object.keys(errors).length > 0) invalid(errors);
   patient.name = name;
+  if (address) patient.address = address;
+  else delete patient.address;
   if (body.dob) patient.dob = body.dob;
   else delete patient.dob;
   if (body.gender) patient.gender = body.gender;

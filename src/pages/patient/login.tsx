@@ -4,13 +4,14 @@ import { api, isMockMode } from '@/api';
 import ErrorText from '@/components/ErrorText';
 import { useToast } from '@/components/Toast';
 import { Roll } from '@/components/ui';
-import type { Gender } from '@/dto';
+import type { AddressDto, Gender } from '@/dto';
 import { NEW_PATIENT_NAME } from '@/dto';
 import { t } from '@/i18n';
 import { DEMO_PATIENT_PHONE } from '@/lib/demo';
 import { safeNext } from '@/lib/booking-nav';
 import { useSession } from '@/lib/session';
 import { bad } from '@/components/admin/form';
+import AddressFields, { addressBlank, EMPTY_ADDRESS, trimAddress } from '@/components/AddressFields';
 
 /** /patient/login: phone number, then the SMS one-time code. */
 export default function PatientLogin() {
@@ -26,6 +27,7 @@ export default function PatientLogin() {
   const [name, setName] = useState('');
   const [dob, setDob] = useState('');
   const [gender, setGender] = useState<Gender | ''>('');
+  const [address, setAddress] = useState<AddressDto>(EMPTY_ADDRESS);
 
   const next = safeNext(router.query.next) ?? '/patient';
 
@@ -76,7 +78,7 @@ export default function PatientLogin() {
   const saveProfile = (e: FormEvent) => {
     e.preventDefault();
     return run(async () => {
-      await api.patients.updateMe({ name: name.trim(), dob: dob || undefined, gender: gender || undefined });
+      await api.patients.updateMe({ name: name.trim(), dob: dob || undefined, gender: gender || undefined, address: addressBlank(address) ? undefined : trimAddress(address) });
       await refresh();
       router.replace(next);
     });
@@ -102,6 +104,7 @@ export default function PatientLogin() {
               </select>
             </label>
           </div>
+          <AddressFields field="address" value={address} onChange={setAddress} error={error} title={t('address.optional')} />
           <ErrorText error={error} />
           <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={busy}><Roll>{t('login.profileSave')}</Roll></button>
         </form>

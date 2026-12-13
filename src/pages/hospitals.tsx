@@ -8,6 +8,7 @@ import { deptMatches, expandQuery, useCatalog, useDoctorHits, type DoctorHit } f
 import { relDay } from '@/lib/patient';
 import { nptDate, nptTime, nptToday } from '@/lib/time';
 import type { DepartmentDto, HospitalDto } from '@/dto';
+import { formatAddress } from '@/lib/address';
 
 interface HospitalQuery {
   q: string;
@@ -32,7 +33,7 @@ export default function HospitalsPage() {
   const [draft, setDraft] = useState({ q: '', city: '', dept: '' });
   const today = nptToday(now());
 
-  const cities = useMemo(() => [...new Set(catalog.hospitals.map((h) => h.city).filter(Boolean))].sort(), [catalog.hospitals]);
+  const cities = useMemo(() => [...new Set(catalog.hospitals.map((h) => h.address.city).filter(Boolean))].sort(), [catalog.hospitals]);
   const deptNames = useMemo(() => [...new Set(catalog.departments.map((d) => d.name))].sort(), [catalog.departments]);
 
   const list = useMemo(() => {
@@ -48,8 +49,8 @@ export default function HospitalsPage() {
     const key = (x: HospitalHit) => x.next ?? '9999';
     return index
       .filter((x) => {
-        const hay = [x.h.name, x.h.city, x.h.address, ...x.depts.map((d) => d.name)].join(' ').toLowerCase();
-        return (!applied.city || x.h.city === applied.city)
+        const hay = [x.h.name, formatAddress(x.h.address), ...x.depts.map((d) => d.name)].join(' ').toLowerCase();
+        return (!applied.city || x.h.address.city === applied.city)
           && (!applied.dept || x.depts.some((d) => deptMatches(d.name, applied.dept)))
           && tokens.every((tok) => hay.includes(tok));
       })
@@ -121,10 +122,10 @@ export default function HospitalsPage() {
               <article className="hosp-tile" key={x.h.id} style={{ '--i': i } as CSSVars}>
                 <div className="ht-head">
                   <div className="card-icon"><Icon name="building" /></div>
-                  <div><h3><Link href={`/hospitals/${x.h.id}`}>{x.h.name}</Link></h3><span className="ht-city"><Icon name="pin" />{x.h.city}</span></div>
+                  <div><h3><Link href={`/hospitals/${x.h.id}`}>{x.h.name}</Link></h3><span className="ht-city"><Icon name="pin" />{x.h.address.city}</span></div>
                   <span className={`ht-open ${x.openToday ? '' : 'closed'}`}>{x.openToday ? t('hospital.openToday') : t('hospital.closedToday')}</span>
                 </div>
-                <p className="icon-line small muted"><Icon name="pin" /><span>{x.h.address}</span></p>
+                <p className="icon-line small muted"><Icon name="pin" /><span>{formatAddress(x.h.address)}</span></p>
                 <p className="icon-line small muted"><Icon name="phone" /><span>{x.h.phone}</span></p>
                 <div className="chips">
                   {x.depts.map((d) => <span key={d.id} className={`chip${applied.dept && deptMatches(d.name, applied.dept) ? ' hit' : ''}`}>{d.name}</span>)}

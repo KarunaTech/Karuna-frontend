@@ -26,6 +26,7 @@ import { formatNpr } from '@/lib/money';
 import { relDay, scheduleText } from '@/lib/patient';
 import { useSession } from '@/lib/session';
 import { formatDateBoth, nptDate, nptTime, nptToday } from '@/lib/time';
+import { formatAddress } from '@/lib/address';
 
 const STEPS = ['book.step1', 'book.step2', 'book.step3', 'book.step4', 'book.step5'] as const;
 type Choice = Exclude<PaymentMethod, 'CASH'>;
@@ -109,7 +110,7 @@ function StepHospital({ p, go, catalog }: StepProps) {
   const hs = catalog.hospitals.filter((h) => {
     const depts = catalog.departmentsOf(h.id);
     if (concern && !depts.some((d) => deptMatches(d.name, concern.dept))) return false;
-    return [h.name, h.city, h.address, ...depts.map((d) => d.name)].join(' ').toLowerCase().includes(needle);
+    return [h.name, formatAddress(h.address), ...depts.map((d) => d.name)].join(' ').toLowerCase().includes(needle);
   });
 
   const select = (id: string) => {

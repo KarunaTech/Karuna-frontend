@@ -23,11 +23,11 @@ export async function loginAs(username: string, deviceId: string = getDeviceId()
 }
 
 /** Runs `fn` and returns the ApiError it rejects with (fails if it resolves). */
-export async function errorOf(fn: () => Promise<unknown>): Promise<{ status: number; code: string; message: string }> {
+export async function errorOf(fn: () => Promise<unknown>): Promise<{ status: number; code: string; message: string; fieldErrors?: Record<string, string> }> {
   try {
     await fn();
   } catch (e) {
-    return e as { status: number; code: string; message: string };
+    return e as { status: number; code: string; message: string; fieldErrors?: Record<string, string> };
   }
   throw new Error('expected the call to fail');
 }

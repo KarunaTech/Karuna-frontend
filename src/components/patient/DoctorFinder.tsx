@@ -59,7 +59,7 @@ const DoctorFinder = forwardRef<DoctorFinderHandle, { mode?: 'home' | 'page' }>(
   const count = useRef<HTMLParagraphElement>(null);
   const qInput = useRef<HTMLInputElement>(null);
 
-  const cities = useMemo(() => [...new Set(catalog.hospitals.map((h) => h.city).filter(Boolean))].sort(), [catalog.hospitals]);
+  const cities = useMemo(() => [...new Set(catalog.hospitals.map((h) => h.address.city).filter(Boolean))].sort(), [catalog.hospitals]);
   const depts = useMemo(() => [...new Set(catalog.departments.map((d) => d.name))].sort(), [catalog.departments]);
   const popular = depts.slice(0, 5);
   const filtered = hasFilters(applied);
@@ -259,7 +259,7 @@ function DoctorResult({ x, i, onBook, onTimes }: { x: DoctorHit; i: number; onBo
     <article className="doc-result" style={{ '--i': i } as CSSVars}>
       <div className="dr-top"><Avatar name={profile.name} />
         <div><h3><Link href={`/doctors/${profile.id}`}>{profile.name}</Link></h3><p className="muted small">{profile.qualifications}</p><span className="chip">{deptName}</span></div></div>
-      <p className="icon-line small"><Icon name="pin" /><span>{hospital?.name} · {hospital?.city}</span></p>
+      <p className="icon-line small"><Icon name="pin" /><span>{hospital?.name} · {hospital?.address.city}</span></p>
       <p className="icon-line small"><Icon name="calendar" /><span>{scheduleText(x.assignment.schedule)}</span></p>
       <p className="icon-line small"><Icon name="ticket" /><span>{t('finder.fee')} {formatNpr(x.assignment.feePaisa)}</span></p>
       <div className={`dr-next ${x.nextAvailable ? '' : 'none'}`}>
@@ -290,7 +290,7 @@ function DoctorRow({ x, i, onTimes }: { x: DoctorHit; i: number; onTimes: () => 
       <div className="dr-main">
         <h3>{profile.name}</h3>
         <p><span className="chip">{deptName}</span><span className="muted small">{profile.qualifications}</span></p>
-        <p className="icon-line small muted"><Icon name="pin" /><span>{hospital?.name} · {hospital?.city}</span></p>
+        <p className="icon-line small muted"><Icon name="pin" /><span>{hospital?.name} · {hospital?.address.city}</span></p>
       </div>
       <div className="dr-slots">
         {date ? (

@@ -18,6 +18,7 @@ import type {
   UpdateHospitalSettingsRequest,
   UpdateStaffRequest,
 } from '../../dto';
+import { checkAddress, checkContact, checkEmail, isBlank } from '../address';
 import { approvedAt } from '../approval';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireHospital, requireRoleIn } from '../ctx';
@@ -70,8 +71,10 @@ function toStaffDto(m: MockMembership, user: MockUser): StaffDto {
     roles: [...m.roles],
     deskIds: [...m.deskIds],
     active: membershipActive(m),
+    email: user.email ?? '',
   };
   if (user.phone) dto.phone = user.phone;
+  if (user.address) dto.address = { ...user.address };
   if (m.doctorProfileId) dto.doctorProfileId = m.doctorProfileId;
   return dto;
 }
@@ -97,15 +100,25 @@ function usernameTaken(db: MockDb, username: string): boolean {
   return db.users.some((u) => u.username?.toLowerCase() === username);
 }
 
+/** Staff emails are unique platform-wide (patients are not counted). */
+function emailTaken(db: MockDb, email: string, exceptUserId?: string): boolean {
+  return db.users.some((u) => u.kind === 'STAFF' && u.id !== exceptUserId && u.email?.toLowerCase() === email);
+}
+
 function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResultDto {
   const errors: Record<string, string> = {};
   const code = body?.code?.trim().toUpperCase() ?? '';
   const adminUsername = body?.adminUsername?.trim().toLowerCase() ?? '';
   if (!code) errors.code = 'Code is required';
   else if (ctx.db.hospitals.some((h) => h.code.toUpperCase() === code)) errors.code = 'This hospital code is already used';
-  for (const f of ['name', 'city', 'address', 'phone', 'adminName'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
+  for (const f of ['name', 'phone', 'adminName'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
+  const address = checkAddress(body?.address, 'address', errors);
+  const primaryContact = checkContact(body?.primaryContact, 'primaryContact', errors);
+  const secondaryContact = isBlank(body?.secondaryContact) ? undefined : checkContact(body?.secondaryContact, 'secondaryContact', errors);
   if (!adminUsername) errors.adminUsername = 'Admin username is required';
   else if (usernameTaken(ctx.db, adminUsername)) errors.adminUsername = 'This username is already used';
+  const adminEmail = checkEmail(body?.adminEmail, 'adminEmail', errors);
+  if (!errors.adminEmail && emailTaken(ctx.db, adminEmail)) errors.adminEmail = 'This email is already used';
   const settings = { ...DEFAULT_SETTINGS, ...(body?.settings ?? {}) };
   if (body?.settings) {
     try {
@@ -120,15 +133,16 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
     id: `hos-${code.toLowerCase()}`,
     code,
     name: body.name.trim(),
-    city: body.city.trim(),
-    address: body.address.trim(),
+    address,
     phone: body.phone.trim(),
+    primaryContact,
     active: true,
     settings,
   };
+  if (secondaryContact) hospital.secondaryContact = secondaryContact;
   ctx.db.hospitals.push(hospital);
   const initialPassword = randomPassword();
-  const user: MockUser = { id: uid('usr'), name: body.adminName.trim(), username: adminUsername, password: initialPassword, kind: 'STAFF', globalRoles: [], active: true };
+  const user: MockUser = { id: uid('usr'), name: body.adminName.trim(), username: adminUsername, password: initialPassword, email: adminEmail, kind: 'STAFF', globalRoles: [], active: true };
   ctx.db.users.push(user);
   const membership: MockMembership = { userId: user.id, hospitalId: hospital.id, roles: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] };
   ctx.db.memberships.push(membership);
@@ -271,6 +285,9 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   if (!username) errors.username = 'Username is required';
   else if (usernameTaken(ctx.db, username)) errors.username = 'This username is already used';
   if (!body?.password || body.password.length < 6) errors.password = 'Password must be at least 6 characters';
+  const email = checkEmail(body?.email, 'email', errors);
+  if (!errors.email && emailTaken(ctx.db, email)) errors.email = 'This email is already used';
+  const address = checkAddress(body?.address, 'address', errors);
   const deskIds = body?.deskIds ?? [];
   const deskError = validateDesks(ctx.db, hospitalId, deskIds);
   if (deskError) errors.deskIds = deskError;
@@ -281,7 +298,7 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   } else if (body?.doctorProfileId) errors.doctorProfileId = 'Only doctors have a doctor profile';
   if (Object.keys(errors).length > 0) invalid(errors);
 
-  const user: MockUser = { id: uid('usr'), name: body.name.trim(), username, password: body.password, kind: 'STAFF', globalRoles: [], active: true };
+  const user: MockUser = { id: uid('usr'), name: body.name.trim(), username, password: body.password, email, address, kind: 'STAFF', globalRoles: [], active: true };
   if (body.phone?.trim()) user.phone = body.phone.trim();
   const membership: MockMembership = { userId: user.id, hospitalId, roles: [...new Set(body.roles)], deskIds: [...new Set(deskIds)], headOfDepartmentIds: [] };
   if (body.doctorProfileId) membership.doctorProfileId = body.doctorProfileId;
@@ -302,13 +319,24 @@ function updateStaff(ctx: MockCtx, hospitalId: string, userId: string, body: Upd
     if (Object.keys(errors).length > 0) invalid(errors);
     roles = [...new Set<Role>([...body.roles, ...(heads ? (['DEPT_HEAD'] as Role[]) : [])])];
   }
-  if (body?.name !== undefined && !body.name.trim()) invalid({ name: 'Name is required' });
+  const errors: Record<string, string> = {};
+  if (body?.name !== undefined && !body.name.trim()) errors.name = 'Name is required';
+  const email = body?.email !== undefined ? checkEmail(body.email, 'email', errors) : undefined;
+  if (email && !errors.email && emailTaken(ctx.db, email, user.id)) errors.email = 'This email is already used';
+  const address = body?.address !== undefined ? checkAddress(body.address, 'address', errors) : undefined;
+  if (Object.keys(errors).length > 0) invalid(errors);
   if (roles?.includes('DOCTOR') && !membership.doctorProfileId) invalid({ roles: 'A doctor needs a doctor profile; create the login with one' });
   if (roles) {
     membership.roles = roles;
     if (!roles.includes('RECEPTIONIST')) membership.deskIds = [];
   }
   if (body?.name !== undefined) user.name = body.name.trim();
+  if (email !== undefined) user.email = email;
+  if (address) user.address = address;
+  if (body?.phone !== undefined) {
+    if (body.phone.trim()) user.phone = body.phone.trim();
+    else delete user.phone;
+  }
   if (body?.active !== undefined) membership.active = body.active;
   audit(ctx, 'UPDATE', 'Staff', user.id, undefined, { hospitalId });
   return toStaffDto(membership, user);

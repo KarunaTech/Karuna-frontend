@@ -8,6 +8,7 @@ import { formatNpr } from '@/lib/money';
 import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
 import { Modal, useModal } from './Modal';
 import { SourceBadge, StatusBadge } from './ui';
+import { formatAddress } from '@/lib/address';
 
 export function Slip({ appt: a, hospital, invoice }: { appt: AppointmentDto; hospital?: HospitalDto; invoice?: InvoiceDto }) {
   return (
@@ -16,7 +17,7 @@ export function Slip({ appt: a, hospital, invoice }: { appt: AppointmentDto; hos
         <div>
           <strong>{hospital?.name ?? a.hospitalName}</strong>
           <br />
-          {hospital && <small>{hospital.address} · {hospital.phone}</small>}
+          {hospital && <small>{formatAddress(hospital.address)} · {hospital.phone}</small>}
         </div>
         {a.tokenNo !== undefined && <div className="slip-token"><small>{t('slip.token')}</small><b>{a.tokenNo}</b></div>}
       </div>

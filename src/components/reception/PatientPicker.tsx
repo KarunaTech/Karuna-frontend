@@ -2,10 +2,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
-import type { Gender, PatientDto } from '@/dto';
+import type { AddressDto, Gender, PatientDto } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { bad } from '../admin/form';
+import AddressFields, { addressBlank, EMPTY_ADDRESS, trimAddress } from '../AddressFields';
 import ErrorText from '../ErrorText';
 import { useToast } from '../Toast';
 
@@ -21,6 +22,7 @@ export default function PatientPicker({ onPick, allowNew = true }: { onPick: (p:
   const [phone, setPhone] = useState('');
   const [gender, setGender] = useState<Gender | ''>('');
   const [dob, setDob] = useState('');
+  const [address, setAddress] = useState<AddressDto>(EMPTY_ADDRESS);
 
   const find = useMutation({
     mutationFn: () => {
@@ -30,7 +32,7 @@ export default function PatientPicker({ onPick, allowNew = true }: { onPick: (p:
     onSuccess: (page) => setResults(page.items),
   });
   const create = useMutation({
-    mutationFn: () => api.patients.create({ hospitalId }, { name: name.trim(), phone: phone.trim(), gender: gender || undefined, dob: dob || undefined }),
+    mutationFn: () => api.patients.create({ hospitalId }, { name: name.trim(), phone: phone.trim(), gender: gender || undefined, dob: dob || undefined, address: addressBlank(address) ? undefined : trimAddress(address) }),
     onSuccess: (p) => {
       toast(t('patient.registered', { name: p.name }), 'success');
       queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId, 'patient'] });
@@ -91,6 +93,7 @@ export default function PatientPicker({ onPick, allowNew = true }: { onPick: (p:
               <input className="input" type="date" name="dob" value={dob} onChange={(e) => setDob(e.target.value)} {...bad(create.error, 'dob')} />
             </label>
           </div>
+          <AddressFields field="address" value={address} onChange={setAddress} error={create.error} title={t('address.optional')} />
           <ErrorText error={create.error} />
           <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button type="button" className="btn btn-ghost" onClick={() => setCreating(false)}>{t('common.cancel')}</button>

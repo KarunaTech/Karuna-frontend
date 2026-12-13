@@ -261,7 +261,7 @@ function searchDoctors(ctx: MockCtx, query: DoctorSearchQuery | undefined): Doct
     const kept = bookableAssignments(ctx.db, profile.id).filter(({ assignment: a, hospital }) => {
       if (query?.hospitalId && a.hospitalId !== query.hospitalId) return false;
       if (query?.departmentId && a.departmentId !== query.departmentId) return false;
-      if (city && hospital.city.toLowerCase() !== city) return false;
+      if (city && hospital.address.city.toLowerCase() !== city) return false;
       if (query?.date && sessionsOn(a, query.date, ctx.db.leaves).length === 0) return false;
       const dept = ctx.db.departments.find((d) => d.id === a.departmentId)?.name ?? '';
       const hay = `${profile.name} ${profile.specialty ?? ''} ${dept} ${hospital.name}`.toLowerCase();

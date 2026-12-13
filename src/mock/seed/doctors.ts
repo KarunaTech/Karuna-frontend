@@ -1,7 +1,7 @@
 // Seed: doctor profiles, their assignments (fee, mode, weekly schedule) and doctor logins.
 import type { BookingMode, DoctorApprovalDto, DoctorApprovalStatus, DoctorAssignmentDto, DoctorProfileDto, ScheduleSessionDto, Weekday, WeeklyScheduleDto } from '../../dto';
 import type { MockMembership, MockUser } from '../db';
-import { DEMO_PASSWORD, departmentId, hospitalId, userIdOf } from './org';
+import { DEMO_PASSWORD, departmentId, emailOf, homeAddressIn, hospitalId, userIdOf } from './org';
 import type { DemoAccount } from './org';
 
 const SUN_FRI: Weekday[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
@@ -121,7 +121,7 @@ export function buildDoctors(now: Date): Doctors {
     if (d.status !== 'APPROVED') continue; // only approved doctors get a login
     const username = `dr.${d.surname}`;
     const id = userIdOf(username);
-    out.users.push({ id, name: d.name, username, password: DEMO_PASSWORD, kind: 'STAFF', globalRoles: [], active: true });
+    out.users.push({ id, name: d.name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(d.assignments[0].hospital, username), kind: 'STAFF', globalRoles: [], active: true });
     for (const hosp of [...new Set(d.assignments.map((a) => a.hospital))]) {
       out.memberships.push({ userId: id, hospitalId: hospitalId(hosp), roles: ['DOCTOR'], deskIds: [], headOfDepartmentIds: [], doctorProfileId: profile.id });
     }

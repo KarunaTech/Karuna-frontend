@@ -2,9 +2,10 @@
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
-import type { DepartmentDto, ReceptionDeskDto, Role, StaffDto } from '@/dto';
+import type { AddressDto, DepartmentDto, ReceptionDeskDto, Role, StaffDto } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
+import AddressFields, { addressBlank, EMPTY_ADDRESS, trimAddress } from '../AddressFields';
 import ErrorText from '../ErrorText';
 import { Modal } from '../Modal';
 import { useToast } from '../Toast';
@@ -33,6 +34,8 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState(person?.phone ?? '');
+  const [email, setEmail] = useState(person?.email ?? '');
+  const [address, setAddress] = useState<AddressDto>(person?.address ?? EMPTY_ADDRESS);
   const [roles, setRoles] = useState<Role[]>(person?.roles.filter((r) => r !== 'DEPT_HEAD') ?? []);
   const [deskIds, setDeskIds] = useState<string[]>([]);
   const [doctorProfileId, setDoctorProfileId] = useState('');
@@ -44,14 +47,24 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   const save = useMutation({
     mutationFn: async () => {
       if (person) {
-        return { staff: await api.hospital.updateStaff({ hospitalId, userId: person.id }, { name: name.trim(), roles: heads ? [...roles, 'DEPT_HEAD'] : roles }), created: true };
+        const body = {
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          roles: heads ? [...roles, 'DEPT_HEAD' as Role] : roles,
+          // An address is sent once one was entered (older logins may have none).
+          address: person.address || !addressBlank(address) ? trimAddress(address) : undefined,
+        };
+        return { staff: await api.hospital.updateStaff({ hospitalId, userId: person.id }, body), created: true };
       }
       return api.hospital.createStaff({ hospitalId }, {
         name: name.trim(),
         username: username.trim(),
         password,
         roles,
+        email: email.trim(),
         phone: phone.trim() || undefined,
+        address: trimAddress(address),
         deskIds: roles.includes('RECEPTIONIST') ? deskIds : undefined,
         doctorProfileId: roles.includes('DOCTOR') ? doctorProfileId || undefined : undefined,
       });
@@ -87,7 +100,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   }
 
   return (
-    <Modal title={t(editing ? 'staff.editTitle' : 'staff.newTitle')}>
+    <Modal title={t(editing ? 'staff.editTitle' : 'staff.newTitle')} wide>
       <form id="staff-form" onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 12 }}>
         <label className="field"><span>{t('platform.f.name')}</span>
           <input className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} {...bad(save.error, 'name')} />
@@ -100,11 +113,15 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
             <label className="field"><span>{t('login.password')}</span>
               <input className="input" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" {...bad(save.error, 'password')} />
             </label>
-            <label className="field"><span>{t('platform.f.phone')}</span>
-              <input className="input" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </label>
           </>
         )}
+        <label className="field"><span>{t('contact.email')}</span>
+          <input className="input" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" {...bad(save.error, 'email')} />
+        </label>
+        <label className="field"><span>{t('platform.f.phone')}</span>
+          <input className="input" name="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <AddressFields field="address" value={address} onChange={setAddress} error={save.error} />
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
           <span>{t('staff.roles')}</span>
           <div className="btn-row">

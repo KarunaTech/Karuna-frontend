@@ -10,6 +10,28 @@ export type IsoDate = string;
 /** Nepal local wall-clock time as `HH:mm` (24 h, UTC+05:45). */
 export type LocalTime = string;
 
+/** A full postal address. */
+export interface AddressDto {
+  /** Country, e.g. Nepal. */
+  country: string;
+  /** State or province, e.g. Bagmati Province. */
+  state: string;
+  /** City or municipality, e.g. Kathmandu. */
+  city: string;
+  /** Street, tole and ward, e.g. "Maharajgunj Road, Ward 3". */
+  street: string;
+}
+
+/** A person to contact about a hospital (administrative contact). */
+export interface ContactPersonDto {
+  /** Full name. */
+  name: string;
+  /** Mobile or landline number. */
+  phone: string;
+  /** Email address. */
+  email: string;
+}
+
 /** The seven roles of the platform (spec §2). A staff user holds roles per hospital. */
 export type Role =
   | 'PLATFORM_ADMIN'

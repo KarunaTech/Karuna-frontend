@@ -1,5 +1,5 @@
 // Seed: hospitals, departments, reception desks and the non-doctor staff (all in Nepal).
-import type { DepartmentDto, HospitalDto, ReceptionDeskDto } from '../../dto';
+import type { AddressDto, DepartmentDto, HospitalDto, ReceptionDeskDto } from '../../dto';
 import type { MockMembership, MockUser } from '../db';
 
 export const DEMO_PASSWORD = 'demo123';
@@ -22,10 +22,13 @@ export interface DemoAccount {
 interface OrgSpec {
   code: string;
   name: string;
+  state: string;
   city: string;
-  address: string;
+  street: string;
   phone: string;
   admin: string;
+  /** Second administrative contact (the client admin is the first). */
+  contact2: { name: string; phone: string };
   pharmacist: string;
   depts: { key: string; name: string; head: string }[];
   desks: { name: string; depts: string[] }[];
@@ -37,10 +40,12 @@ const ORGS: OrgSpec[] = [
   {
     code: 'KTM',
     name: 'Bagmati Valley Hospital',
+    state: 'Bagmati Province',
     city: 'Kathmandu',
-    address: 'Maharajgunj Road, Kathmandu 44600',
+    street: 'Maharajgunj Road, Ward 3',
     phone: '01-4412345',
     admin: 'Ramesh Pradhan',
+    contact2: { name: 'Anita Shrestha', phone: '9801234501' },
     pharmacist: 'Sushila Dahal',
     depts: [
       { key: 'gm', name: 'General Medicine', head: 'Hari Prasad Sapkota' },
@@ -60,10 +65,12 @@ const ORGS: OrgSpec[] = [
   {
     code: 'LTP',
     name: 'Patan Community Hospital',
+    state: 'Bagmati Province',
     city: 'Lalitpur',
-    address: 'Lagankhel, Lalitpur 44700',
+    street: 'Lagankhel, Ward 5',
     phone: '01-5523456',
     admin: 'Sabitri Shakya',
+    contact2: { name: 'Rajan Maharjan', phone: '9801234502' },
     pharmacist: 'Bishnu Maharjan',
     depts: [
       { key: 'gm', name: 'General Medicine', head: 'Dinesh Amatya' },
@@ -82,10 +89,12 @@ const ORGS: OrgSpec[] = [
   {
     code: 'PKR',
     name: 'Fewa Lake Medical Centre',
+    state: 'Gandaki Province',
     city: 'Pokhara',
-    address: 'Lakeside Road, Pokhara 33700',
+    street: 'Lakeside Road, Ward 6',
     phone: '061-465432',
     admin: 'Tika Ram Gautam',
+    contact2: { name: 'Sarita Thapa', phone: '9801234503' },
     pharmacist: 'Parbati Bhusal',
     depts: [
       { key: 'gm', name: 'General Medicine', head: 'Madhav Acharya' },
@@ -107,6 +116,15 @@ export const hospitalId = (code: string) => `hos-${code.toLowerCase()}`;
 export const departmentId = (code: string, key: string) => `dep-${code.toLowerCase()}-${key}`;
 export const deskId = (code: string, n: number) => `desk-${code.toLowerCase()}-${n}`;
 export const userIdOf = (username: string) => `usr-${username.replace(/\./g, '-')}`;
+/** Demo email of a staff login. */
+export const emailOf = (username: string) => `${username}@karun.test`;
+
+/** A demo home address in the city of the hospital with `code` (ward chosen from the username so it is stable). */
+export function homeAddressIn(code: string, username: string): AddressDto {
+  const o = ORGS.find((x) => x.code === code) ?? ORGS[0];
+  const ward = ([...username].reduce((n, c) => n + c.charCodeAt(0), 0) % 12) + 1;
+  return { country: 'Nepal', state: o.state, city: o.city, street: `Ward ${ward}` };
+}
 
 export interface Org {
   hospitals: HospitalDto[];
@@ -120,9 +138,9 @@ export interface Org {
 export function buildOrg(): Org {
   const org: Org = { hospitals: [], departments: [], desks: [], users: [], memberships: [], demo: [] };
 
-  const addStaff = (username: string, name: string, label: string, memberships: Omit<MockMembership, 'userId'>[], globalRoles: MockUser['globalRoles'] = []) => {
+  const addStaff = (username: string, name: string, label: string, memberships: Omit<MockMembership, 'userId'>[], globalRoles: MockUser['globalRoles'] = [], code = 'KTM') => {
     const id = userIdOf(username);
-    org.users.push({ id, name, username, password: DEMO_PASSWORD, kind: 'STAFF', globalRoles, active: true });
+    org.users.push({ id, name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(code, username), kind: 'STAFF', globalRoles, active: true });
     for (const m of memberships) org.memberships.push({ userId: id, ...m });
     org.demo.push({ kind: 'STAFF', username, password: DEMO_PASSWORD, name, label });
   };
@@ -136,21 +154,22 @@ export function buildOrg(): Org {
       id: hid,
       code: o.code,
       name: o.name,
-      city: o.city,
-      address: o.address,
+      address: { country: 'Nepal', state: o.state, city: o.city, street: o.street },
       phone: o.phone,
+      primaryContact: { name: o.admin, phone: o.phone, email: emailOf(`${o.code.toLowerCase()}.admin`) },
+      secondaryContact: { name: o.contact2.name, phone: o.contact2.phone, email: `${o.contact2.name.split(' ')[0].toLowerCase()}@${o.code.toLowerCase()}.karun.test` },
       active: true,
       settings: { cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 },
     });
     const city = o.city;
 
-    addStaff(`${code}.admin`, o.admin, `Client admin, ${city}`, [{ hospitalId: hid, roles: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] }]);
+    addStaff(`${code}.admin`, o.admin, `Client admin, ${city}`, [{ hospitalId: hid, roles: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] }], [], o.code);
 
     for (const d of o.depts) {
       const username = `${code}.head.${d.key}`;
       const did = departmentId(o.code, d.key);
       org.departments.push({ id: did, hospitalId: hid, name: d.name, headUserId: userIdOf(username) });
-      addStaff(username, d.head, `Head of ${d.name}, ${city}`, [{ hospitalId: hid, roles: ['DEPT_HEAD'], deskIds: [], headOfDepartmentIds: [did] }]);
+      addStaff(username, d.head, `Head of ${d.name}, ${city}`, [{ hospitalId: hid, roles: ['DEPT_HEAD'], deskIds: [], headOfDepartmentIds: [did] }], [], o.code);
     }
 
     o.desks.forEach((d, i) => {
@@ -159,10 +178,10 @@ export function buildOrg(): Org {
     o.receptionists.forEach((r, i) => {
       addStaff(`${code}.desk${i + 1}`, r.name, `Receptionist, ${city}`, [
         { hospitalId: hid, roles: ['RECEPTIONIST'], deskIds: r.desks.map((n) => deskId(o.code, n + 1)), headOfDepartmentIds: [] },
-      ]);
+      ], [], o.code);
     });
 
-    addStaff(`${code}.pharma`, o.pharmacist, `Pharmacist, ${city}`, [{ hospitalId: hid, roles: ['PHARMACIST'], deskIds: [], headOfDepartmentIds: [] }]);
+    addStaff(`${code}.pharma`, o.pharmacist, `Pharmacist, ${city}`, [{ hospitalId: hid, roles: ['PHARMACIST'], deskIds: [], headOfDepartmentIds: [] }], [], o.code);
   }
   return org;
 }

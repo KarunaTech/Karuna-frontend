@@ -177,6 +177,15 @@ try {
   await page.evaluate(() => { globalThis.__karunNow = undefined; });
   console.log('ok: expired hold returns to the slot step');
 
+  // Email and a full address are required for every new staff login; the email is made unique from the username.
+  const fillStaffContact = async (pg) => {
+    const username = await pg.inputValue('#staff-form input[name=username]');
+    await pg.fill('#staff-form input[name=email]', `${username}@smoke.test`);
+    await pg.fill('#staff-form input[name="address.state"]', 'Bagmati Province');
+    await pg.fill('#staff-form input[name="address.city"]', 'Kathmandu');
+    await pg.fill('#staff-form input[name="address.street"]', 'Ward 2');
+  };
+
   // ---- Task 11: platform and client admin portals. Each scenario starts from fresh demo data. ----
   const freshDemo = async (pg) => {
     await pg.goto(`${BASE}/login`);
@@ -192,6 +201,33 @@ try {
   await staffLogin(page, 'platform');
   await page.waitForURL('**/platform', { timeout: 30000 });
   if (await page.locator('a[href="/platform/doctors"]').count()) throw new Error('platform admin must not see doctor approvals');
+  // 11a. The new-hospital form asks for a full address, two contacts and the client admin's email; a blank email is refused.
+  await page.click('#new-hospital');
+  const hf = (name, value) => page.fill(`#hospital-form input[name="${name}"]`, value);
+  await hf('code', 'BRT');
+  await hf('name', 'Biratnagar Smoke Hospital');
+  await hf('phone', '021-123456');
+  await hf('address.state', 'Koshi Province');
+  await hf('address.city', 'Biratnagar');
+  await hf('address.street', 'Main Road, Ward 7');
+  await hf('primaryContact.name', 'Gita Rai');
+  await hf('primaryContact.phone', '9852000001');
+  await hf('primaryContact.email', 'gita@brt.test');
+  await hf('secondaryContact.name', 'Hari Rai');
+  await hf('secondaryContact.phone', '9852000002');
+  await hf('secondaryContact.email', 'hari@brt.test');
+  await hf('adminName', 'Gita Rai');
+  await hf('adminUsername', 'brt.admin');
+  await page.click('#hospital-create');
+  await page.locator('#hospital-form input[name=adminEmail][aria-invalid=true]').waitFor({ timeout: 15000 });
+  await hf('adminEmail', 'brt.admin@brt.test');
+  await page.click('#hospital-create');
+  await page.locator('#initial-credentials').getByText('brt.admin').waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: en['common.done'] }).click();
+  const brt = page.locator('[data-hospital="hos-brt"]');
+  for (const need of ['Main Road, Ward 7, Biratnagar, Koshi Province, Nepal', 'Gita Rai', 'Hari Rai', 'hari@brt.test']) await brt.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
+  await shots(page, 'platform-new-hospital');
+  console.log('ok: platform creates a hospital with full address, two contacts and the admin email');
   await page.click('#logout');
   await staffLogin(page, 'pkr.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
@@ -224,6 +260,7 @@ try {
   await page.fill('#staff-form input[name=name]', 'Dr. Binod Khadka');
   await page.fill('#staff-form input[name=username]', 'dr.khadka');
   await page.fill('#staff-form input[name=password]', 'demo123');
+  await fillStaffContact(page);
   await page.check('#staff-form input[name=role][value=DOCTOR]');
   await page.selectOption('#staff-form select[name=doctorProfileId]', 'dp-khadka');
   await page.click('#staff-save');
@@ -277,6 +314,7 @@ try {
   await page.fill('#staff-form input[name=name]', 'Smoke Head');
   await page.fill('#staff-form input[name=username]', 'ktm.smokehead');
   await page.fill('#staff-form input[name=password]', 'demo123');
+  await fillStaffContact(page);
   await page.check('#staff-form input[name=role][value=PHARMACIST]');
   await page.click('#staff-save');
   await page.locator('#staff-outcome').getByText('ktm.smokehead').waitFor({ timeout: 15000 });

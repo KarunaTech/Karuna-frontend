@@ -7,6 +7,7 @@ import ErrorText from '@/components/ErrorText';
 import type { VisitSummaryDto } from '@/dto';
 import { t, type MessageKey } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
+import { formatAddress } from '@/lib/address';
 import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
 
 function VisitCard({ v }: { v: VisitSummaryDto }) {
@@ -58,6 +59,7 @@ function History({ patientId }: { patientId: string }) {
               {history.data.patient.phone}
               {history.data.patient.dob ? ` · ${formatDateBoth(history.data.patient.dob)}` : ''}
               {history.data.patient.gender ? ` · ${t(`gender.${history.data.patient.gender}` as MessageKey)}` : ''}
+              {history.data.patient.address ? ` · ${formatAddress(history.data.patient.address)}` : ''}
             </span>
           </div>
           {treating && (

@@ -8,6 +8,7 @@ import ErrorText from '@/components/ErrorText';
 import { useModal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
 import { t } from '@/i18n';
+import { formatAddress } from '@/lib/address';
 
 export default function PlatformHospitals() {
   const queryClient = useQueryClient();
@@ -42,7 +43,7 @@ export default function PlatformHospitals() {
         <div className="table-wrap">
           <table className="table" id="hospitals-table">
             <thead><tr>
-              <th>{t('platform.f.code')}</th><th>{t('platform.f.name')}</th><th>{t('platform.f.city')}</th><th>{t('platform.f.phone')}</th>
+              <th>{t('platform.f.code')}</th><th>{t('platform.f.name')}</th><th>{t('platform.f.address')}</th><th>{t('platform.f.phone')}</th><th>{t('platform.f.contacts')}</th>
               <th>{t('platform.f.policy')}</th><th>{t('consents.status')}</th>
             </tr></thead>
             <tbody>
@@ -50,13 +51,18 @@ export default function PlatformHospitals() {
                 <tr key={h.id} data-hospital={h.id}>
                   <td><b>{h.code}</b></td>
                   <td>{h.name}</td>
-                  <td>{h.city}</td>
+                  <td>{formatAddress(h.address)}</td>
                   <td>{h.phone}</td>
+                  <td data-contacts>
+                    {[h.primaryContact, h.secondaryContact].filter((c) => !!c).map((c, i) => (
+                      <div key={i}><b>{c!.name}</b> <small className="muted">({t(i === 0 ? 'platform.contact.primary' : 'platform.contact.secondary')})</small><br /><small>{c!.phone} · {c!.email}</small></div>
+                    ))}
+                  </td>
                   <td>{t('platform.policyValue', { percent: h.settings.refundPercent, hours: h.settings.cancelBeforeHours })}</td>
                   <td><span className={`badge ${h.active ? 'b-green' : 'b-gray'}`}>{h.active ? t('common.active') : t('common.inactive')}</span></td>
                 </tr>
               ))}
-              {list.isSuccess && hospitals.length === 0 && <tr><td colSpan={6} className="muted">{t('platform.noHospitals')}</td></tr>}
+              {list.isSuccess && hospitals.length === 0 && <tr><td colSpan={7} className="muted">{t('platform.noHospitals')}</td></tr>}
             </tbody>
           </table>
         </div>

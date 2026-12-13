@@ -1,4 +1,4 @@
-import type { IsoDate, IsoInstant, MoneyPaisa } from './common';
+import type { AddressDto, IsoDate, IsoInstant, MoneyPaisa } from './common';
 import type { MedicineOrderStatus } from './pharmacy';
 
 /** Patient gender. */
@@ -19,6 +19,8 @@ export interface PatientDto {
   dob?: IsoDate;
   /** Gender. */
   gender?: Gender;
+  /** Home address; optional, but when given every part is required. */
+  address?: AddressDto;
 }
 
 /** Registers a patient at a desk (walk-in or phone booking). */
@@ -31,6 +33,8 @@ export interface CreatePatientRequest {
   dob?: IsoDate;
   /** Gender. */
   gender?: Gender;
+  /** Home address; optional, but when given every part is required. */
+  address?: AddressDto;
 }
 
 /** Patient edits their own details. */
@@ -41,6 +45,8 @@ export interface UpdatePatientRequest {
   dob?: IsoDate;
   /** Gender. */
   gender?: Gender;
+  /** Home address; optional, but when given every part is required. */
+  address?: AddressDto;
 }
 
 /** Staff lookup of patients. An exact 10 digit `phone` matches any patient. A name or partial phone needs at least 3 characters (otherwise VALIDATION) and returns only patients with an appointment or visit at the asking hospital. Audited. */

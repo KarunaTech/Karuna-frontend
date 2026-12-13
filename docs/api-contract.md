@@ -39,20 +39,20 @@
 | `auth.staffLogin` | POST | `/auth/staff/login` | PUBLIC | [StaffLoginRequest](#staffloginrequest) | [SessionDto](#sessiondto) | Staff login with username, password and device id. Unregistered or blocked device → 403 DEVICE_NOT_REGISTERED / DEVICE_BLOCKED (audited). Wrong credentials → 401 UNAUTHENTICATED. |
 | `auth.patientRequestOtp` | POST | `/auth/patient/otp` | PUBLIC | [PatientOtpRequest](#patientotprequest) | [OtpSentDto](#otpsentdto) | Sends a one-time password by SMS to a patient phone. |
 | `auth.patientVerifyOtp` | POST | `/auth/patient/otp/verify` | PUBLIC | [PatientOtpVerifyRequest](#patientotpverifyrequest) | [SessionDto](#sessiondto) | Verifies the OTP and logs the patient in; creates the patient account on first login. Patients may log in from any device. |
-| `auth.me` | GET | `/auth/me` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST, PATIENT | — | [SessionDto](#sessiondto) | Returns the current session. |
-| `auth.logout` | POST | `/auth/logout` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST, PATIENT | — | [OkDto](#okdto) | Ends the current session. |
+| `auth.me` | GET | `/auth/me` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST, PATIENT | — | [SessionDto](#sessiondto) | Returns the current session. |
+| `auth.logout` | POST | `/auth/logout` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST, PATIENT | — | [OkDto](#okdto) | Ends the current session. |
 
 ### Devices (`devices`)
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `devices.list` | GET | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Lists the staff devices of a hospital (hospital admin: own hospital only). |
+| `devices.list` | GET | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN, CLIENT_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Lists the staff devices of a hospital (client admin: own hospital only). |
 | `devices.register` | POST | `/hospitals/{hospitalId}/devices` | PLATFORM_ADMIN | [RegisterDeviceRequest](#registerdevicerequest) | [DeviceDto](#devicedto) | Platform admin registers a device so the listed staff can log in from it. |
 | `devices.block` | POST | `/devices/{deviceId}/block` | PLATFORM_ADMIN | — | [DeviceDto](#devicedto) | Platform admin blocks a device; logins from it fail with 403 DEVICE_BLOCKED. |
 | `devices.unblock` | POST | `/devices/{deviceId}/unblock` | PLATFORM_ADMIN | — | [DeviceDto](#devicedto) | Platform admin lifts a block: the device is ACTIVE again at every hospital where it was blocked. |
-| `devices.setUsers` | PUT | `/hospitals/{hospitalId}/devices/{deviceId}/users` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [SetDeviceUsersRequest](#setdeviceusersrequest) | [DeviceDto](#devicedto) | Sets which staff of the hospital use a device. Hospital admin: only a device that is ACTIVE at their own hospital and only members of that hospital; adds no new machine. |
-| `devices.requestChange` | POST | `/hospitals/{hospitalId}/device-change-requests` | HOSPITAL_ADMIN | [CreateDeviceChangeRequest](#createdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. Reviewed by the platform admin. |
-| `devices.listChangeRequests` | GET | `/hospitals/{hospitalId}/device-change-requests` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Lists the device change requests of a hospital (hospital admin: own hospital only). |
+| `devices.setUsers` | PUT | `/hospitals/{hospitalId}/devices/{deviceId}/users` | PLATFORM_ADMIN, CLIENT_ADMIN | [SetDeviceUsersRequest](#setdeviceusersrequest) | [DeviceDto](#devicedto) | Sets which staff of the hospital use a device. Client admin: only a device that is ACTIVE at their own hospital and only members of that hospital; adds no new machine. |
+| `devices.requestChange` | POST | `/hospitals/{hospitalId}/device-change-requests` | CLIENT_ADMIN | [CreateDeviceChangeRequest](#createdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Client admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device. Reviewed by the platform admin. |
+| `devices.listChangeRequests` | GET | `/hospitals/{hospitalId}/device-change-requests` | PLATFORM_ADMIN, CLIENT_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Lists the device change requests of a hospital (client admin: own hospital only). |
 | `devices.listAll` | GET | `/devices` | PLATFORM_ADMIN | [DeviceQuery](#devicequery) | [DeviceDto](#devicedto)[] | Platform admin lists the staff devices of every hospital. |
 | `devices.listAllChangeRequests` | GET | `/device-change-requests` | PLATFORM_ADMIN | [DeviceChangeQuery](#devicechangequery) | [DeviceChangeRequestDto](#devicechangerequestdto)[] | Platform admin lists the device change requests of every hospital (the review queue). |
 | `devices.reviewChange` | POST | `/device-change-requests/{requestId}/review` | PLATFORM_ADMIN | [ReviewDeviceChangeRequest](#reviewdevicechangerequest) | [DeviceChangeRequestDto](#devicechangerequestdto) | Platform admin approves (registers the new device, retires the old) or rejects a device change. |
@@ -61,39 +61,38 @@
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `hospital.create` | POST | `/hospitals` | PLATFORM_ADMIN | [CreateHospitalRequest](#createhospitalrequest) | [CreateHospitalResultDto](#createhospitalresultdto) | Creates a hospital and its first HOSPITAL_ADMIN user. |
+| `hospital.create` | POST | `/hospitals` | PLATFORM_ADMIN | [CreateHospitalRequest](#createhospitalrequest) | [CreateHospitalResultDto](#createhospitalresultdto) | Creates a hospital and its first CLIENT_ADMIN user. |
 | `hospital.list` | GET | `/hospitals` | PLATFORM_ADMIN | — | [HospitalDto](#hospitaldto)[] | Lists all hospitals, active or not. |
-| `hospital.get` | GET | `/hospitals/{hospitalId}` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [HospitalDto](#hospitaldto) | Gets a hospital. Staff: own hospitals only (403 TENANT_FORBIDDEN). |
-| `hospital.updateSettings` | PUT | `/hospitals/{hospitalId}/settings` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [UpdateHospitalSettingsRequest](#updatehospitalsettingsrequest) | [HospitalDto](#hospitaldto) | Changes cancellation window and refund percent. |
-| `hospital.listDepartments` | GET | `/hospitals/{hospitalId}/departments` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [DepartmentDto](#departmentdto)[] | Lists the departments of a hospital. |
-| `hospital.createDepartment` | POST | `/hospitals/{hospitalId}/departments` | HOSPITAL_ADMIN | [CreateDepartmentRequest](#createdepartmentrequest) | [DepartmentDto](#departmentdto) | Creates a department. |
-| `hospital.appointHead` | PUT | `/hospitals/{hospitalId}/departments/{departmentId}/head` | HOSPITAL_ADMIN | [AppointHeadRequest](#appointheadrequest) | [DepartmentDto](#departmentdto) | Appoints or changes the department head; grants DEPT_HEAD to the new head and removes it from the old one if they head nothing else. |
-| `hospital.listDesks` | GET | `/hospitals/{hospitalId}/desks` | HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [ReceptionDeskDto](#receptiondeskdto)[] | Lists reception desks with the departments they serve. |
-| `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | HOSPITAL_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk with no department links (department heads add them). |
-| `hospital.updateDesk` | PUT | `/hospitals/{hospitalId}/desks/{deskId}` | HOSPITAL_ADMIN | [UpdateDeskRequest](#updatedeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Renames a reception desk. |
+| `hospital.get` | GET | `/hospitals/{hospitalId}` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [HospitalDto](#hospitaldto) | Gets a hospital. Staff: own hospitals only (403 TENANT_FORBIDDEN). |
+| `hospital.updateSettings` | PUT | `/hospitals/{hospitalId}/settings` | PLATFORM_ADMIN, CLIENT_ADMIN | [UpdateHospitalSettingsRequest](#updatehospitalsettingsrequest) | [HospitalDto](#hospitaldto) | Changes cancellation window and refund percent. |
+| `hospital.listDepartments` | GET | `/hospitals/{hospitalId}/departments` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [DepartmentDto](#departmentdto)[] | Lists the departments of a hospital. |
+| `hospital.createDepartment` | POST | `/hospitals/{hospitalId}/departments` | CLIENT_ADMIN | [CreateDepartmentRequest](#createdepartmentrequest) | [DepartmentDto](#departmentdto) | Creates a department. |
+| `hospital.appointHead` | PUT | `/hospitals/{hospitalId}/departments/{departmentId}/head` | CLIENT_ADMIN | [AppointHeadRequest](#appointheadrequest) | [DepartmentDto](#departmentdto) | Appoints or changes the department head; grants DEPT_HEAD to the new head and removes it from the old one if they head nothing else. |
+| `hospital.listDesks` | GET | `/hospitals/{hospitalId}/desks` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [ReceptionDeskDto](#receptiondeskdto)[] | Lists reception desks with the departments they serve. |
+| `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | CLIENT_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk with no department links (department heads add them). |
+| `hospital.updateDesk` | PUT | `/hospitals/{hospitalId}/desks/{deskId}` | CLIENT_ADMIN | [UpdateDeskRequest](#updatedeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Renames a reception desk. |
 | `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | DEPT_HEAD | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Department head sets which of their own departments the desk serves; links to departments they do not head stay unchanged, and trying to change them → 403 FORBIDDEN. |
-| `hospital.listStaff` | GET | `/hospitals/{hospitalId}/staff` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD | — | [StaffDto](#staffdto)[] | Lists the staff of a hospital. |
-| `hospital.createStaff` | POST | `/hospitals/{hospitalId}/staff` | HOSPITAL_ADMIN | [CreateStaffRequest](#createstaffrequest) | [CreateStaffResultDto](#createstaffresultdto) | Creates a staff user with roles in this hospital; for a doctor whose profile already has a login it attaches that login instead (created=false). |
-| `hospital.updateStaff` | PATCH | `/hospitals/{hospitalId}/staff/{userId}` | HOSPITAL_ADMIN | [UpdateStaffRequest](#updatestaffrequest) | [StaffDto](#staffdto) | Changes a staff member's name, roles or active flag. |
-| `hospital.assignDesks` | PUT | `/hospitals/{hospitalId}/staff/{userId}/desks` | HOSPITAL_ADMIN | [AssignDesksRequest](#assigndesksrequest) | [StaffDto](#staffdto) | Sets the desks a receptionist works at (several allowed). |
+| `hospital.listStaff` | GET | `/hospitals/{hospitalId}/staff` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD | — | [StaffDto](#staffdto)[] | Lists the staff of a hospital. |
+| `hospital.createStaff` | POST | `/hospitals/{hospitalId}/staff` | CLIENT_ADMIN | [CreateStaffRequest](#createstaffrequest) | [CreateStaffResultDto](#createstaffresultdto) | Creates a staff user with roles in this hospital; for a doctor whose profile already has a login it attaches that login instead (created=false). |
+| `hospital.updateStaff` | PATCH | `/hospitals/{hospitalId}/staff/{userId}` | CLIENT_ADMIN | [UpdateStaffRequest](#updatestaffrequest) | [StaffDto](#staffdto) | Changes a staff member's name, roles or active flag. |
+| `hospital.assignDesks` | PUT | `/hospitals/{hospitalId}/staff/{userId}/desks` | CLIENT_ADMIN | [AssignDesksRequest](#assigndesksrequest) | [StaffDto](#staffdto) | Sets the desks a receptionist works at (several allowed). |
 
 ### Doctors (`doctor`)
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `doctor.listForDepartment` | GET | `/departments/{departmentId}/doctors` | HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [DepartmentDoctorDto](#departmentdoctordto)[] | Lists the doctors of a department with their assignment there. |
-| `doctor.createProfile` | POST | `/departments/{departmentId}/doctors` | DEPT_HEAD | [CreateDoctorProfileRequest](#createdoctorprofilerequest) | [DepartmentDoctorDto](#departmentdoctordto) | Creates a DRAFT doctor profile and an inactive assignment in the department. Existing NMC number → 422 VALIDATION. |
-| `doctor.linkExisting` | POST | `/departments/{departmentId}/doctors/link` | DEPT_HEAD | [LinkDoctorRequest](#linkdoctorrequest) | [DepartmentDoctorDto](#departmentdoctordto) | Links an existing APPROVED profile to the department with an inactive assignment. |
+| `doctor.listForDepartment` | GET | `/departments/{departmentId}/doctors` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [DepartmentDoctorDto](#departmentdoctordto)[] | Lists the doctors of a department with their assignment there. |
+| `doctor.createProfile` | POST | `/departments/{departmentId}/doctors` | DEPT_HEAD | [CreateDoctorProfileRequest](#createdoctorprofilerequest) | [DepartmentDoctorDto](#departmentdoctordto) | Creates a doctor profile, a DRAFT approval at the department's hospital and an inactive assignment. Existing license number → 422 VALIDATION. |
+| `doctor.linkExisting` | POST | `/departments/{departmentId}/doctors/link` | DEPT_HEAD | [LinkDoctorRequest](#linkdoctorrequest) | [DepartmentDoctorDto](#departmentdoctordto) | Links an existing profile to the department with an inactive assignment; adds a DRAFT approval if the doctor has none at this hospital yet. |
 | `doctor.upsertAssignment` | PUT | `/departments/{departmentId}/doctors/{doctorProfileId}/assignment` | DEPT_HEAD | [UpsertAssignmentRequest](#upsertassignmentrequest) | [DoctorAssignmentDto](#doctorassignmentdto) | Sets fee, booking mode, weekly schedule and active flag; changes go live at once. |
-| `doctor.getProfile` | GET | `/doctor-profiles/{doctorProfileId}` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [DoctorProfileDto](#doctorprofiledto) | Gets a doctor profile. |
-| `doctor.findByNmc` | GET | `/doctor-profiles/by-nmc/{nmcNumber}` | DEPT_HEAD | — | [DoctorProfileDto](#doctorprofiledto) | Finds a profile by NMC number before linking; 404 NOT_FOUND if none. |
-| `doctor.updateProfile` | PUT | `/doctor-profiles/{doctorProfileId}` | DEPT_HEAD | [UpdateDoctorProfileRequest](#updatedoctorprofilerequest) | [DoctorProfileDto](#doctorprofiledto) | Edits a profile; changing name, NMC number, qualifications or photo sends an APPROVED profile back to PENDING. |
-| `doctor.submit` | POST | `/doctor-profiles/{doctorProfileId}/submit` | DEPT_HEAD | — | [DoctorProfileDto](#doctorprofiledto) | Submits a DRAFT or REJECTED profile for Karun approval (→ PENDING). |
-| `doctor.pendingQueue` | GET | `/doctor-profiles/pending` | PLATFORM_ADMIN | — | [DoctorReviewItemDto](#doctorreviewitemdto)[] | Profiles waiting for approval, oldest first. |
-| `doctor.listProfiles` | GET | `/doctor-profiles` | PLATFORM_ADMIN | [DoctorProfileQuery](#doctorprofilequery) | [PageResponse](#pageresponse)&lt;[DoctorProfileDto](#doctorprofiledto)&gt; | Lists all doctor profiles of any status (platform admin), by name; used to find approved or suspended doctors. |
-| `doctor.review` | POST | `/doctor-profiles/{doctorProfileId}/review` | PLATFORM_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorProfileDto](#doctorprofiledto) | Approves or rejects a PENDING profile, or suspends an APPROVED one. |
-| `doctor.listAssignments` | GET | `/doctor-profiles/{doctorProfileId}/assignments` | PLATFORM_ADMIN, HOSPITAL_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorAssignmentDto](#doctorassignmentdto)[] | All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital. |
-| `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | HOSPITAL_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
+| `doctor.getProfile` | GET | `/doctor-profiles/{doctorProfileId}` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [DoctorProfileDto](#doctorprofiledto) | Gets a doctor profile. |
+| `doctor.findByLicense` | GET | `/doctor-profiles/by-license/{licenseNumber}` | DEPT_HEAD | — | [DoctorProfileDto](#doctorprofiledto) | Finds a profile by license number before linking; 404 NOT_FOUND if none. |
+| `doctor.updateProfile` | PUT | `/doctor-profiles/{doctorProfileId}` | DEPT_HEAD | [UpdateDoctorProfileRequest](#updatedoctorprofilerequest) | [DoctorProfileDto](#doctorprofiledto) | Edits a profile; changing name, license number, qualifications or photo sends every hospital's APPROVED approval back to PENDING. |
+| `doctor.submit` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/submit` | DEPT_HEAD | — | [DoctorApprovalDto](#doctorapprovaldto) | Head of a department of this hospital submits a DRAFT or REJECTED doctor for the client admin's approval (→ PENDING at this hospital only). |
+| `doctor.hospitalDoctors` | GET | `/hospitals/{hospitalId}/doctors` | CLIENT_ADMIN | [HospitalDoctorQuery](#hospitaldoctorquery) | [HospitalDoctorDto](#hospitaldoctordto)[] | Client admin lists the doctors assigned to this hospital with their approval here; PENDING ones oldest first, the rest by name. |
+| `doctor.review` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/review` | CLIENT_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorApprovalDto](#doctorapprovaldto) | Client admin approves or rejects a PENDING doctor, suspends an APPROVED one or reinstates a SUSPENDED one, for this hospital only. |
+| `doctor.listAssignments` | GET | `/doctor-profiles/{doctorProfileId}/assignments` | CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorAssignmentDto](#doctorassignmentdto)[] | All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital. |
+| `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
 | `doctor.addLeave` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/leaves` | DEPT_HEAD | [AddLeaveRequest](#addleaverequest) | [DoctorLeaveDto](#doctorleavedto) | Adds a leave day at the hospital in the path (the head's hospital); slots on that day become unavailable. |
 | `doctor.removeLeave` | DELETE | `/doctor-leaves/{leaveId}` | DEPT_HEAD | — | [OkDto](#okdto) | Removes a leave day. |
 
@@ -110,7 +109,7 @@
 | `booking.createHold` | POST | `/holds` | PATIENT, RECEPTIONIST | [CreateHoldRequest](#createholdrequest) | [SlotHoldDto](#slotholddto) | Holds a slot for 5 minutes. Taken → 409 SLOT_TAKEN; doctor busy elsewhere → 409 DOCTOR_DOUBLE_BOOKED; non-approved doctor → 404 NOT_FOUND. |
 | `booking.releaseHold` | DELETE | `/holds/{holdId}` | PATIENT, RECEPTIONIST | — | [OkDto](#okdto) | Releases a hold early. |
 | `booking.confirm` | POST | `/appointments` | PATIENT, RECEPTIONIST | [ConfirmBookingRequest](#confirmbookingrequest) | [BookingResultDto](#bookingresultdto) | Confirms a hold: creates the appointment, invoice and payment, queues SMS + WhatsApp. Expired hold → 409 HOLD_EXPIRED. CASH is staff only. |
-| `booking.getAppointment` | GET | `/appointments/{appointmentId}` | PATIENT, HOSPITAL_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR | — | [AppointmentDto](#appointmentdto) | Gets an appointment (patients: own only). |
+| `booking.getAppointment` | GET | `/appointments/{appointmentId}` | PATIENT, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR | — | [AppointmentDto](#appointmentdto) | Gets an appointment (patients: own only). |
 | `booking.reschedule` | POST | `/appointments/{appointmentId}/reschedule` | PATIENT, RECEPTIONIST | [RescheduleRequest](#reschedulerequest) | [AppointmentDto](#appointmentdto) | Moves a BOOKED appointment to a newly held slot; payment carries over; notifies the patient. |
 | `booking.cancelPreview` | GET | `/appointments/{appointmentId}/cancel-preview` | PATIENT, RECEPTIONIST | — | [CancelPreviewDto](#cancelpreviewdto) | What cancelling now would refund under the hospital settings. |
 | `booking.cancel` | POST | `/appointments/{appointmentId}/cancel` | PATIENT, RECEPTIONIST | [CancelRequest](#cancelrequest) | [CancelResultDto](#cancelresultdto) | Cancels; refunds refundPercent of the paid amount if at least cancelBeforeHours before start; notifies the patient. |
@@ -118,7 +117,7 @@
 | `booking.setStatus` | PUT | `/appointments/{appointmentId}/status` | RECEPTIONIST, DOCTOR | [SetStatusRequest](#setstatusrequest) | [AppointmentDto](#appointmentdto) | Sets the status, e.g. NO_SHOW. |
 | `booking.myAppointments` | GET | `/me/appointments` | PATIENT | [MyAppointmentsQuery](#myappointmentsquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | The patient's own appointments across hospitals. |
 | `booking.deskAppointments` | GET | `/hospitals/{hospitalId}/desk-appointments` | RECEPTIONIST | [DeskAppointmentsQuery](#deskappointmentsquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | A day's appointments for the departments served by the receptionist's desks only. |
-| `booking.departmentAppointments` | GET | `/departments/{departmentId}/appointments` | HOSPITAL_ADMIN, DEPT_HEAD | [AppointmentQuery](#appointmentquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | Appointments of a department. |
+| `booking.departmentAppointments` | GET | `/departments/{departmentId}/appointments` | CLIENT_ADMIN, DEPT_HEAD | [AppointmentQuery](#appointmentquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | Appointments of a department. |
 | `booking.doctorAppointments` | GET | `/doctor-profiles/{doctorProfileId}/appointments` | DOCTOR, DEPT_HEAD | [AppointmentQuery](#appointmentquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | A doctor's appointments; the doctor sees all own hospitals. |
 | `booking.queue` | GET | `/assignments/{assignmentId}/queue` | RECEPTIONIST, DOCTOR | — | [QueueStateDto](#queuestatedto) | Today's live queue of an assignment. |
 | `booking.callNext` | POST | `/assignments/{assignmentId}/queue/next` | RECEPTIONIST, DOCTOR | — | [QueueStateDto](#queuestatedto) | Calls the next checked-in patient (token / start order) and returns the queue. |
@@ -127,10 +126,10 @@
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `billing.getInvoice` | GET | `/invoices/{invoiceId}` | PATIENT, HOSPITAL_ADMIN, RECEPTIONIST, PHARMACIST | — | [InvoiceDetailDto](#invoicedetaildto) | Invoice with payments and refunds (patients: own only). |
-| `billing.listInvoices` | GET | `/hospitals/{hospitalId}/invoices` | HOSPITAL_ADMIN, RECEPTIONIST, PHARMACIST | [InvoiceQuery](#invoicequery) | [PageResponse](#pageresponse)&lt;[InvoiceDto](#invoicedto)&gt; | Invoices of a hospital. |
+| `billing.getInvoice` | GET | `/invoices/{invoiceId}` | PATIENT, CLIENT_ADMIN, RECEPTIONIST, PHARMACIST | — | [InvoiceDetailDto](#invoicedetaildto) | Invoice with payments and refunds (patients: own only). |
+| `billing.listInvoices` | GET | `/hospitals/{hospitalId}/invoices` | CLIENT_ADMIN, RECEPTIONIST, PHARMACIST | [InvoiceQuery](#invoicequery) | [PageResponse](#pageresponse)&lt;[InvoiceDto](#invoicedto)&gt; | Invoices of a hospital. |
 | `billing.recordPayment` | POST | `/invoices/{invoiceId}/payments` | RECEPTIONIST, PHARMACIST | [RecordPaymentRequest](#recordpaymentrequest) | [InvoiceDetailDto](#invoicedetaildto) | Records a desk or counter payment, usually CASH. |
-| `billing.refund` | POST | `/invoices/{invoiceId}/refunds` | HOSPITAL_ADMIN, RECEPTIONIST | [RefundRequest](#refundrequest) | [InvoiceDetailDto](#invoicedetaildto) | Refunds part or all of a payment. |
+| `billing.refund` | POST | `/invoices/{invoiceId}/refunds` | CLIENT_ADMIN, RECEPTIONIST | [RefundRequest](#refundrequest) | [InvoiceDetailDto](#invoicedetaildto) | Refunds part or all of a payment. |
 
 ### Clinical records (`clinical`)
 
@@ -171,10 +170,10 @@
 
 | Id | Method | Path | Roles | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `admin.auditLog` | GET | `/hospitals/{hospitalId}/audit-logs` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [AuditQuery](#auditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Audit log of one hospital, newest first (hospital admin: own hospital only). |
+| `admin.auditLog` | GET | `/hospitals/{hospitalId}/audit-logs` | PLATFORM_ADMIN, CLIENT_ADMIN | [AuditQuery](#auditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Audit log of one hospital, newest first (client admin: own hospital only). |
 | `admin.platformAuditLog` | GET | `/audit-logs` | PLATFORM_ADMIN | [PlatformAuditQuery](#platformauditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Platform-wide audit log, newest first, including entries without a hospital (e.g. refused logins). |
 | `admin.notifications` | GET | `/notifications` | PLATFORM_ADMIN | [NotificationQuery](#notificationquery) | [PageResponse](#pageresponse)&lt;[NotificationDto](#notificationdto)&gt; | SMS / WhatsApp outbox, newest first. |
-| `admin.report` | GET | `/hospitals/{hospitalId}/reports` | PLATFORM_ADMIN, HOSPITAL_ADMIN | [ReportQuery](#reportquery) | [ReportDto](#reportdto) | Appointments by department and doctor, revenue by method and no-show rate for a period (hospital admin: own hospital only). |
+| `admin.report` | GET | `/hospitals/{hospitalId}/reports` | PLATFORM_ADMIN, CLIENT_ADMIN | [ReportQuery](#reportquery) | [ReportDto](#reportdto) | Appointments by department and doctor, revenue by method and no-show rate for a period (client admin: own hospital only). |
 | `admin.resetDemo` | POST | `/admin/reset-demo` | PLATFORM_ADMIN | — | [OkDto](#okdto) | Re-seeds the demo data (mock backend only; the Java backend may return 404). |
 
 ### Patients (`patients`)
@@ -197,8 +196,29 @@
 | <a id="isoinstant"></a>`IsoInstant` | `string` | UTC instant as an ISO-8601 string, e.g. `2026-12-07T04:15:00.000Z`. |
 | <a id="isodate"></a>`IsoDate` | `string` | Calendar date as `YYYY-MM-DD` (AD). Unless stated otherwise it is a Nepal local date. |
 | <a id="localtime"></a>`LocalTime` | `string` | Nepal local wall-clock time as `HH:mm` (24 h, UTC+05:45). |
-| <a id="role"></a>`Role` | `'PLATFORM_ADMIN' \| 'HOSPITAL_ADMIN' \| 'DEPT_HEAD' \| 'RECEPTIONIST' \| 'DOCTOR' \| 'PHARMACIST' \| 'PATIENT'` | The seven roles of the platform (spec §2). A staff user holds roles per hospital. |
+| <a id="role"></a>`Role` | `'PLATFORM_ADMIN' \| 'CLIENT_ADMIN' \| 'DEPT_HEAD' \| 'RECEPTIONIST' \| 'DOCTOR' \| 'PHARMACIST' \| 'PATIENT'` | The seven roles of the platform (spec §2). A staff user holds roles per hospital. |
 | <a id="errorcode"></a>`ErrorCode` | `'SLOT_TAKEN' \| 'HOLD_EXPIRED' \| 'DOCTOR_DOUBLE_BOOKED' \| 'TENANT_FORBIDDEN' \| 'PRESCRIPTION_REQUIRED' \| 'DEVICE_NOT_REGISTERED' \| 'DEVICE_BLOCKED' \| 'VALIDATION' \| 'NOT_FOUND' \| 'UNAUTHENTICATED' \| 'FORBIDDEN' \| 'NOT_IMPLEMENTED'` | Machine-readable error codes (spec §3). `NOT_IMPLEMENTED` is only produced by the mock backend. |
+
+#### AddressDto
+
+A full postal address.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `country` | string | required | Country, e.g. Nepal. |
+| `state` | string | required | State or province, e.g. Bagmati Province. |
+| `city` | string | required | City or municipality, e.g. Kathmandu. |
+| `street` | string | required | Street, tole and ward, e.g. "Maharajgunj Road, Ward 3". |
+
+#### ContactPersonDto
+
+A person to contact about a hospital (administrative contact).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | required | Full name. |
+| `phone` | string | required | Mobile or landline number. |
+| `email` | string | required | Email address. |
 
 #### PageRequest
 
@@ -375,7 +395,7 @@ Filters for the device list of one hospital.
 
 #### DeviceChangeRequestDto
 
-Request, raised by a hospital admin for a staff member, to move that member's login to a new device; reviewed by the platform admin.
+Request, raised by a client admin for a staff member, to move that member's login to a new device; reviewed by the platform admin.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -393,7 +413,7 @@ Request, raised by a hospital admin for a staff member, to move that member's lo
 
 #### CreateDeviceChangeRequest
 
-Hospital admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device.
+Client admin asks, on behalf of a staff member (who may have lost their device), to move that member's login to a new device.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -431,9 +451,10 @@ A hospital (tenant).
 | `id` | string | required | Hospital id. |
 | `code` | string | required | Short unique code, e.g. `BIR`; used in appointment refs. |
 | `name` | string | required | Hospital name. |
-| `city` | string | required | City, e.g. Kathmandu. |
-| `address` | string | required | Street address. |
-| `phone` | string | required | Contact phone. |
+| `address` | [AddressDto](#addressdto) | required | Full address; `address.city` is what patients filter by. |
+| `phone` | string | required | Main phone. |
+| `primaryContact` | [ContactPersonDto](#contactpersondto) | required | Main administrative contact person. |
+| `secondaryContact` | [ContactPersonDto](#contactpersondto) | optional | Second administrative contact person, when given. |
 | `active` | boolean | required | Inactive hospitals are hidden from patients and cannot take bookings. |
 | `settings` | [HospitalSettingsDto](#hospitalsettingsdto) | required | Booking, cancellation and refund settings. |
 
@@ -449,18 +470,20 @@ Per-hospital booking rules (spec §3 rules 3 and 6).
 
 #### CreateHospitalRequest
 
-Creates a hospital together with its first hospital admin user.
+Creates a hospital together with its first client admin user.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `code` | string | required | Short unique code. |
 | `name` | string | required | Hospital name. |
-| `city` | string | required | City. |
-| `address` | string | required | Street address. |
-| `phone` | string | required | Contact phone. |
+| `address` | [AddressDto](#addressdto) | required | Full address; every part is required. |
+| `phone` | string | required | Main phone. |
+| `primaryContact` | [ContactPersonDto](#contactpersondto) | required | Main administrative contact person (name, phone and email required). |
+| `secondaryContact` | [ContactPersonDto](#contactpersondto) | optional | Second administrative contact person; optional, but when given name, phone and email are required. |
 | `settings` | [UpdateHospitalSettingsRequest](#updatehospitalsettingsrequest) | optional | Initial settings; defaults are 24 h, 100 %, 5 min. |
-| `adminName` | string | required | Name of the hospital admin user to create. |
-| `adminUsername` | string | required | Username of the hospital admin user to create. |
+| `adminName` | string | required | Name of the client admin user to create. |
+| `adminUsername` | string | required | Username of the client admin user to create. |
+| `adminEmail` | string | required | Email of the client admin user to create; required. |
 
 #### CreateHospitalResultDto
 
@@ -469,7 +492,7 @@ Result of creating a hospital.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `hospital` | [HospitalDto](#hospitaldto) | required | The new hospital. |
-| `admin` | [StaffDto](#staffdto) | required | The new hospital admin. |
+| `admin` | [StaffDto](#staffdto) | required | The new client admin. |
 | `initialPassword` | string | required | One-time initial password for the admin; shown once. |
 
 #### UpdateHospitalSettingsRequest
@@ -556,7 +579,9 @@ A staff member of one hospital.
 | `roles` | [Role](#role)[] | required | Roles in this hospital. |
 | `deskIds` | string[] | required | Reception desks the user works at. |
 | `active` | boolean | required | Inactive staff cannot log in. |
+| `email` | string | required | Email address; required for every staff login. |
 | `phone` | string | optional | Mobile number. |
+| `address` | [AddressDto](#addressdto) | optional | Home address. |
 | `doctorProfileId` | string | optional | Doctor profile, for users with the `DOCTOR` role. |
 
 #### CreateStaffRequest
@@ -569,7 +594,9 @@ Creates a staff user in a hospital. For a `DOCTOR` whose profile already has a l
 | `username` | string | required | Login username; unique platform-wide (ignored when attaching an existing doctor login). |
 | `password` | string | required | Initial password (ignored when attaching an existing doctor login). |
 | `roles` | [Role](#role)[] | required | Roles in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). |
+| `email` | string | required | Email address; required and unique platform-wide (ignored when attaching an existing doctor login). |
 | `phone` | string | optional | Mobile number. |
+| `address` | [AddressDto](#addressdto) | required | Home address; every part is required (ignored when attaching an existing doctor login). |
 | `deskIds` | string[] | optional | Reception desks, for receptionists. |
 | `doctorProfileId` | string | optional | Doctor profile this login belongs to; required with the `DOCTOR` role (the only way to create a doctor login). |
 
@@ -584,11 +611,14 @@ Result of creating a staff login.
 
 #### UpdateStaffRequest
 
-Changes a staff member's name, roles or active flag.
+Changes a staff member's details, roles or active flag. Name, email, phone and address belong to the login, so they change in every hospital the person works at.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | optional | New display name. |
+| `email` | string | optional | New email address (unique platform-wide). |
+| `phone` | string | optional | New mobile number; an empty string removes it. |
+| `address` | [AddressDto](#addressdto) | optional | New home address; every part is required. |
 | `roles` | [Role](#role)[] | optional | New roles in this hospital. |
 | `active` | boolean | optional | Activates or deactivates the user. |
 
@@ -604,26 +634,24 @@ Sets the reception desks a receptionist works at (several allowed).
 
 | Type | Definition | Description |
 |---|---|---|
-| <a id="doctorprofilestatus"></a>`DoctorProfileStatus` | `'DRAFT' \| 'PENDING' \| 'APPROVED' \| 'REJECTED' \| 'SUSPENDED'` | Doctor profile status flow (spec §3 rule 14). |
+| <a id="doctorapprovalstatus"></a>`DoctorApprovalStatus` | `'DRAFT' \| 'PENDING' \| 'APPROVED' \| 'REJECTED' \| 'SUSPENDED'` | Approval of a doctor at one hospital (spec §3 rule 14, per hospital): DRAFT → PENDING → APPROVED or REJECTED; APPROVED ↔ SUSPENDED. |
 | <a id="doctortier"></a>`DoctorTier` | `'STANDARD' \| 'PREMIUM'` | Listing tier; only stored in Phase 1, no paid placement. |
 | <a id="bookingmode"></a>`BookingMode` | `'SLOT' \| 'TOKEN'` | How patients book an assignment: fixed time slots or a queue token within a session. |
 | <a id="weekday"></a>`Weekday` | `'MONDAY' \| 'TUESDAY' \| 'WEDNESDAY' \| 'THURSDAY' \| 'FRIDAY' \| 'SATURDAY' \| 'SUNDAY'` | Day of week, same names as `java.time.DayOfWeek`. |
-| <a id="doctorreviewdecision"></a>`DoctorReviewDecision` | `'APPROVE' \| 'REJECT' \| 'SUSPEND'` | Platform admin decision on a doctor profile. |
+| <a id="doctorreviewdecision"></a>`DoctorReviewDecision` | `'APPROVE' \| 'REJECT' \| 'SUSPEND'` | Client admin decision on a doctor at their hospital. |
 
 #### DoctorProfileDto
 
-A doctor's platform-wide profile (one per NMC number).
+A doctor's platform-wide profile (one per license number).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `id` | string | required | Profile id. |
 | `name` | string | required | Full name, e.g. "Dr. Sita Sharma". |
 | `photoUrl` | string | optional | Photo URL. |
-| `nmcNumber` | string | required | Nepal Medical Council registration number; unique. |
+| `licenseNumber` | string | required | Professional license number (e.g. medical council registration); unique. |
 | `qualifications` | string | required | Degrees, e.g. "MBBS, MD (Cardiology)". |
 | `specialty` | string | optional | Speciality shown in search, e.g. Cardiologist. |
-| `status` | [DoctorProfileStatus](#doctorprofilestatus) | required | Review status; only `APPROVED` profiles are searchable and bookable. |
-| `reviewNote` | string | optional | Reason given by the platform admin on reject or suspend. |
 | `tier` | [DoctorTier](#doctortier) | required | Listing tier. |
 | `premiumUntil` | [IsoInstant](#isoinstant) | optional | End of the premium period (UTC instant). |
 
@@ -634,59 +662,68 @@ Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | required | Full name. |
-| `nmcNumber` | string | required | NMC number; must not exist yet (use findByNmc + linkExisting otherwise). |
+| `licenseNumber` | string | required | License number; must not exist yet (use findByLicense + linkExisting otherwise). |
 | `qualifications` | string | required | Degrees. |
 | `specialty` | string | optional | Speciality. |
 | `photoUrl` | string | optional | Photo URL. |
 
 #### UpdateDoctorProfileRequest
 
-Edits a doctor profile. Changing name, NMC number, qualifications or photo sends an approved profile back to `PENDING`.
+Edits a doctor profile. Changing name, license number, qualifications or photo sends every hospital's `APPROVED` approval back to `PENDING`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | required | Full name. |
-| `nmcNumber` | string | required | NMC number. |
+| `licenseNumber` | string | required | License number. |
 | `qualifications` | string | required | Degrees. |
 | `specialty` | string | optional | Speciality. |
 | `photoUrl` | string | optional | Photo URL. |
 
 #### LinkDoctorRequest
 
-Links an existing approved doctor profile to a department (creates an inactive assignment).
+Links an existing doctor profile to a department (creates an inactive assignment, and a `DRAFT` approval if the doctor has none at this hospital yet).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `doctorProfileId` | string | required | Existing doctor profile id (found by NMC number). |
+| `doctorProfileId` | string | required | Existing doctor profile id (found by license number). |
+
+#### DoctorApprovalDto
+
+A doctor's approval at one hospital. Only a doctor `APPROVED` at a hospital can be booked or given a login there.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `doctorProfileId` | string | required | Doctor profile id. |
+| `hospitalId` | string | required | Hospital id. |
+| `status` | [DoctorApprovalStatus](#doctorapprovalstatus) | required | Approval status at this hospital. |
+| `reviewNote` | string | optional | Reason given by the client admin on reject or suspend. |
 
 #### ReviewDoctorRequest
 
-Platform admin review of a doctor profile.
+Client admin review of a doctor at their hospital.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `decision` | [DoctorReviewDecision](#doctorreviewdecision) | required | Approve, reject (needs note) or suspend an approved profile. |
+| `decision` | [DoctorReviewDecision](#doctorreviewdecision) | required | Approve (a pending or suspended doctor), reject (pending; needs note) or suspend (approved). |
 | `note` | string | optional | Reason, required for `REJECT` and `SUSPEND`. |
 
-#### DoctorProfileQuery
+#### HospitalDoctorQuery
 
-Filters for the platform admin's list of all doctor profiles.
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `status` | [DoctorProfileStatus](#doctorprofilestatus) | optional | Only this review status. |
-| `q` | string | optional | Part of the name or NMC number (case-insensitive). |
-| `page` | number | optional | Zero-based page index. |
-| `size` | number | optional | Page size. |
-
-#### DoctorReviewItemDto
-
-A profile waiting in the approval queue, with where it is assigned.
+Filters for the client admin's list of the hospital's doctors.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `profile` | [DoctorProfileDto](#doctorprofiledto) | required | The profile (status `PENDING`). |
-| `assignments` | [DoctorAssignmentDto](#doctorassignmentdto)[] | required | Its assignments, to show which hospitals and departments submitted it. |
+| `status` | [DoctorApprovalStatus](#doctorapprovalstatus) | optional | Only this approval status. |
+
+#### HospitalDoctorDto
+
+A doctor of the hospital as the client admin sees it: profile, approval here, and assignments here.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `profile` | [DoctorProfileDto](#doctorprofiledto) | required | The profile. |
+| `approval` | [DoctorApprovalDto](#doctorapprovaldto) | required | Approval at this hospital. |
+| `assignments` | [DoctorAssignmentDto](#doctorassignmentdto)[] | required | Assignments at this hospital, to show which departments the doctor is in. |
 
 #### DoctorAssignmentDto
 
@@ -705,11 +742,12 @@ A doctor working in one department of one hospital, with fee, mode and weekly sc
 
 #### DepartmentDoctorDto
 
-A doctor in a department: profile plus the department's assignment.
+A doctor in a department: profile, approval at the department's hospital, and the department's assignment.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `profile` | [DoctorProfileDto](#doctorprofiledto) | required | Doctor profile. |
+| `approval` | [DoctorApprovalDto](#doctorapprovaldto) | required | Approval at the department's hospital. |
 | `assignment` | [DoctorAssignmentDto](#doctorassignmentdto) | required | Assignment in this department. |
 
 #### UpsertAssignmentRequest
@@ -721,7 +759,7 @@ Creates or replaces the doctor's assignment in a department. Fee and schedule ch
 | `feePaisa` | [MoneyPaisa](#moneypaisa) | required | Consultation fee in paisa. |
 | `mode` | [BookingMode](#bookingmode) | required | Booking mode. |
 | `schedule` | [WeeklyScheduleDto](#weeklyscheduledto) | required | Weekly working sessions. |
-| `active` | boolean | required | Whether the assignment is bookable (needs an `APPROVED` profile). |
+| `active` | boolean | required | Whether the assignment is bookable (also needs the doctor `APPROVED` at this hospital). |
 
 #### WeeklyScheduleDto
 
@@ -1152,6 +1190,7 @@ A patient; one account across all hospitals. A hospital may read a patient by id
 | `phone` | string | required | Mobile number; unique. |
 | `dob` | [IsoDate](#isodate) | optional | Date of birth (AD). |
 | `gender` | [Gender](#gender) | optional | Gender. |
+| `address` | [AddressDto](#addressdto) | optional | Home address; optional, but when given every part is required. |
 
 #### CreatePatientRequest
 
@@ -1163,6 +1202,7 @@ Registers a patient at a desk (walk-in or phone booking).
 | `phone` | string | required | Mobile number; must not exist yet. |
 | `dob` | [IsoDate](#isodate) | optional | Date of birth (AD). |
 | `gender` | [Gender](#gender) | optional | Gender. |
+| `address` | [AddressDto](#addressdto) | optional | Home address; optional, but when given every part is required. |
 
 #### UpdatePatientRequest
 
@@ -1173,6 +1213,7 @@ Patient edits their own details.
 | `name` | string | required | Full name. |
 | `dob` | [IsoDate](#isodate) | optional | Date of birth (AD). |
 | `gender` | [Gender](#gender) | optional | Gender. |
+| `address` | [AddressDto](#addressdto) | optional | Home address; optional, but when given every part is required. |
 
 #### PatientSearchQuery
 

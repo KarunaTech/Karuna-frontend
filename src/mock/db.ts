@@ -1,7 +1,8 @@
 // In-browser database of the mock backend: one array per entity, persisted as JSON in localStorage
-// (`karun_db_v1`). Node (Vitest) falls back to memory. `withDb` re-reads the store on every call, so two
+// (`karun_db_v2`). Node (Vitest) falls back to memory. `withDb` re-reads the store on every call, so two
 // tabs stay consistent; every read hands out a fresh copy, so a failed handler never leaves partial writes.
 import type {
+  AddressDto,
   AppointmentDto,
   AuditLogDto,
   ClinicalNoteDto,
@@ -64,7 +65,10 @@ export interface MockUser {
   /** Plain text on purpose: this is a demo backend. */
   password?: string;
   phone?: string;
+  /** Required for staff. */
   email?: string;
+  /** Staff home address. */
+  address?: AddressDto;
   kind: UserKind;
   /** Roles not tied to a hospital: `PLATFORM_ADMIN`, `PATIENT`. */
   globalRoles: Role[];
