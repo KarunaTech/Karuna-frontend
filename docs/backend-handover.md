@@ -1,4 +1,4 @@
-# Karun Phase 1 - Backend handover (Java / Spring Boot)
+# Karuna Phase 1 - Backend handover (Java / Spring Boot)
 
 Audience: the backend team. The frontend runs today against an in-browser mock backend. The mock is the
 executable reference for the rules below: each rule names the mock handler file and function to read.
@@ -10,7 +10,6 @@ Implement the HTTP contract 1:1 and the frontend switches over with two env vars
 | `src/dto/*.ts` | The DTOs, with field comments. Each interface maps to one Java class/record. |
 | `src/mock/handlers/*.ts` | Reference logic, one file per module. Handler keys are endpoint ids (`booking.confirm`). |
 | `src/mock/ctx.ts` | Shared guards: `defineHandler` (role check from the registry), `requireRoleIn`, `requireHospital`, `refuse`. |
-| `docs/superpowers/specs/2026-12-07-karun-frontend-design.md` | Product spec: decisions, roles, the 14 rules. |
 
 Every mock handler is one "load, check, mutate, save" step: if it throws, nothing is saved. The exception is
 `refuse(...)` in `src/mock/ctx.ts`, which keeps the writes made so far (an audit row, a pruned hold) and then fails.
@@ -25,7 +24,7 @@ Build-time variables (`NEXT_PUBLIC_*` is inlined into the bundle: rebuild after 
 | Variable | Value | Effect |
 |---|---|---|
 | `NEXT_PUBLIC_API_MODE` | `mock` (default) or `http` | `http` sends every call with `fetch` to the backend. |
-| `NEXT_PUBLIC_API_URL` | e.g. `https://api.karun.example` (default `http://localhost:8080`) | Base URL **without** `/api/v1`. Requests go to `{NEXT_PUBLIC_API_URL}/api/v1{path}`. |
+| `NEXT_PUBLIC_API_URL` | e.g. `https://api.karuna.example` (default `http://localhost:8080`) | Base URL **without** `/api/v1`. Requests go to `{NEXT_PUBLIC_API_URL}/api/v1{path}`. |
 
 Code: `src/api/client.ts` (transport choice), `src/api/http.ts` (URL, headers, error mapping).
 

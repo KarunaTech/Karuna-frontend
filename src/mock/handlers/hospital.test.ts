@@ -286,7 +286,7 @@ describe('addresses, contacts and email', () => {
     expect(Object.keys(missing).sort()).toEqual(['address.city', 'address.state', 'address.street', 'adminEmail', 'primaryContact.email', 'primaryContact.name', 'primaryContact.phone']);
     // a half-filled secondary contact is checked; a blank one is dropped
     expect(Object.keys(await fields({ ...NEW_HOSPITAL, secondaryContact: { name: 'Hari', phone: '', email: '' } })).sort()).toEqual(['secondaryContact.email', 'secondaryContact.phone']);
-    expect(Object.keys(await fields({ ...NEW_HOSPITAL, adminEmail: 'ktm.admin@karun.test' }))).toEqual(['adminEmail']); // already used
+    expect(Object.keys(await fields({ ...NEW_HOSPITAL, adminEmail: 'ktm.admin@karuna.test' }))).toEqual(['adminEmail']); // already used
     const r = await api.hospital.create({ ...NEW_HOSPITAL, secondaryContact: { name: '', phone: '', email: '' } });
     expect(r.hospital.address).toEqual(NEW_HOSPITAL.address);
     expect(r.hospital.primaryContact).toEqual(NEW_HOSPITAL.primaryContact);
@@ -300,7 +300,7 @@ describe('addresses, contacts and email', () => {
     await loginAs('ktm.admin');
     const h = await api.hospital.get({ hospitalId: hid('KTM') });
     expect(h.address).toMatchObject({ country: 'Nepal', state: 'Bagmati Province', city: 'Kathmandu' });
-    expect(h.primaryContact.email).toBe('ktm.admin@karun.test');
+    expect(h.primaryContact.email).toBe('ktm.admin@karuna.test');
     expect(h.secondaryContact?.name).toBeTruthy();
     expect((await api.hospital.listStaff({ hospitalId: hid('KTM') })).every((s) => s.email.includes('@'))).toBe(true);
   });
@@ -312,13 +312,13 @@ describe('addresses, contacts and email', () => {
     const fields = async (body: object) => (await errorOf(() => api.hospital.createStaff({ hospitalId: h }, body as typeof base))).fieldErrors ?? {};
     expect(Object.keys(await fields({ ...base, email: '' }))).toEqual(['email']);
     expect(Object.keys(await fields({ ...base, email: 'not-an-email' }))).toEqual(['email']);
-    expect(Object.keys(await fields({ ...base, email: 'KTM.Desk1@karun.test' }))).toEqual(['email']); // used, case-insensitive
+    expect(Object.keys(await fields({ ...base, email: 'KTM.Desk1@karuna.test' }))).toEqual(['email']); // used, case-insensitive
     expect(Object.keys(await fields({ ...base, address: { ...ADDR, city: '' } }))).toEqual(['address.city']);
     const made = (await api.hospital.createStaff({ hospitalId: h }, base)).staff;
     expect(made).toMatchObject({ email: 'new.desk@mail.test', address: ADDR });
     const edited = await api.hospital.updateStaff({ hospitalId: h, userId: made.id }, { email: 'desk.new@mail.test', phone: '9800000001', address: { ...ADDR, street: 'Ward 9' } });
     expect(edited).toMatchObject({ email: 'desk.new@mail.test', phone: '9800000001', address: { street: 'Ward 9' } });
-    expect((await errorOf(() => api.hospital.updateStaff({ hospitalId: h, userId: made.id }, { email: 'ktm.admin@karun.test' }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.updateStaff({ hospitalId: h, userId: made.id }, { email: 'ktm.admin@karuna.test' }))).code).toBe('VALIDATION');
     expect((await errorOf(() => api.hospital.updateStaff({ hospitalId: h, userId: made.id }, { address: { ...ADDR, country: '' } }))).code).toBe('VALIDATION');
     expect((await api.hospital.updateStaff({ hospitalId: h, userId: made.id }, { phone: '' })).phone).toBeUndefined();
   });

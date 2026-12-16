@@ -5,7 +5,7 @@ import type { Role } from '../dto/common';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-/** One endpoint of the Karun API (paths are relative to `/api/v1`). */
+/** One endpoint of the Karuna API (paths are relative to `/api/v1`). */
 export interface EndpointDef {
   /** `<module>.<operation>`; also the name of `api.<module>.<operation>` and of the mock handler. */
   id: string;

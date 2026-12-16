@@ -117,7 +117,7 @@ export const departmentId = (code: string, key: string) => `dep-${code.toLowerCa
 export const deskId = (code: string, n: number) => `desk-${code.toLowerCase()}-${n}`;
 export const userIdOf = (username: string) => `usr-${username.replace(/\./g, '-')}`;
 /** Demo email of a staff login. */
-export const emailOf = (username: string) => `${username}@karun.test`;
+export const emailOf = (username: string) => `${username}@karuna.test`;
 
 /** A demo home address in the city of the hospital with `code` (ward chosen from the username so it is stable). */
 export function homeAddressIn(code: string, username: string): AddressDto {
@@ -145,7 +145,7 @@ export function buildOrg(): Org {
     org.demo.push({ kind: 'STAFF', username, password: DEMO_PASSWORD, name, label });
   };
 
-  addStaff('platform', 'Karun Platform Admin', 'Platform admin', [], ['PLATFORM_ADMIN']);
+  addStaff('platform', 'Karuna Platform Admin', 'Platform admin', [], ['PLATFORM_ADMIN']);
 
   for (const o of ORGS) {
     const code = o.code.toLowerCase();
@@ -157,7 +157,7 @@ export function buildOrg(): Org {
       address: { country: 'Nepal', state: o.state, city: o.city, street: o.street },
       phone: o.phone,
       primaryContact: { name: o.admin, phone: o.phone, email: emailOf(`${o.code.toLowerCase()}.admin`) },
-      secondaryContact: { name: o.contact2.name, phone: o.contact2.phone, email: `${o.contact2.name.split(' ')[0].toLowerCase()}@${o.code.toLowerCase()}.karun.test` },
+      secondaryContact: { name: o.contact2.name, phone: o.contact2.phone, email: `${o.contact2.name.split(' ')[0].toLowerCase()}@${o.code.toLowerCase()}.karuna.test` },
       active: true,
       settings: { cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 },
     });

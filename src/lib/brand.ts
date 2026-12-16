@@ -1,1 +1,1 @@
-export const BRAND = 'Karun';
+export const BRAND = 'Karuna';
