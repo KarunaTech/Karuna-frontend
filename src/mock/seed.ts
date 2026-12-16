@@ -1,23 +1,27 @@
-// Seed data of the mock backend: Nepal hospitals, staff, doctors, pharmacy and patients.
-// Built once on first run (key `karun_db_v1`) and again after "Reset demo data".
+// Seed data of the mock backend: Nepal hospitals, staff, doctors, pharmacy and patients, plus (in the full demo
+// volume) generated patients and three weeks of activity. Built on first run and again after "Reset demo data".
 import type { MockDb } from './db';
 import { buildDoctors } from './seed/doctors';
-import { DEMO_PASSWORD, HOSPITAL_CODES, buildOrg } from './seed/org';
+import { buildActivity } from './seed/activity';
+import { DEMO_PASSWORD, buildOrg, hospitalCodes } from './seed/org';
 import type { DemoAccount } from './seed/org';
 import { buildPatients, PATIENT_ACCOUNTS } from './seed/patients';
 import { buildPharmacy } from './seed/pharmacy';
+import { seedVolume } from './seed/volume';
 
 export type { DemoAccount } from './seed/org';
 
 /** Mock SMS code of every patient login. */
 const DEMO_OTP = '123456';
 
-/** Accounts for the login screen: staff log in with `demo123`, patients with OTP `123456`. */
-export const DEMO_ACCOUNTS: DemoAccount[] = [
-  ...buildOrg().demo,
-  ...buildDoctors(new Date(0)).demo,
-  ...PATIENT_ACCOUNTS.map((p): DemoAccount => ({ kind: 'PATIENT', phone: p.phone, otp: DEMO_OTP, name: p.name, label: 'Patient' })),
-];
+/** Accounts of the current seed volume: staff log in with `demo123`, patients with OTP `123456`. */
+export function demoAccounts(): DemoAccount[] {
+  return [
+    ...buildOrg().demo,
+    ...buildDoctors(new Date(0)).demo,
+    ...PATIENT_ACCOUNTS.map((p): DemoAccount => ({ kind: 'PATIENT', phone: p.phone, otp: DEMO_OTP, name: p.name, label: 'Patient' })),
+  ];
+}
 
 export { DEMO_PASSWORD };
 
@@ -29,7 +33,7 @@ export { DEMO_PASSWORD };
 export function buildSeed(now: Date, browserDeviceId: string): MockDb {
   const org = buildOrg();
   const doctors = buildDoctors(now);
-  const pharmacy = buildPharmacy(now, HOSPITAL_CODES);
+  const pharmacy = buildPharmacy(now, hospitalCodes());
   const patients = buildPatients(now, {
     hospitals: org.hospitals,
     departments: org.departments,
@@ -39,7 +43,21 @@ export function buildSeed(now: Date, browserDeviceId: string): MockDb {
   });
 
   const memberships = [...org.memberships, ...doctors.memberships];
-  const users = [...org.users, ...doctors.users, ...patients.users];
+  const extra = seedVolume() === 'demo'
+    ? buildActivity(now, {
+      hospitals: org.hospitals,
+      departments: org.departments,
+      profiles: doctors.profiles,
+      approvals: doctors.approvals,
+      assignments: doctors.assignments,
+      memberships,
+      medicines: pharmacy.medicines,
+      labTests: pharmacy.labTests,
+      existing: patients.appointments,
+    })
+    : undefined;
+  const more = <K extends keyof NonNullable<typeof extra>>(k: K) => (extra ? extra[k] : []) as NonNullable<typeof extra>[K];
+  const users = [...org.users, ...doctors.users, ...patients.users, ...more('users')];
   const registeredAt = now.toISOString();
   const platformIds = org.users.filter((u) => u.globalPositions.includes('PLATFORM_ADMIN')).map((u) => u.id);
   const devices = org.hospitals.map((h, i) => ({
@@ -60,26 +78,26 @@ export function buildSeed(now: Date, browserDeviceId: string): MockDb {
     doctorProfiles: doctors.profiles,
     doctorApprovals: doctors.approvals,
     assignments: doctors.assignments,
-    leaves: [],
-    patients: patients.patients,
-    appointments: patients.appointments,
-    invoices: patients.invoices,
-    payments: patients.payments,
-    refunds: [],
-    visits: patients.visits,
-    vitals: patients.vitals,
-    notes: patients.notes,
-    diagnoses: patients.diagnoses,
-    prescriptions: patients.prescriptions,
-    labOrders: patients.labOrders,
-    consents: patients.consents,
+    leaves: more('leaves'),
+    patients: [...patients.patients, ...more('patients')],
+    appointments: [...patients.appointments, ...more('appointments')],
+    invoices: [...patients.invoices, ...more('invoices')],
+    payments: [...patients.payments, ...more('payments')],
+    refunds: more('refunds'),
+    visits: [...patients.visits, ...more('visits')],
+    vitals: [...patients.vitals, ...more('vitals')],
+    notes: [...patients.notes, ...more('notes')],
+    diagnoses: [...patients.diagnoses, ...more('diagnoses')],
+    prescriptions: [...patients.prescriptions, ...more('prescriptions')],
+    labOrders: [...patients.labOrders, ...more('labOrders')],
+    consents: [...patients.consents, ...more('consents')],
     medicines: pharmacy.medicines,
     batches: pharmacy.batches,
     movements: pharmacy.movements,
-    medicineOrders: patients.medicineOrders,
+    medicineOrders: [...patients.medicineOrders, ...more('medicineOrders')],
     labTests: pharmacy.labTests,
-    notifications: [],
-    auditLogs: [],
+    notifications: more('notifications'),
+    auditLogs: more('auditLogs'),
     devices,
     deviceChangeRequests: [],
     sessions: [],

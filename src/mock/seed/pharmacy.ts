@@ -80,7 +80,7 @@ export function buildPharmacy(now: Date, codes: string[]): Pharmacy {
       if (name === 'Amoxicillin') addBatch(id, 'AMX-2401', addDays(now, -20), 40, n++); // already expired
     });
     for (const [tcode, name, price] of LAB_TESTS) {
-      out.labTests.push({ hospitalId: hid, code: tcode, name, pricePaisa: Math.round((price * PRICE_FACTOR[code]) / 1000) * 1000 });
+      out.labTests.push({ hospitalId: hid, code: tcode, name, pricePaisa: Math.round((price * (PRICE_FACTOR[code] ?? 1)) / 1000) * 1000 });
     }
   }
   return out;

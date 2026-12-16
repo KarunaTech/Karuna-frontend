@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api } from '@/api';
 import DeptPage from '@/components/department/DeptPage';
 import ErrorText from '@/components/ErrorText';
-import type { DepartmentDayDto, DepartmentDto, StatusCountsDto } from '@/dto';
+import type { DepartmentDayDto, DepartmentDto } from '@/dto';
 import { t } from '@/i18n';
 import { now } from '@/lib/clock';
 import { formatNpr } from '@/lib/money';
@@ -61,7 +61,6 @@ function DayChart({ days }: { days: DepartmentDayDto[] }) {
   );
 }
 
-const waiting = (c: StatusCountsDto) => c.booked + c.checkedIn;
 
 function Overview({ department }: { department: DepartmentDto }) {
   const today = nptToday(now());
@@ -82,11 +81,11 @@ function Overview({ department }: { department: DepartmentDto }) {
           <h3 className="list-title">{t('overview.today')}</h3>
           <div className="stats" id="overview-today">
             <div className="stat"><b data-kpi="today-total">{o.today.total}</b><span>{t('overview.kpi.total')}</span></div>
-            <div className="stat"><b data-kpi="today-waiting">{waiting(o.today)}</b><span>{t('overview.kpi.waiting')}</span></div>
+            <div className="stat"><b data-kpi="today-to-come">{o.today.booked}</b><span>{t('overview.kpi.toCome')}</span></div>
+            <div className="stat"><b data-kpi="today-waiting">{o.today.checkedIn}</b><span>{t('overview.kpi.waiting')}</span></div>
             <div className="stat"><b data-kpi="today-with-doctor">{o.today.inConsultation}</b><span>{t('overview.kpi.withDoctor')}</span></div>
             <div className="stat"><b data-kpi="today-completed">{o.today.completed}</b><span>{t('overview.kpi.completed')}</span></div>
-            <div className="stat"><b>{o.today.noShow}</b><span>{t('overview.kpi.noShow')}</span></div>
-            <div className="stat"><b>{o.today.cancelled}</b><span>{t('overview.kpi.cancelled')}</span></div>
+            <div className="stat"><b>{o.today.noShow + o.today.cancelled}</b><span>{t('overview.kpi.missed')}</span></div>
           </div>
 
           <div className="toolbar" style={{ justifyContent: 'space-between' }}>
@@ -131,7 +130,7 @@ function Overview({ department }: { department: DepartmentDto }) {
                   {o.byDoctor.map((d) => (
                     <tr key={d.doctorProfileId} data-overview-doctor={d.doctorProfileId}>
                       <td><b>{d.name}</b></td>
-                      <td>{d.today.total}{waiting(d.today) > 0 && <small className="muted"> · {t('overview.waitingN', { n: waiting(d.today) })}</small>}</td>
+                      <td>{d.today.total}{d.today.checkedIn > 0 && <small className="muted"> · {t('overview.waitingN', { n: d.today.checkedIn })}</small>}</td>
                       <td>{d.counts.total}</td>
                       <td>{d.counts.completed}</td>
                       <td>{d.counts.noShow}</td>

@@ -219,12 +219,12 @@ try {
   // 11a. The new-hospital form asks for a full address, two contacts and the client admin's email; a blank email is refused.
   await page.click('#new-hospital');
   const hf = (name, value) => page.fill(`#hospital-form input[name="${name}"]`, value);
-  await hf('code', 'BRT');
-  await hf('name', 'Biratnagar Smoke Hospital');
+  await hf('code', 'DHN');
+  await hf('name', 'Dhangadhi Smoke Hospital');
   await hf('phone', '021-123456');
   await page.selectOption('#hospital-form select[name=type]', 'GENERAL');
-  await hf('address.state', 'Koshi Province');
-  await hf('address.city', 'Biratnagar');
+  await hf('address.state', 'Sudurpashchim Province');
+  await hf('address.city', 'Dhangadhi');
   await hf('address.street', 'Main Road, Ward 7');
   await hf('primaryContact.name', 'Gita Rai');
   await hf('primaryContact.phone', '9852000001');
@@ -238,20 +238,20 @@ try {
   await hf('adminName', 'Gita Rai');
   await page.click('#hospital-create');
   await page.locator('#hospital-form input[name=adminEmail][aria-invalid=true]').waitFor({ timeout: 15000 });
-  await hf('adminEmail', 'brt.admin@brt.test');
+  await hf('adminEmail', 'dhn.admin@dhn.test');
   await page.click('#hospital-create');
-  await page.locator('#initial-credentials').getByText('brt.admin').waitFor({ timeout: 15000 });
+  await page.locator('#initial-credentials').getByText('dhn.admin@dhn.test').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: en['common.done'] }).click();
-  const brt = page.locator('[data-hospital="hos-brt"]');
-  for (const need of ['Main Road, Ward 7, Biratnagar, Koshi Province, Nepal', 'Gita Rai', 'Hari Rai', 'hari@brt.test']) await brt.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
+  const brt = page.locator('[data-hospital="hos-dhn"]');
+  for (const need of ['Main Road, Ward 7, Dhangadhi, Sudurpashchim Province, Nepal', 'Gita Rai', 'Hari Rai', 'hari@brt.test']) await brt.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
   await shots(page, 'platform-new-hospital');
   // The platform admin edits the hospital: new type and name, secondary contact removed.
   await brt.locator('[data-edit-hospital]').click();
-  await page.fill('#hospital-form input[name=name]', 'Biratnagar Smoke Clinic');
+  await page.fill('#hospital-form input[name=name]', 'Dhangadhi Smoke Clinic');
   await page.selectOption('#hospital-form select[name=type]', 'CLINIC');
   await page.click('#remove-secondary');
   await page.click('#hospital-create');
-  await brt.getByText('Biratnagar Smoke Clinic').waitFor({ timeout: 15000 });
+  await brt.getByText('Dhangadhi Smoke Clinic').waitFor({ timeout: 15000 });
   await brt.getByText(en['hospitalType.CLINIC'], { exact: true }).waitFor({ timeout: 15000 });
   if (await brt.getByText('Hari Rai').count()) throw new Error('removed secondary contact still shown');
   console.log('ok: platform creates a hospital (type, full address, two contacts, admin email) and edits it');
@@ -261,16 +261,15 @@ try {
   await page.goto(`${BASE}/hospital/doctors`);
   const pending = page.locator('[data-doctor="dp-khadka"]');
   await pending.waitFor({ timeout: 15000 });
-  for (const need of ['12980', 'MBBS, MD (General Practice)', 'General Medicine']) {
-    await pending.getByText(need).first().waitFor({ timeout: 15000 }); // names load after the queue
-  }
+  for (const need of ['12980', 'General Physician']) await pending.getByText(need).first().waitFor({ timeout: 15000 });
+  await page.locator('#doctors-waiting').getByText('Dr. Binod Khadka').waitFor({ timeout: 15000 });
   await pending.locator('[data-reject]').click();
   await page.click('#review-submit');
   await page.getByText(en['doctors.noteRequired']).waitFor({ timeout: 5000 });
   await page.click('#review-cancel');
   await shots(page, 'hospital-doctors');
   await pending.locator('[data-approve]').click();
-  await pending.waitFor({ state: 'detached', timeout: 15000 });
+  await pending.locator('[data-approval="APPROVED"]').waitFor({ timeout: 15000 });
   await page.click('#logout');
   await page.goto(`${BASE}/doctors`);
   await page.fill('#f-q', 'Khadka');
@@ -394,14 +393,14 @@ try {
   await page.locator('#cancel-preview').getByText('55%').waitFor({ timeout: 15000 });
   console.log('ok: refundPercent change shows in the cancel preview');
 
-  // 15. Client admin pages load (desks read-only links, staff, devices, reports).
+  // 15. Client admin pages load (desk links, staff, devices, reports).
   await page.goto(`${BASE}/login`);
   await page.evaluate(() => sessionStorage.clear());
   await page.evaluate(() => localStorage.removeItem('karun_patient_token'));
   await staffLogin(page, 'ktm.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
   await page.goto(`${BASE}/hospital/desks`);
-  await page.getByText(en['desks.setByHead']).first().waitFor({ timeout: 15000 });
+  await page.locator('[data-desk="desk-ktm-1"] input[name=dept]').first().waitFor({ timeout: 15000 }); // links are editable here
   await shots(page, 'hospital-desks');
   await page.goto(`${BASE}/hospital/staff`);
   await page.getByText('Mina Rijal').waitFor({ timeout: 15000 });
@@ -434,10 +433,13 @@ try {
     await pg.locator('.slip').waitFor({ timeout: 15000 });
   };
 
-  // 16. Head creates a doctor (new license number), sets fee and schedule, submits; the client admin approves; patients find the doctor.
+  // 16. The client admin adds a doctor (new license number, approved at once) and sets fee and schedule; patients find the doctor.
+  // The head of that department sees the doctor but cannot change anything.
   await freshDemo(page);
-  await staffLogin(page, 'pkr.head.gm');
-  await page.waitForURL('**/department', { timeout: 30000 });
+  await staffLogin(page, 'pkr.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/doctors`);
+  await page.selectOption('#doctor-dept', 'dep-pkr-gm');
   await page.click('#new-doctor');
   await page.fill('#license-form input[name=license]', '99999');
   await page.click('#license-find');
@@ -454,24 +456,24 @@ try {
   await page.check('#schedule-form input[name=active]');
   await page.click('#schedule-save');
   await page.getByText(en['schedule.saved']).first().waitFor({ timeout: 15000 });
-  await mine.locator('[data-submit]').click();
-  await mine.locator('[data-profile-status]', { hasText: en['dprofile.PENDING'] }).waitFor({ timeout: 15000 });
-  await shots(page, 'department');
+  await mine.locator('[data-approval="APPROVED"]').waitFor({ timeout: 15000 });
   await signOut(page);
-  await staffLogin(page, 'pkr.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
-  await page.goto(`${BASE}/hospital/doctors`);
-  await page.locator('[data-doctor]', { hasText: 'Dr. Smoke Test' }).locator('[data-approve]').click({ timeout: 15000 });
-  await page.locator('[data-doctor]', { hasText: 'Dr. Smoke Test' }).waitFor({ state: 'detached', timeout: 15000 });
-  await page.click('#logout');
+  await staffLogin(page, 'pkr.head.gm');
+  await page.waitForURL('**/department', { timeout: 30000 });
+  await page.locator('#overview-today [data-kpi="today-total"]').waitFor({ timeout: 15000 });
+  await shots(page, 'department');
+  await page.goto(`${BASE}/department/doctors`);
+  await page.locator('[data-doctor-row]', { hasText: 'Dr. Smoke Test' }).waitFor({ timeout: 15000 });
+  if (await page.locator('#new-doctor, [data-edit], [data-schedule]').count()) throw new Error('a department head must not be able to change doctors');
+  await signOut(page);
   await page.goto(`${BASE}/doctors`);
   await page.fill('#f-q', 'Smoke');
   await page.click('#finder button[type=submit]');
   await page.locator('#f-results .doc-result').first().waitFor({ timeout: 15000 });
   if (!(await page.locator('#f-results').innerText()).includes('Dr. Smoke Test')) throw new Error('new doctor missing from patient search');
-  console.log('ok: head creates a doctor, client admin approves, patients can book them');
+  console.log('ok: client admin adds a doctor, the head sees it read-only, patients can book them');
 
-  // 17 + 18. A desk books a walk-in with cash and the invoice is PAID; the head then unlinks ENT from desk 1 and that desk no longer sees ENT.
+  // 17 + 18. A desk books a walk-in with cash and the invoice is PAID; the client admin then unlinks ENT from desk A and that desk's receptionist no longer sees ENT.
   await freshDemo(page);
   await staffLogin(page, 'pkr.desk1');
   await page.waitForURL('**/reception', { timeout: 30000 });
@@ -481,11 +483,11 @@ try {
   await page.locator('[data-invoice]', { hasText: 'Ramesh Koirala' }).getByText(en['invoice.PAID']).first().waitFor({ timeout: 15000 });
   console.log('ok: walk-in cash booking records the payment and the invoice is PAID');
   await page.goto(`${BASE}/reception`);
-  await page.locator('[data-appt]', { hasText: 'Dr. Nirmala Rai' }).waitFor({ timeout: 15000 });
+  await page.locator('[data-appt]', { hasText: 'Dr. Nirmala Rai' }).first().waitFor({ timeout: 15000 });
   await signOut(page);
-  await staffLogin(page, 'pkr.head.ent');
-  await page.waitForURL('**/department', { timeout: 30000 });
-  await page.goto(`${BASE}/department/desks`);
+  await staffLogin(page, 'pkr.admin');
+  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.goto(`${BASE}/hospital/desks`);
   const deskA = page.locator('[data-desk="desk-pkr-1"]');
   await deskA.waitFor({ timeout: 15000 });
   await deskA.locator('input[name=dept][value="dep-pkr-ent"]').uncheck();
@@ -494,8 +496,8 @@ try {
   await signOut(page);
   await staffLogin(page, 'pkr.desk1');
   await page.waitForURL('**/reception', { timeout: 30000 });
-  await page.getByText(en['reception.noneToday']).waitFor({ timeout: 15000 });
-  if ((await page.locator('[data-appt]').count()) !== 0) throw new Error('desk 1 still lists ENT appointments');
+  await page.locator('[data-appt]').first().waitFor({ timeout: 15000 }); // General Medicine and Pediatrics stay
+  for (const ent of ['Dr. Nirmala Rai', 'Dr. Smriti Gautam']) if (await page.locator('[data-appt]', { hasText: ent }).count()) throw new Error('desk 1 still lists ENT appointments');
   console.log('ok: unlinking ENT hides its appointments from the desk-1 receptionist');
 
   // 19. Check-in, then call next moves the patient to "with doctor" on the live queue.
@@ -509,7 +511,12 @@ try {
   await page.goto(`${BASE}/reception/queue`);
   const queue = page.locator('[data-queue="as-rai-1"]');
   await queue.getByText('Ramesh Koirala').waitFor({ timeout: 15000 });
-  await queue.locator('[data-call-next]').click();
+  // Demo data may have patients checked in ahead of ours: call next until ours is with the doctor.
+  for (let i = 0; i < 25 && !(await queue.locator('[data-with-doctor]').getByText('Ramesh Koirala').count()); i++) {
+    if (await queue.locator('[data-call-next]').isDisabled()) break; // nobody left waiting: ours was just called
+    await queue.locator('[data-call-next]').click();
+    await page.waitForTimeout(600);
+  }
   await queue.locator('[data-with-doctor]').getByText('Ramesh Koirala').waitFor({ timeout: 15000 });
   await queue.locator('[data-with-doctor]').getByText(en['status.IN_CONSULTATION']).first().waitFor({ timeout: 15000 });
   await shots(page, 'reception-queue');
@@ -652,13 +659,14 @@ try {
   await signOut(page);
   await staffLogin(page, 'dr.rai');
   await page.waitForURL('**/doctor', { timeout: 30000 });
-  await page.locator('[data-hospital-group="hos-pkr"] [data-appt] [data-open-visit]').first().click({ timeout: 15000 });
+  await page.locator('[data-hospital-group="hos-pkr"] [data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-open-visit]').first().click({ timeout: 15000 });
   await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
   await page.click('#close-call-next');
   await page.locator('#visit-closed').waitFor({ timeout: 15000 });
-  await page.getByText(en['visit.closedNext'].replace('{name}', 'Ramesh Koirala')).first().waitFor({ timeout: 15000 });
+  // Demo data may have other patients waiting, so the next one called is not necessarily ours.
+  await page.getByText(en['visit.closedNext'].split('{name}')[0].trim()).first().waitFor({ timeout: 15000 });
   await page.goto(`${BASE}/doctor`);
-  await page.locator('[data-hospital-group="hos-pkr"]').getByText(en['status.IN_CONSULTATION']).waitFor({ timeout: 15000 });
+  await page.locator('[data-hospital-group="hos-pkr"]').getByText(en['status.IN_CONSULTATION']).first().waitFor({ timeout: 15000 });
   console.log('ok: close and call next completes the visit and calls the next patient');
 
   // 25. A doctor at two hospitals on one day (Monday: KTM mornings, LTP afternoons) sees two hospital groups; opening the LTP visit switches the session.

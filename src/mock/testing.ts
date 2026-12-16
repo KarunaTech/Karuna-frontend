@@ -3,9 +3,11 @@ import { api, setAuthToken, setDeviceIdProvider } from '../api/client';
 import { resetHandlers, setMockLatency } from './router';
 import { getDeviceId, loadDb, resetDb } from './db';
 import { registerMockHandlers } from './index';
+import { setSeedVolume } from './seed/volume';
 
 /** Fresh seeded database, all mock handlers registered, no latency, logged out. */
 export function setupMock(): void {
+  setSeedVolume('lean');
   setMockLatency(0);
   resetHandlers();
   registerMockHandlers();

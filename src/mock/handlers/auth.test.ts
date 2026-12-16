@@ -3,7 +3,7 @@ import { api, setAuthToken } from '../../api/client';
 import { registerHandlers } from '../router';
 import { defineHandler } from '../ctx';
 import { loadDb, withDb } from '../db';
-import { DEMO_ACCOUNTS } from '../seed';
+import { demoAccounts } from '../seed';
 import { errorOf, loginAs, setupMock } from '../testing';
 
 beforeEach(setupMock);
@@ -101,7 +101,7 @@ describe('auth.staffLogin', () => {
   });
 
   it('every demo account can log in (staff) from this browser', async () => {
-    for (const a of DEMO_ACCOUNTS.filter((x) => x.kind === 'STAFF')) {
+    for (const a of demoAccounts().filter((x) => x.kind === 'STAFF')) {
       const s = await loginAs(a.email!);
       expect(s.user.id).toBeTruthy();
     }

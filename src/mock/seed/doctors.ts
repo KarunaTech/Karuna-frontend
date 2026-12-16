@@ -3,6 +3,7 @@ import type { BookingMode, DoctorApprovalDto, DoctorApprovalStatus, DoctorAssign
 import type { MockMembership, MockUser } from '../db';
 import { DEMO_PASSWORD, departmentId, emailOf, homeAddressIn, hospitalId, userIdOf } from './org';
 import type { DemoAccount } from './org';
+import { seedVolume } from './volume';
 
 const SUN_FRI: Weekday[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
 const SUN_THU: Weekday[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'];
@@ -75,6 +76,48 @@ const DOCTORS: DoctorSpec[] = [
     assignments: [{ hospital: 'LTP', dept: 'derma', feePaisa: 60000, mode: 'SLOT', schedule: sched(MWF, slot('15:00', '17:00', 20)) }] },
 ];
 
+/** Extra doctors of the full demo data set (not used by unit tests). Two of them work at two hospitals. */
+const EXTRA_DOCTORS: DoctorSpec[] = [
+  { surname: 'yadav', name: 'Dr. Ravi Shankar Yadav', license: '6021', qualifications: 'MBBS, MD (Medicine), DM (Cardiology)', specialty: 'Cardiologist', status: 'APPROVED', premium: true,
+    assignments: [{ hospital: 'BRT', dept: 'cardio', feePaisa: 160000, mode: 'SLOT', schedule: sched(SUN_THU, slot('09:00', '13:00', 20)) }] },
+  { surname: 'jha', name: 'Dr. Anjana Jha', license: '7155', qualifications: 'MBBS, MD (Medicine), DM (Nephrology)', specialty: 'Nephrologist', status: 'APPROVED',
+    assignments: [{ hospital: 'BRT', dept: 'neph', feePaisa: 140000, mode: 'SLOT', schedule: sched(MWF, slot('10:00', '14:00', 20)) }] },
+  { surname: 'sah', name: 'Dr. Manoj Sah', license: '9318', qualifications: 'MBBS, MD (Internal Medicine)', specialty: 'General Physician', status: 'APPROVED',
+    assignments: [{ hospital: 'BRT', dept: 'gm', feePaisa: 50000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('09:00', '13:00', 30)) }] },
+  { surname: 'chaudhary', name: 'Dr. Priya Chaudhary', license: '11872', qualifications: 'MBBS, MD (Cardiology)', specialty: 'Cardiologist', status: 'APPROVED',
+    assignments: [
+      { hospital: 'BRT', dept: 'cardio', feePaisa: 120000, mode: 'TOKEN', schedule: sched(['MONDAY', 'WEDNESDAY'], token('14:00', '17:00', 20)) },
+      { hospital: 'KTM', dept: 'cardio', feePaisa: 130000, mode: 'SLOT', schedule: sched(['SUNDAY', 'THURSDAY'], slot('14:00', '17:00', 20)) },
+    ] },
+  { surname: 'pandey', name: 'Dr. Sushil Pandey', license: '8640', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'APPROVED',
+    assignments: [{ hospital: 'CTW', dept: 'peds', feePaisa: 70000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('09:00', '13:00', 30)) }] },
+  { surname: 'lamichhane', name: 'Dr. Sabita Lamichhane', license: '9907', qualifications: 'MBBS, MS (Obstetrics and Gynecology)', specialty: 'Gynecologist', status: 'APPROVED', premium: true,
+    assignments: [
+      { hospital: 'CTW', dept: 'obgyn', feePaisa: 90000, mode: 'SLOT', schedule: sched(SUN_THU, slot('10:00', '14:00', 20)) },
+      { hospital: 'LTP', dept: 'obgyn', feePaisa: 100000, mode: 'SLOT', schedule: sched(['FRIDAY'], slot('10:00', '13:00', 20)) },
+    ] },
+  { surname: 'ghimire', name: 'Dr. Nabin Ghimire', license: '10690', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
+    assignments: [{ hospital: 'CTW', dept: 'gm', feePaisa: 45000, mode: 'SLOT', schedule: sched(SUN_FRI, slot('09:00', '12:00', 15)) }] },
+  { surname: 'kc', name: 'Dr. Bishal KC', license: '12201', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician', status: 'APPROVED',
+    assignments: [{ hospital: 'BTL', dept: 'gm', feePaisa: 40000, mode: 'TOKEN', schedule: sched(SUN_FRI, token('08:00', '12:00', 30)) }] },
+  { surname: 'bista', name: 'Dr. Aakriti Bista', license: 'D-2310', qualifications: 'BDS, MDS (Conservative Dentistry)', specialty: 'Dentist', status: 'APPROVED',
+    assignments: [{ hospital: 'BTL', dept: 'dental', feePaisa: 60000, mode: 'SLOT', schedule: sched(SUN_THU, slot('10:00', '16:00', 30)) }] },
+  { surname: 'subedi', name: 'Dr. Ramesh Subedi', license: '8471', qualifications: 'MBBS, MS (Orthopedics)', specialty: 'Orthopedic Surgeon', status: 'APPROVED',
+    assignments: [{ hospital: 'KTM', dept: 'ortho', feePaisa: 110000, mode: 'SLOT', schedule: sched(STT, slot('09:00', '12:00', 20)) }] },
+  { surname: 'shakya', name: 'Dr. Niraj Shakya', license: '10115', qualifications: 'MBBS, MD (Dermatology)', specialty: 'Dermatologist', status: 'APPROVED',
+    assignments: [{ hospital: 'LTP', dept: 'derma', feePaisa: 80000, mode: 'SLOT', schedule: sched(['SUNDAY', 'TUESDAY', 'FRIDAY'], slot('14:00', '17:00', 20)) }] },
+  { surname: 'gautam', name: 'Dr. Smriti Gautam', license: '11533', qualifications: 'MBBS, MS (Otorhinolaryngology)', specialty: 'ENT Specialist', status: 'APPROVED',
+    assignments: [{ hospital: 'PKR', dept: 'ent', feePaisa: 75000, mode: 'TOKEN', schedule: sched(['TUESDAY', 'THURSDAY', 'FRIDAY'], token('09:00', '12:00', 20)) }] },
+  { surname: 'mahato', name: 'Dr. Rupesh Mahato', license: '13090', qualifications: 'MBBS, MD (Nephrology)', specialty: 'Nephrologist', status: 'PENDING',
+    assignments: [{ hospital: 'BRT', dept: 'neph', feePaisa: 110000, mode: 'SLOT', schedule: sched(TT, slot('14:00', '17:00', 20)), active: true }] },
+  { surname: 'oli', name: 'Dr. Kamal Oli', license: '9550', qualifications: 'MBBS, MD (Pediatrics)', specialty: 'Pediatrician', status: 'SUSPENDED',
+    reviewNote: 'Suspended while a patient complaint is reviewed.',
+    assignments: [{ hospital: 'CTW', dept: 'peds', feePaisa: 60000, mode: 'SLOT', schedule: sched(MWF, slot('14:00', '17:00', 15)) }] },
+];
+
+/** Doctors of the current seed volume. */
+const doctorSpecs = (): DoctorSpec[] => (seedVolume() === 'demo' ? [...DOCTORS, ...EXTRA_DOCTORS] : DOCTORS);
+
 export const profileId = (surname: string) => `dp-${surname}`;
 
 export interface Doctors {
@@ -88,7 +131,7 @@ export interface Doctors {
 
 export function buildDoctors(now: Date): Doctors {
   const out: Doctors = { profiles: [], approvals: [], assignments: [], users: [], memberships: [], demo: [] };
-  for (const d of DOCTORS) {
+  for (const d of doctorSpecs()) {
     const profile: DoctorProfileDto = {
       id: profileId(d.surname),
       name: d.name,
@@ -114,11 +157,11 @@ export function buildDoctors(now: Date): Doctors {
         feePaisa: a.feePaisa,
         mode: a.mode,
         schedule: a.schedule,
-        active: a.active ?? d.status === 'APPROVED',
+        active: a.active ?? (d.status === 'APPROVED' || d.status === 'SUSPENDED'),
       });
     });
 
-    if (d.status !== 'APPROVED') continue; // only approved doctors get a login
+    if (d.status !== 'APPROVED' && d.status !== 'SUSPENDED') continue; // only doctors who have been approved get a login
     const username = `dr.${d.surname}`;
     const id = userIdOf(username);
     out.users.push({ id, name: d.name, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(d.assignments[0].hospital, username), kind: 'STAFF', globalPositions: [], active: true });

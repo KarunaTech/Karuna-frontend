@@ -19,7 +19,7 @@ export function registerMockHandlers(): void {
 
 registerMockHandlers();
 
-export { DEMO_ACCOUNTS } from './seed';
+export { demoAccounts } from './seed';
 export type { DemoAccount } from './seed';
 export { getDeviceId, resetDb } from './db';
 export { mockTransport } from './router';

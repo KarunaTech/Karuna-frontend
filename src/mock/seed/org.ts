@@ -1,6 +1,7 @@
 // Seed: hospitals, departments, reception desks and the non-doctor staff (all in Nepal).
 import type { AddressDto, DepartmentDto, HospitalDto, HospitalType, ReceptionDeskDto } from '../../dto';
 import type { MockMembership, MockUser } from '../db';
+import { seedVolume } from './volume';
 
 export const DEMO_PASSWORD = 'demo123';
 
@@ -116,6 +117,86 @@ const ORGS: OrgSpec[] = [
   },
 ];
 
+/** Extra hospitals of the full demo data set (not used by unit tests). */
+const EXTRA_ORGS: OrgSpec[] = [
+  {
+    code: 'BRT',
+    name: 'Koshi Heart and Kidney Centre',
+    type: 'SUPER_SPECIALTY',
+    state: 'Koshi Province',
+    city: 'Biratnagar',
+    street: 'Main Road, Ward 8',
+    phone: '021-525252',
+    admin: 'Mohan Kumar Yadav',
+    contact2: { name: 'Pooja Sah', phone: '9801234504' },
+    pharmacist: 'Rekha Chaudhary',
+    depts: [
+      { key: 'cardio', name: 'Cardiology', head: 'Arjun Koirala' },
+      { key: 'neph', name: 'Nephrology', head: 'Sunil Jha' },
+      { key: 'gm', name: 'General Medicine', head: 'Mamata Rai' },
+    ],
+    desks: [
+      { name: 'Main OPD', depts: ['cardio', 'neph', 'gm'] },
+      { name: 'Dialysis Reception', depts: ['neph'] },
+    ],
+    receptionists: [
+      { name: 'Anil Mandal', desks: [0] },
+      { name: 'Sangita Karki', desks: [0, 1] },
+    ],
+  },
+  {
+    code: 'CTW',
+    name: 'Narayani Mother and Child Hospital',
+    type: 'SPECIALTY',
+    state: 'Bagmati Province',
+    city: 'Bharatpur',
+    street: 'Narayangadh Chowk, Ward 4',
+    phone: '056-523456',
+    admin: 'Kalpana Poudel',
+    contact2: { name: 'Ramesh Adhikari', phone: '9801234505' },
+    pharmacist: 'Bimala Thapa',
+    depts: [
+      { key: 'peds', name: 'Pediatrics', head: 'Hem Raj Pandey' },
+      { key: 'obgyn', name: 'Gynecology and Obstetrics', head: 'Sarita Gautam' },
+      { key: 'gm', name: 'General Medicine', head: 'Keshav Lamichhane' },
+    ],
+    desks: [
+      { name: 'Mother and Child Desk', depts: ['peds', 'obgyn'] },
+      { name: 'General OPD', depts: ['gm', 'peds'] },
+    ],
+    receptionists: [
+      { name: 'Nisha Shrestha', desks: [0] },
+      { name: 'Bikram Tharu', desks: [1] },
+    ],
+  },
+  {
+    code: 'BTL',
+    name: 'Butwal City Polyclinic',
+    type: 'CLINIC',
+    state: 'Lumbini Province',
+    city: 'Butwal',
+    street: 'Traffic Chowk, Ward 6',
+    phone: '071-540540',
+    admin: 'Dipendra Bhandari',
+    contact2: { name: 'Laxmi Kunwar', phone: '9801234506' },
+    pharmacist: 'Manoj Pun',
+    depts: [
+      { key: 'gm', name: 'General Medicine', head: 'Prabin Khanal' },
+      { key: 'dental', name: 'Dental', head: 'Srijana Bhattarai' },
+    ],
+    desks: [
+      { name: 'Front Desk', depts: ['gm', 'dental'] },
+    ],
+    receptionists: [
+      { name: 'Asha Rana', desks: [0] },
+      { name: 'Kiran Bista', desks: [0] },
+    ],
+  },
+];
+
+/** Hospitals of the current seed volume. */
+const orgs = (): OrgSpec[] => (seedVolume() === 'demo' ? [...ORGS, ...EXTRA_ORGS] : ORGS);
+
 export const hospitalId = (code: string) => `hos-${code.toLowerCase()}`;
 export const departmentId = (code: string, key: string) => `dep-${code.toLowerCase()}-${key}`;
 export const deskId = (code: string, n: number) => `desk-${code.toLowerCase()}-${n}`;
@@ -125,7 +206,7 @@ export const emailOf = (username: string) => `${username}@karuna.test`;
 
 /** A demo home address in the city of the hospital with `code` (ward chosen from the username so it is stable). */
 export function homeAddressIn(code: string, username: string): AddressDto {
-  const o = ORGS.find((x) => x.code === code) ?? ORGS[0];
+  const o = orgs().find((x) => x.code === code) ?? ORGS[0];
   const ward = ([...username].reduce((n, c) => n + c.charCodeAt(0), 0) % 12) + 1;
   return { country: 'Nepal', state: o.state, city: o.city, street: `Ward ${ward}` };
 }
@@ -151,7 +232,7 @@ export function buildOrg(): Org {
 
   addStaff('platform', 'Karuna Platform Admin', 'Platform admin', [], ['PLATFORM_ADMIN']);
 
-  for (const o of ORGS) {
+  for (const o of orgs()) {
     const code = o.code.toLowerCase();
     const hid = hospitalId(o.code);
     org.hospitals.push({
@@ -191,4 +272,5 @@ export function buildOrg(): Org {
   return org;
 }
 
-export const HOSPITAL_CODES = ORGS.map((o) => o.code);
+/** Codes of the hospitals of the current seed volume. */
+export const hospitalCodes = (): string[] => orgs().map((o) => o.code);

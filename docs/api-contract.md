@@ -72,7 +72,7 @@
 | `hospital.listDesks` | GET | `/hospitals/{hospitalId}/desks` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [ReceptionDeskDto](#receptiondeskdto)[] | Lists reception desks with the departments they serve. |
 | `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | CLIENT_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk with no department links (department heads add them). |
 | `hospital.updateDesk` | PUT | `/hospitals/{hospitalId}/desks/{deskId}` | CLIENT_ADMIN | [UpdateDeskRequest](#updatedeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Renames a reception desk. |
-| `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | DEPT_HEAD | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Department head sets which of their own departments the desk serves; links to departments they do not head stay unchanged, and trying to change them → 403 FORBIDDEN. |
+| `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | CLIENT_ADMIN | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Client admin sets which departments a desk serves (full list). |
 | `hospital.listStaff` | GET | `/hospitals/{hospitalId}/staff` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD | — | [StaffDto](#staffdto)[] | Lists the staff of a hospital. |
 | `hospital.createStaff` | POST | `/hospitals/{hospitalId}/staff` | CLIENT_ADMIN | [CreateStaffRequest](#createstaffrequest) | [CreateStaffResultDto](#createstaffresultdto) | Creates a staff user with positions in this hospital; for a doctor whose profile already has a login it attaches that login instead (created=false). |
 | `hospital.updateStaff` | PATCH | `/hospitals/{hospitalId}/staff/{userId}` | CLIENT_ADMIN | [UpdateStaffRequest](#updatestaffrequest) | [StaffDto](#staffdto) | Changes a staff member's name, positions or active flag. |
@@ -83,21 +83,20 @@
 | Id | Method | Path | Positions | Request | Response | Summary |
 |---|---|---|---|---|---|---|
 | `doctor.listForDepartment` | GET | `/departments/{departmentId}/doctors` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [DepartmentDoctorDto](#departmentdoctordto)[] | Lists the doctors of a department with their assignment there. |
-| `doctor.createProfile` | POST | `/departments/{departmentId}/doctors` | DEPT_HEAD | [CreateDoctorProfileRequest](#createdoctorprofilerequest) | [DepartmentDoctorDto](#departmentdoctordto) | Creates a doctor profile, a DRAFT approval at the department's hospital and an inactive assignment. Existing license number → 422 VALIDATION. |
-| `doctor.linkExisting` | POST | `/departments/{departmentId}/doctors/link` | DEPT_HEAD | [LinkDoctorRequest](#linkdoctorrequest) | [DepartmentDoctorDto](#departmentdoctordto) | Links an existing profile to the department with an inactive assignment; adds a DRAFT approval if the doctor has none at this hospital yet. |
-| `doctor.upsertAssignment` | PUT | `/departments/{departmentId}/doctors/{doctorProfileId}/assignment` | DEPT_HEAD | [UpsertAssignmentRequest](#upsertassignmentrequest) | [DoctorAssignmentDto](#doctorassignmentdto) | Sets fee, booking mode, weekly schedule and active flag; changes go live at once. |
+| `doctor.createProfile` | POST | `/departments/{departmentId}/doctors` | CLIENT_ADMIN | [CreateDoctorProfileRequest](#createdoctorprofilerequest) | [DepartmentDoctorDto](#departmentdoctordto) | Client admin creates a doctor profile and an inactive assignment in the department; the doctor is APPROVED at this hospital at once. Existing license number → 422 VALIDATION. |
+| `doctor.linkExisting` | POST | `/departments/{departmentId}/doctors/link` | CLIENT_ADMIN | [LinkDoctorRequest](#linkdoctorrequest) | [DepartmentDoctorDto](#departmentdoctordto) | Client admin links an existing profile to the department with an inactive assignment; the doctor is APPROVED at this hospital unless it already has an approval here. |
+| `doctor.upsertAssignment` | PUT | `/departments/{departmentId}/doctors/{doctorProfileId}/assignment` | CLIENT_ADMIN | [UpsertAssignmentRequest](#upsertassignmentrequest) | [DoctorAssignmentDto](#doctorassignmentdto) | Sets fee, booking mode, weekly schedule and active flag; changes go live at once. |
 | `doctor.getProfile` | GET | `/doctor-profiles/{doctorProfileId}` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [DoctorProfileDto](#doctorprofiledto) | Gets a doctor profile. |
-| `doctor.findByLicense` | GET | `/doctor-profiles/by-license/{licenseNumber}` | DEPT_HEAD | — | [DoctorProfileDto](#doctorprofiledto) | Finds a profile by license number before linking; 404 NOT_FOUND if none. |
+| `doctor.findByLicense` | GET | `/doctor-profiles/by-license/{licenseNumber}` | CLIENT_ADMIN | — | [DoctorProfileDto](#doctorprofiledto) | Finds a profile by license number before linking; 404 NOT_FOUND if none. |
 | `doctor.listProfiles` | GET | `/doctor-profiles` | PLATFORM_ADMIN | [DoctorProfileQuery](#doctorprofilequery) | [PageResponse](#pageresponse)&lt;[DoctorOverviewDto](#doctoroverviewdto)&gt; | Platform admin lists every doctor (any approval status) by name, with approvals and assignments; `q` matches name, license number or specialty. |
 | `doctor.overview` | GET | `/doctor-profiles/{doctorProfileId}/overview` | PLATFORM_ADMIN | — | [DoctorOverviewDto](#doctoroverviewdto) | Platform admin reads one doctor's complete profile: approvals and assignments at every hospital. |
-| `doctor.updateProfile` | PUT | `/doctor-profiles/{doctorProfileId}` | DEPT_HEAD, PLATFORM_ADMIN | [UpdateDoctorProfileRequest](#updatedoctorprofilerequest) | [DoctorProfileDto](#doctorprofiledto) | Edits a profile (head of one of the doctor's departments, or the platform admin); changing name, license number, qualifications or photo sends every hospital's APPROVED approval back to PENDING. |
-| `doctor.submit` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/submit` | DEPT_HEAD | — | [DoctorApprovalDto](#doctorapprovaldto) | Head of a department of this hospital submits a DRAFT or REJECTED doctor for the client admin's approval (→ PENDING at this hospital only). |
+| `doctor.updateProfile` | PUT | `/doctor-profiles/{doctorProfileId}` | CLIENT_ADMIN, PLATFORM_ADMIN | [UpdateDoctorProfileRequest](#updatedoctorprofilerequest) | [DoctorProfileDto](#doctorprofiledto) | Edits a profile (client admin of a hospital the doctor works at, or the platform admin). Changing name, license number, qualifications or photo sends the other hospitals' APPROVED approvals back to PENDING (all of them when the platform admin edits). |
 | `doctor.hospitalDoctors` | GET | `/hospitals/{hospitalId}/doctors` | CLIENT_ADMIN | [HospitalDoctorQuery](#hospitaldoctorquery) | [HospitalDoctorDto](#hospitaldoctordto)[] | Client admin lists the doctors assigned to this hospital with their approval here; PENDING ones oldest first, the rest by name. |
-| `doctor.review` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/review` | CLIENT_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorApprovalDto](#doctorapprovaldto) | Client admin approves or rejects a PENDING doctor, suspends an APPROVED one or reinstates a SUSPENDED one, for this hospital only. |
+| `doctor.review` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/review` | CLIENT_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorApprovalDto](#doctorapprovaldto) | Client admin approves a doctor that is not approved yet (or reinstates a suspended one), rejects a draft or pending one, or suspends an approved one; this hospital only. |
 | `doctor.listAssignments` | GET | `/doctor-profiles/{doctorProfileId}/assignments` | CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorAssignmentDto](#doctorassignmentdto)[] | All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital. |
 | `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
-| `doctor.addLeave` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/leaves` | DEPT_HEAD | [AddLeaveRequest](#addleaverequest) | [DoctorLeaveDto](#doctorleavedto) | Adds a leave day at the hospital in the path (the head's hospital); slots on that day become unavailable. |
-| `doctor.removeLeave` | DELETE | `/doctor-leaves/{leaveId}` | DEPT_HEAD | — | [OkDto](#okdto) | Removes a leave day. |
+| `doctor.addLeave` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/leaves` | CLIENT_ADMIN | [AddLeaveRequest](#addleaverequest) | [DoctorLeaveDto](#doctorleavedto) | Client admin adds a leave day at the hospital in the path; slots on that day become unavailable. |
+| `doctor.removeLeave` | DELETE | `/doctor-leaves/{leaveId}` | CLIENT_ADMIN | — | [OkDto](#okdto) | Removes a leave day. |
 
 ### Booking (`booking`)
 
@@ -176,6 +175,7 @@
 | `admin.auditLog` | GET | `/hospitals/{hospitalId}/audit-logs` | PLATFORM_ADMIN, CLIENT_ADMIN | [AuditQuery](#auditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Audit log of one hospital, newest first (client admin: own hospital only). |
 | `admin.platformAuditLog` | GET | `/audit-logs` | PLATFORM_ADMIN | [PlatformAuditQuery](#platformauditquery) | [PageResponse](#pageresponse)&lt;[AuditLogDto](#auditlogdto)&gt; | Platform-wide audit log, newest first, including entries without a hospital (e.g. refused logins). |
 | `admin.notifications` | GET | `/notifications` | PLATFORM_ADMIN | [NotificationQuery](#notificationquery) | [PageResponse](#pageresponse)&lt;[NotificationDto](#notificationdto)&gt; | SMS / WhatsApp outbox, newest first. |
+| `admin.departmentOverview` | GET | `/departments/{departmentId}/overview` | CLIENT_ADMIN, DEPT_HEAD | [ReportQuery](#reportquery) | [DepartmentOverviewDto](#departmentoverviewdto) | What happens in a department: today's queue, the period per day and per doctor, revenue and no-show rate. Head of that department or the client admin. |
 | `admin.report` | GET | `/hospitals/{hospitalId}/reports` | PLATFORM_ADMIN, CLIENT_ADMIN | [ReportQuery](#reportquery) | [ReportDto](#reportdto) | Appointments by department and doctor, revenue by method and no-show rate for a period (client admin: own hospital only). |
 | `admin.resetDemo` | POST | `/admin/reset-demo` | PLATFORM_ADMIN | — | [OkDto](#okdto) | Re-seeds the demo data (mock backend only; the Java backend may return 404). |
 
@@ -566,7 +566,7 @@ A reception desk and the departments it serves.
 
 #### CreateDeskRequest
 
-Creates a reception desk with no department links; department heads link their departments afterwards.
+Creates a reception desk with no department links; the client admin links departments afterwards.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -582,7 +582,7 @@ Renames a reception desk.
 
 #### SetDeskDepartmentsRequest
 
-Sets the departments a desk serves (department head only). The head may add or remove only departments they head; links to other departments are left unchanged.
+Sets the departments a desk serves (client admin). Replaces the full list.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -837,7 +837,7 @@ A day the doctor does not work at a hospital.
 |---|---|---|---|
 | `id` | string | required | Leave id. |
 | `doctorProfileId` | string | required | Doctor profile id. |
-| `hospitalId` | string | required | Hospital the leave applies to (the head's hospital). |
+| `hospitalId` | string | required | Hospital the leave applies to (where the client admin added it). |
 | `date` | [IsoDate](#isodate) | required | Nepal local date of the leave. |
 | `reason` | string | required | Reason. |
 
@@ -1740,6 +1740,57 @@ A labelled count in a report.
 | `key` | string | required | Id of the department or doctor. |
 | `label` | string | required | Display name. |
 | `count` | number | required | Number of appointments. |
+
+#### StatusCountsDto
+
+Appointment counts by status.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `total` | number | required | All appointments (every status). |
+| `booked` | number | required |  |
+| `checkedIn` | number | required |  |
+| `inConsultation` | number | required |  |
+| `completed` | number | required |  |
+| `cancelled` | number | required |  |
+| `noShow` | number | required |  |
+
+#### DepartmentDayDto
+
+One day of a department overview.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `date` | [IsoDate](#isodate) | required | Nepal local date. |
+| `counts` | [StatusCountsDto](#statuscountsdto) | required | Counts that day. |
+
+#### DepartmentDoctorStatsDto
+
+One doctor in a department overview.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `doctorProfileId` | string | required | Doctor profile id. |
+| `name` | string | required | Doctor name. |
+| `counts` | [StatusCountsDto](#statuscountsdto) | required | Counts over the period. |
+| `today` | [StatusCountsDto](#statuscountsdto) | required | Counts today. |
+| `revenuePaisa` | [MoneyPaisa](#moneypaisa) | required | Consultation fees collected over the period (net of refunds), in paisa. |
+
+#### DepartmentOverviewDto
+
+What a department head monitors: today's queue, the period's appointments per day and per doctor, and revenue.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `departmentId` | string | required | Department id. |
+| `from` | [IsoDate](#isodate) | required | First Nepal local date of the period (inclusive). |
+| `to` | [IsoDate](#isodate) | required | Last Nepal local date of the period (inclusive). |
+| `today` | [StatusCountsDto](#statuscountsdto) | required | Today's counts. |
+| `period` | [StatusCountsDto](#statuscountsdto) | required | Counts over the period. |
+| `byDay` | [DepartmentDayDto](#departmentdaydto)[] | required | Every day of the period, oldest first. |
+| `byDoctor` | [DepartmentDoctorStatsDto](#departmentdoctorstatsdto)[] | required | Every doctor of the department, most appointments first. |
+| `revenuePaisa` | [MoneyPaisa](#moneypaisa) | required | Payments for the period's appointments minus their refunds, in paisa. |
+| `noShowRate` | number | required | No-shows ÷ appointments that should have happened in the period, 0–1. |
 
 #### ReportDto
 
