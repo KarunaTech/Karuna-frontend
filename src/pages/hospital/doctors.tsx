@@ -60,7 +60,7 @@ export default function HospitalDoctors() {
   const live = all.filter((x) => x.approval.status === 'APPROVED');
   const held = all.filter((x) => x.approval.status === 'SUSPENDED');
   return (
-    <AdminPage role="CLIENT_ADMIN" title={t('doctors.title')}>
+    <AdminPage position="CLIENT_ADMIN" title={t('doctors.title')}>
       <p className="muted">{t('doctors.intro')}</p>
       <h3 className="list-title">{t('doctors.queue', { n: items.length })}</h3>
       <ErrorText error={doctors.error ?? review.error} />

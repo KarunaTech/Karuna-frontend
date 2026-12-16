@@ -2,7 +2,7 @@
 import type { CreatePatientRequest, PageResponse, PatientDto, PatientSearchQuery, UpdatePatientRequest } from '../../dto';
 import { checkAddress, isBlank } from '../address';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireRoleIn } from '../ctx';
+import { defineHandler, fail, invalid, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import { paginate } from '../paging';
@@ -28,7 +28,7 @@ export function knownHere(ctx: MockCtx, hospitalId: string): Set<string> {
  * queries need at least 3 characters (VALIDATION otherwise) and return only patients seen at this hospital.
  */
 function searchPatients(ctx: MockCtx, hospitalId: string, query: PatientSearchQuery | undefined): PageResponse<PatientDto> {
-  requireRoleIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
   const phone = (query?.phone ?? '').trim();
   const q = (query?.q ?? '').trim().toLowerCase();
   if (!phone && !q) invalid({ q: 'Enter a phone number or a name' });
@@ -43,7 +43,7 @@ function searchPatients(ctx: MockCtx, hospitalId: string, query: PatientSearchQu
 }
 
 function createPatient(ctx: MockCtx, hospitalId: string, body: CreatePatientRequest): PatientDto {
-  requireRoleIn(ctx, hospitalId, 'RECEPTIONIST');
+  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST');
   const errors: Record<string, string> = {};
   const name = body?.name?.trim() ?? '';
   const phone = body?.phone?.trim() ?? '';
@@ -60,13 +60,13 @@ function createPatient(ctx: MockCtx, hospitalId: string, body: CreatePatientRequ
   if (body.gender) patient.gender = body.gender;
   if (address) patient.address = address;
   ctx.db.patients.push(patient);
-  ctx.db.users.push({ id: patient.id, name, phone, kind: 'PATIENT', globalRoles: ['PATIENT'], active: true });
+  ctx.db.users.push({ id: patient.id, name, phone, kind: 'PATIENT', globalPositions: ['PATIENT'], active: true });
   audit(ctx, 'CREATE', 'Patient', patient.id, patient.id, { hospitalId });
   return patient;
 }
 
 function getPatient(ctx: MockCtx, hospitalId: string, patientId: string): PatientDto {
-  requireRoleIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
   // A patient is visible to a hospital only once they have an appointment or a visit there; anyone else is NOT_FOUND.
   const patient = knownHere(ctx, hospitalId).has(patientId) ? ctx.db.patients.find((p) => p.id === patientId) : undefined;
   if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
@@ -81,7 +81,7 @@ function ownPatient(ctx: MockCtx): PatientDto {
   return patient;
 }
 
-/** The logged-in patient's own record (endpoint roles already limit this to PATIENT). */
+/** The logged-in patient's own record (endpoint positions already limit this to PATIENT). */
 function updateMe(ctx: MockCtx, body: UpdatePatientRequest): PatientDto {
   const patient = ownPatient(ctx);
   const errors: Record<string, string> = {};

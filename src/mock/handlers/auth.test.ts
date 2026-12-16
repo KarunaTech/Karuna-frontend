@@ -14,7 +14,7 @@ describe('auth.staffLogin', () => {
     expect(s.token.length).toBeGreaterThan(16);
     expect(s.user.kind).toBe('STAFF');
     expect(s.memberships).toHaveLength(1);
-    expect(s.memberships[0].roles).toEqual(['DEPT_HEAD']);
+    expect(s.memberships[0].positions).toEqual(['DEPT_HEAD']);
     expect(s.memberships[0].headOfDepartmentIds).toHaveLength(1);
     expect(s.activeHospitalId).toBe(s.memberships[0].hospitalId);
     expect(JSON.stringify(s)).not.toContain('demo123');
@@ -23,12 +23,12 @@ describe('auth.staffLogin', () => {
 
   it('is case-insensitive on the username', async () => {
     const s = await loginAs('KTM.Admin');
-    expect(s.memberships[0].roles).toContain('CLIENT_ADMIN');
+    expect(s.memberships[0].positions).toContain('CLIENT_ADMIN');
   });
 
   it('logs the platform admin in from this browser', async () => {
     const s = await loginAs('platform');
-    expect(s.user.globalRoles).toEqual(['PLATFORM_ADMIN']);
+    expect(s.user.globalPositions).toEqual(['PLATFORM_ADMIN']);
     expect(s.memberships).toEqual([]);
   });
 
@@ -114,7 +114,7 @@ describe('patient OTP', () => {
     expect(sent.phone).toBe('9801234567');
     const s = await api.auth.patientVerifyOtp({ phone: '9801234567', otp: '123456' });
     expect(s.user.kind).toBe('PATIENT');
-    expect(s.user.globalRoles).toEqual(['PATIENT']);
+    expect(s.user.globalPositions).toEqual(['PATIENT']);
     expect(s.memberships).toEqual([]);
     expect(loadDb().patients.find((p) => p.phone === '9801234567')?.id).toBe(s.user.id);
     const again = await api.auth.patientVerifyOtp({ phone: '9801234567', otp: '123456' });
@@ -142,7 +142,7 @@ describe('auth.me / auth.logout and wrapper', () => {
     const s = await loginAs('ktm.pharma');
     const me = await api.auth.me();
     expect(me.user.id).toBe(s.user.id);
-    expect(me.memberships[0].roles).toEqual(['PHARMACIST']);
+    expect(me.memberships[0].positions).toEqual(['PHARMACIST']);
     await api.auth.logout();
     expect(loadDb().sessions).toHaveLength(0);
     const e = await errorOf(() => api.auth.me());
@@ -171,7 +171,7 @@ describe('auth.me / auth.logout and wrapper', () => {
     expect(loadDb().hospitals[0].name).not.toBe('Partial');
   });
 
-  it('enforces endpoint roles: 401 without session, 403 FORBIDDEN, TENANT_FORBIDDEN across hospitals', async () => {
+  it('enforces endpoint positions: 401 without session, 403 FORBIDDEN, TENANT_FORBIDDEN across hospitals', async () => {
     const ktm = loadDb().hospitals.find((h) => h.code === 'KTM')!;
     const ltp = loadDb().hospitals.find((h) => h.code === 'LTP')!;
     expect((await errorOf(() => api.devices.list({ hospitalId: ktm.id }))).code).toBe('UNAUTHENTICATED');

@@ -35,7 +35,7 @@ import { formatNpr } from '../../lib/money';
 import { instantFromNpt, nptDate, nptTime, nptToday } from '../../lib/time';
 import { approvedAt } from '../approval';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, refuse, requireHospital, requireRoleIn, rolesOf } from '../ctx';
+import { defineHandler, fail, invalid, refuse, requireHospital, requirePositionIn, positionsOf } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb, MockHold } from '../db';
@@ -104,7 +104,7 @@ function membershipIn(ctx: MockCtx, hospitalId: string) {
 
 /** The caller is a receptionist whose desks serve `departmentId`. */
 function requireDesk(ctx: MockCtx, hospitalId: string, departmentId: string): void {
-  requireRoleIn(ctx, hospitalId, 'RECEPTIONIST');
+  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST');
   if (!visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', hospitalId).includes(departmentId)) {
     fail(403, 'FORBIDDEN', 'None of your desks serves this department');
   }
@@ -122,7 +122,7 @@ function requirePatientOrDesk(ctx: MockCtx, appt: AppointmentDto): void {
 /** Is the caller the doctor of this profile at this hospital? */
 function isOwnDoctor(ctx: MockCtx, hospitalId: string, doctorProfileId: string): boolean {
   const m = membershipIn(ctx, hospitalId);
-  return !!m && m.roles.includes('DOCTOR') && m.doctorProfileId === doctorProfileId;
+  return !!m && m.positions.includes('DOCTOR') && m.doctorProfileId === doctorProfileId;
 }
 
 function requireAppointmentRead(ctx: MockCtx, appt: AppointmentDto): void {
@@ -131,14 +131,14 @@ function requireAppointmentRead(ctx: MockCtx, appt: AppointmentDto): void {
     return;
   }
   requireHospital(ctx, appt.hospitalId);
-  const roles = rolesOf(ctx, appt.hospitalId);
+  const positions = positionsOf(ctx, appt.hospitalId);
   const m = membershipIn(ctx, appt.hospitalId);
   const ok =
-    roles.has('CLIENT_ADMIN') ||
-    (roles.has('DEPT_HEAD') && !!m?.headOfDepartmentIds.includes(appt.departmentId)) ||
-    (roles.has('RECEPTIONIST') && visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', appt.hospitalId).includes(appt.departmentId)) ||
+    positions.has('CLIENT_ADMIN') ||
+    (positions.has('DEPT_HEAD') && !!m?.headOfDepartmentIds.includes(appt.departmentId)) ||
+    (positions.has('RECEPTIONIST') && visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', appt.hospitalId).includes(appt.departmentId)) ||
     isOwnDoctor(ctx, appt.hospitalId, appt.doctorProfileId);
-  if (!ok) fail(403, 'FORBIDDEN', 'Your role may not see this appointment');
+  if (!ok) fail(403, 'FORBIDDEN', 'Your position may not see this appointment');
 }
 
 /** Hold owner: the patient who made it, or a desk serving its department. */
@@ -565,8 +565,8 @@ function setStatus(ctx: MockCtx, appointmentId: string, body: SetStatusRequest):
   const appt = appointmentOrThrow(ctx.db, appointmentId);
   requireHospital(ctx, appt.hospitalId);
   const doctor = isOwnDoctor(ctx, appt.hospitalId, appt.doctorProfileId);
-  const desk = rolesOf(ctx, appt.hospitalId).has('RECEPTIONIST') && visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', appt.hospitalId).includes(appt.departmentId);
-  if (!doctor && !desk) fail(403, 'FORBIDDEN', 'Your role may not change this appointment');
+  const desk = positionsOf(ctx, appt.hospitalId).has('RECEPTIONIST') && visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', appt.hospitalId).includes(appt.departmentId);
+  if (!doctor && !desk) fail(403, 'FORBIDDEN', 'Your position may not change this appointment');
   const allowed = [...(doctor ? DOCTOR_MOVES[appt.status] ?? [] : []), ...(desk ? DESK_MOVES[appt.status] ?? [] : [])];
   if (!allowed.includes(body?.status)) invalid({ status: `Cannot move from ${appt.status} to ${String(body?.status)}` });
   if (body.status === 'CHECKED_IN') return checkIn(ctx, appt);
@@ -626,7 +626,7 @@ function myAppointments(ctx: MockCtx, query: MyAppointmentsQuery | undefined) {
 }
 
 function deskAppointments(ctx: MockCtx, hospitalId: string, query: DeskAppointmentsQuery | undefined) {
-  requireRoleIn(ctx, hospitalId, 'RECEPTIONIST');
+  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST');
   if (!query?.date || !DATE.test(query.date)) invalid({ date: 'Enter a date as YYYY-MM-DD' });
   let depts = visibleDepartmentIds(ctx.db, ctx.user?.id ?? '', hospitalId);
   if (query.deskId) {
@@ -643,8 +643,8 @@ function deskAppointments(ctx: MockCtx, hospitalId: string, query: DeskAppointme
 function departmentAppointments(ctx: MockCtx, departmentId: string, query: AppointmentQuery | undefined) {
   const dept = ctx.db.departments.find((d) => d.id === departmentId);
   if (!dept) fail(404, 'NOT_FOUND', 'Department not found');
-  requireRoleIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD');
-  const isAdmin = rolesOf(ctx, dept.hospitalId).has('CLIENT_ADMIN');
+  requirePositionIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD');
+  const isAdmin = positionsOf(ctx, dept.hospitalId).has('CLIENT_ADMIN');
   if (!isAdmin && !membershipIn(ctx, dept.hospitalId)?.headOfDepartmentIds.includes(departmentId)) fail(403, 'FORBIDDEN', 'You are not the head of this department');
   return paginate(ctx.db.appointments.filter((a) => a.departmentId === departmentId && inRange(a, query)).sort(byStart), query);
 }
@@ -654,9 +654,9 @@ function doctorAppointments(ctx: MockCtx, profileId: string, query: AppointmentQ
   const memberships = ctx.session?.memberships ?? [];
   const mayRead = (a: AppointmentDto) =>
     memberships.some(
-      (m) => m.hospitalId === a.hospitalId && ((m.roles.includes('DOCTOR') && m.doctorProfileId === profileId) || (m.roles.includes('DEPT_HEAD') && m.headOfDepartmentIds.includes(a.departmentId))),
+      (m) => m.hospitalId === a.hospitalId && ((m.positions.includes('DOCTOR') && m.doctorProfileId === profileId) || (m.positions.includes('DEPT_HEAD') && m.headOfDepartmentIds.includes(a.departmentId))),
     );
-  const doctorHere = memberships.some((m) => m.roles.includes('DOCTOR') && m.doctorProfileId === profileId);
+  const doctorHere = memberships.some((m) => m.positions.includes('DOCTOR') && m.doctorProfileId === profileId);
   const headsHere = ctx.db.assignments.some((a) => a.doctorProfileId === profileId && memberships.some((m) => m.hospitalId === a.hospitalId && m.headOfDepartmentIds.includes(a.departmentId)));
   if (!doctorHere && !headsHere) fail(403, 'FORBIDDEN', 'You may not see this doctor\'s appointments');
   const rows = ctx.db.appointments

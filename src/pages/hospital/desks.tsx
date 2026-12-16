@@ -65,14 +65,14 @@ export default function HospitalDesks() {
     },
   });
   const deptName = (id: string) => departments.data?.find((d) => d.id === id)?.name ?? id;
-  const receptionists = (staff.data ?? []).filter((s) => s.roles.includes('RECEPTIONIST') && s.active);
+  const receptionists = (staff.data ?? []).filter((s) => s.positions.includes('RECEPTIONIST') && s.active);
   const onCreate = (e: FormEvent) => {
     e.preventDefault();
     create.mutate(name.trim());
   };
 
   return (
-    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.desks')}>
+    <AdminPage position="CLIENT_ADMIN" title={t('hospital.nav.desks')}>
       <form className="panel inline-form" id="desk-form" onSubmit={onCreate} noValidate>
         <input className="input" name="name" aria-label={t('desks.name')} placeholder={t('desks.name')} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn btn-primary" type="submit" disabled={create.isPending}>{t('desks.add')}</button>

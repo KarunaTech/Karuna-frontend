@@ -9,7 +9,7 @@ import type {
   ReviewDeviceChangeRequest,
 } from '../../dto';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireHospital, requireRoleIn } from '../ctx';
+import { defineHandler, fail, invalid, requireHospital, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb, MockDevice, MockDeviceChange } from '../db';
@@ -27,7 +27,7 @@ function isMemberOf(db: MockDb, userId: string, hospitalId: string): boolean {
 /** A user may be listed on a hospital's device if they work there; the platform admin may be listed anywhere. */
 function canUseDeviceOf(db: MockDb, userId: string, hospitalId: string): boolean {
   if (isMemberOf(db, userId, hospitalId)) return true;
-  return db.users.some((u) => u.id === userId && u.kind === 'STAFF' && u.globalRoles.includes('PLATFORM_ADMIN'));
+  return db.users.some((u) => u.id === userId && u.kind === 'STAFF' && u.globalPositions.includes('PLATFORM_ADMIN'));
 }
 
 function isBlockedAnywhere(db: MockDb, deviceId: string): boolean {
@@ -124,13 +124,13 @@ function unblock(ctx: MockCtx, deviceId: string): DeviceDto {
  * The client admin may only list members of their hospital; platform admins already on the device stay.
  */
 function setUsers(ctx: MockCtx, hospitalId: string, deviceId: string, body: SetDeviceUsersRequest): DeviceDto {
-  const session = requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
+  const session = requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
   const device = ctx.db.devices.find((d) => d.hospitalId === hospitalId && d.id === deviceId);
   if (!device) fail(404, 'NOT_FOUND', 'Device not found');
   if (device.status !== 'ACTIVE') fail(403, 'FORBIDDEN', 'Only an active device can be changed');
   if (!Array.isArray(body?.userIds)) invalid({ userIds: 'Users are required' });
   const members = new Set(ctx.db.memberships.filter((m) => m.hospitalId === hospitalId).map((m) => m.userId));
-  const platform = session.user.globalRoles?.includes('PLATFORM_ADMIN') ?? false;
+  const platform = session.user.globalPositions?.includes('PLATFORM_ADMIN') ?? false;
   if (body.userIds.some((u) => (platform ? !canUseDeviceOf(ctx.db, u, hospitalId) : !members.has(u)))) invalid({ userIds: 'Every user must be staff of this hospital' });
   // Platform admins listed on the device are not the client admin's to remove.
   const kept = platform ? [] : device.userIds.filter((u) => !members.has(u));

@@ -29,7 +29,7 @@ export default function HospitalStaff() {
   const open = (person?: StaffDto) => modal.open((close) => <StaffDialog person={person} departments={departments.data ?? []} desks={desks.data ?? []} onClose={close} />);
 
   return (
-    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.staff')}>
+    <AdminPage position="CLIENT_ADMIN" title={t('hospital.nav.staff')}>
       <div className="toolbar">
         <button className="btn btn-primary" id="new-staff" disabled={!departments.data || !desks.data} onClick={() => open()}>{t('staff.new')}</button>
       </div>
@@ -37,14 +37,14 @@ export default function HospitalStaff() {
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>{t('platform.f.name')}</th><th>{t('login.username')}</th><th>{t('contact.email')}</th><th>{t('staff.roles')}</th><th>{t('desks.worksAt')}</th><th>{t('consents.status')}</th><th /></tr></thead>
+            <thead><tr><th>{t('platform.f.name')}</th><th>{t('login.username')}</th><th>{t('contact.email')}</th><th>{t('staff.positions')}</th><th>{t('desks.worksAt')}</th><th>{t('consents.status')}</th><th /></tr></thead>
             <tbody>
               {(staff.data ?? []).map((s) => (
                 <tr key={s.id} data-staff={s.id} className={s.active ? '' : 'dim'}>
                   <td><b>{s.name}</b></td>
                   <td>{s.username}</td>
                   <td>{s.email || '—'}{s.address && <><br /><small className="muted">{s.address.city}</small></>}</td>
-                  <td>{s.roles.map((r) => <span key={r} className="badge b-outline" style={{ marginRight: 4 }}>{t(`role.${r}`)}</span>)}</td>
+                  <td>{s.positions.map((r) => <span key={r} className="badge b-outline" style={{ marginRight: 4 }}>{t(`position.${r}`)}</span>)}</td>
                   <td>{s.deskIds.map(deskName).join(', ') || '—'}</td>
                   <td><span className={`badge ${s.active ? 'b-green' : 'b-gray'}`}>{s.active ? t('common.active') : t('common.inactive')}</span></td>
                   <td className="right">

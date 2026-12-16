@@ -138,9 +138,9 @@ export interface Org {
 export function buildOrg(): Org {
   const org: Org = { hospitals: [], departments: [], desks: [], users: [], memberships: [], demo: [] };
 
-  const addStaff = (username: string, name: string, label: string, memberships: Omit<MockMembership, 'userId'>[], globalRoles: MockUser['globalRoles'] = [], code = 'KTM') => {
+  const addStaff = (username: string, name: string, label: string, memberships: Omit<MockMembership, 'userId'>[], globalPositions: MockUser['globalPositions'] = [], code = 'KTM') => {
     const id = userIdOf(username);
-    org.users.push({ id, name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(code, username), kind: 'STAFF', globalRoles, active: true });
+    org.users.push({ id, name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(code, username), kind: 'STAFF', globalPositions, active: true });
     for (const m of memberships) org.memberships.push({ userId: id, ...m });
     org.demo.push({ kind: 'STAFF', username, password: DEMO_PASSWORD, name, label });
   };
@@ -163,13 +163,13 @@ export function buildOrg(): Org {
     });
     const city = o.city;
 
-    addStaff(`${code}.admin`, o.admin, `Client admin, ${city}`, [{ hospitalId: hid, roles: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] }], [], o.code);
+    addStaff(`${code}.admin`, o.admin, `Client admin, ${city}`, [{ hospitalId: hid, positions: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] }], [], o.code);
 
     for (const d of o.depts) {
       const username = `${code}.head.${d.key}`;
       const did = departmentId(o.code, d.key);
       org.departments.push({ id: did, hospitalId: hid, name: d.name, headUserId: userIdOf(username) });
-      addStaff(username, d.head, `Head of ${d.name}, ${city}`, [{ hospitalId: hid, roles: ['DEPT_HEAD'], deskIds: [], headOfDepartmentIds: [did] }], [], o.code);
+      addStaff(username, d.head, `Head of ${d.name}, ${city}`, [{ hospitalId: hid, positions: ['DEPT_HEAD'], deskIds: [], headOfDepartmentIds: [did] }], [], o.code);
     }
 
     o.desks.forEach((d, i) => {
@@ -177,11 +177,11 @@ export function buildOrg(): Org {
     });
     o.receptionists.forEach((r, i) => {
       addStaff(`${code}.desk${i + 1}`, r.name, `Receptionist, ${city}`, [
-        { hospitalId: hid, roles: ['RECEPTIONIST'], deskIds: r.desks.map((n) => deskId(o.code, n + 1)), headOfDepartmentIds: [] },
+        { hospitalId: hid, positions: ['RECEPTIONIST'], deskIds: r.desks.map((n) => deskId(o.code, n + 1)), headOfDepartmentIds: [] },
       ], [], o.code);
     });
 
-    addStaff(`${code}.pharma`, o.pharmacist, `Pharmacist, ${city}`, [{ hospitalId: hid, roles: ['PHARMACIST'], deskIds: [], headOfDepartmentIds: [] }], [], o.code);
+    addStaff(`${code}.pharma`, o.pharmacist, `Pharmacist, ${city}`, [{ hospitalId: hid, positions: ['PHARMACIST'], deskIds: [], headOfDepartmentIds: [] }], [], o.code);
   }
   return org;
 }

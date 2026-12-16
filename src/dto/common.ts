@@ -32,8 +32,8 @@ export interface ContactPersonDto {
   email: string;
 }
 
-/** The seven roles of the platform (spec §2). A staff user holds roles per hospital. */
-export type Role =
+/** The seven positions of the platform (spec §2). A staff user holds positions per hospital. */
+export type Position =
   | 'PLATFORM_ADMIN'
   | 'CLIENT_ADMIN'
   | 'DEPT_HEAD'
@@ -42,8 +42,8 @@ export type Role =
   | 'PHARMACIST'
   | 'PATIENT';
 
-/** Every role, in display order. */
-export const ROLES: readonly Role[] = [
+/** Every position, in display order. */
+export const POSITIONS: readonly Position[] = [
   'PLATFORM_ADMIN',
   'CLIENT_ADMIN',
   'DEPT_HEAD',

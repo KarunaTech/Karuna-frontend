@@ -261,7 +261,7 @@ try {
   await page.fill('#staff-form input[name=username]', 'dr.khadka');
   await page.fill('#staff-form input[name=password]', 'demo123');
   await fillStaffContact(page);
-  await page.check('#staff-form input[name=role][value=DOCTOR]');
+  await page.check('#staff-form input[name=position][value=DOCTOR]');
   await page.selectOption('#staff-form select[name=doctorProfileId]', 'dp-khadka');
   await page.click('#staff-save');
   await page.locator('#staff-outcome').getByText('dr.khadka').waitFor({ timeout: 15000 });
@@ -315,7 +315,7 @@ try {
   await page.fill('#staff-form input[name=username]', 'ktm.smokehead');
   await page.fill('#staff-form input[name=password]', 'demo123');
   await fillStaffContact(page);
-  await page.check('#staff-form input[name=role][value=PHARMACIST]');
+  await page.check('#staff-form input[name=position][value=PHARMACIST]');
   await page.click('#staff-save');
   await page.locator('#staff-outcome').getByText('ktm.smokehead').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: en['common.done'] }).click();
@@ -333,12 +333,12 @@ try {
   await shots(page, 'hospital-departments');
   await page.click('#logout');
   await staffLogin(page, 'ktm.smokehead');
-  await page.locator('#role-picker').waitFor({ timeout: 15000 });
-  await page.locator('#role-picker').getByRole('button', { name: en['role.DEPT_HEAD'] }).click();
+  await page.locator('#position-picker').waitFor({ timeout: 15000 });
+  await page.locator('#position-picker').getByRole('button', { name: en['position.DEPT_HEAD'] }).click();
   await page.waitForURL('**/department', { timeout: 30000 });
-  const roleLabel = await page.locator('.sb-user small').innerText();
-  if (roleLabel !== en['role.DEPT_HEAD']) throw new Error(`sidebar should show the chosen role, saw ${roleLabel}`);
-  console.log('ok: new head lands on /department with the chosen role shown');
+  const positionLabel = await page.locator('.sb-user small').innerText();
+  if (positionLabel !== en['position.DEPT_HEAD']) throw new Error(`sidebar should show the chosen position, saw ${positionLabel}`);
+  console.log('ok: new head lands on /department with the chosen position shown');
 
   // 14. Changing refundPercent changes the patient's cancel preview.
   await freshDemo(page);

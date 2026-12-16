@@ -2,7 +2,7 @@
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
-import type { AddressDto, DepartmentDto, ReceptionDeskDto, Role, StaffDto } from '@/dto';
+import type { AddressDto, DepartmentDto, ReceptionDeskDto, Position, StaffDto } from '@/dto';
 import { t } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import AddressFields, { addressBlank, EMPTY_ADDRESS, trimAddress } from '../AddressFields';
@@ -11,7 +11,7 @@ import { Modal } from '../Modal';
 import { useToast } from '../Toast';
 import { bad } from './form';
 
-const ASSIGNABLE: Role[] = ['CLIENT_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
+const ASSIGNABLE: Position[] = ['CLIENT_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST'];
 
 /** Approved doctors with an assignment in one of this hospital's departments (what the API needs for a doctor login). */
 function useAssignableDoctors(departments: DepartmentDto[]) {
@@ -36,12 +36,12 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   const [phone, setPhone] = useState(person?.phone ?? '');
   const [email, setEmail] = useState(person?.email ?? '');
   const [address, setAddress] = useState<AddressDto>(person?.address ?? EMPTY_ADDRESS);
-  const [roles, setRoles] = useState<Role[]>(person?.roles.filter((r) => r !== 'DEPT_HEAD') ?? []);
+  const [positions, setPositions] = useState<Position[]>(person?.positions.filter((r) => r !== 'DEPT_HEAD') ?? []);
   const [deskIds, setDeskIds] = useState<string[]>([]);
   const [doctorProfileId, setDoctorProfileId] = useState('');
   const [outcome, setOutcome] = useState<{ attached: boolean; name: string; username: string } | null>(null);
   const doctors = useAssignableDoctors(editing ? [] : departments);
-  const heads = person?.roles.includes('DEPT_HEAD') ?? false;
+  const heads = person?.positions.includes('DEPT_HEAD') ?? false;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
   const save = useMutation({
@@ -51,7 +51,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
           name: name.trim(),
           email: email.trim(),
           phone: phone.trim(),
-          roles: heads ? [...roles, 'DEPT_HEAD' as Role] : roles,
+          positions: heads ? [...positions, 'DEPT_HEAD' as Position] : positions,
           // An address is sent once one was entered (older logins may have none).
           address: person.address || !addressBlank(address) ? trimAddress(address) : undefined,
         };
@@ -61,12 +61,12 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
         name: name.trim(),
         username: username.trim(),
         password,
-        roles,
+        positions,
         email: email.trim(),
         phone: phone.trim() || undefined,
         address: trimAddress(address),
-        deskIds: roles.includes('RECEPTIONIST') ? deskIds : undefined,
-        doctorProfileId: roles.includes('DOCTOR') ? doctorProfileId || undefined : undefined,
+        deskIds: positions.includes('RECEPTIONIST') ? deskIds : undefined,
+        doctorProfileId: positions.includes('DOCTOR') ? doctorProfileId || undefined : undefined,
       });
     },
     onSuccess: ({ staff: s, created }) => {
@@ -123,18 +123,18 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
         </label>
         <AddressFields field="address" value={address} onChange={setAddress} error={save.error} />
         <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-          <span>{t('staff.roles')}</span>
+          <span>{t('staff.positions')}</span>
           <div className="btn-row">
             {ASSIGNABLE.map((r) => (
               <label key={r} className="chip" style={{ cursor: 'pointer' }}>
-                <input type="checkbox" name="role" value={r} checked={roles.includes(r)} disabled={editing && r === 'DOCTOR' && !person?.doctorProfileId} onChange={(e) => setRoles((l) => toggle(l, r, e.target.checked))} /> {t(`role.${r}`)}
+                <input type="checkbox" name="position" value={r} checked={positions.includes(r)} disabled={editing && r === 'DOCTOR' && !person?.doctorProfileId} onChange={(e) => setPositions((l) => toggle(l, r, e.target.checked))} /> {t(`position.${r}`)}
               </label>
             ))}
-            {heads && <span className="chip"><input type="checkbox" checked disabled readOnly /> {t('role.DEPT_HEAD')}</span>}
+            {heads && <span className="chip"><input type="checkbox" checked disabled readOnly /> {t('position.DEPT_HEAD')}</span>}
           </div>
           <small className="muted">{t('staff.headHint')}</small>
         </fieldset>
-        {!editing && roles.includes('RECEPTIONIST') && (
+        {!editing && positions.includes('RECEPTIONIST') && (
           <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
             <span>{t('desks.worksAt')}</span>
             <div className="btn-row">
@@ -146,7 +146,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
             </div>
           </fieldset>
         )}
-        {!editing && roles.includes('DOCTOR') && (
+        {!editing && positions.includes('DOCTOR') && (
           <label className="field"><span>{t('staff.doctorProfile')}</span>
             <select className="input" name="doctorProfileId" value={doctorProfileId} onChange={(e) => setDoctorProfileId(e.target.value)} {...bad(save.error, 'doctorProfileId')}>
               <option value="">{t('staff.chooseDoctor')}</option>

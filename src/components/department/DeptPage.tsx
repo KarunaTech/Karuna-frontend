@@ -1,4 +1,4 @@
-/* Shell of the department head screens: role gate, sidebar and the switcher between the departments the user heads. */
+/* Shell of the department head screens: position gate, sidebar and the switcher between the departments the user heads. */
 import type { ReactNode } from 'react';
 import type { DepartmentDto } from '@/dto';
 import { t } from '@/i18n';
@@ -7,7 +7,7 @@ import { useStoredChoice } from '@/lib/portal-choice';
 import { useSession } from '@/lib/session';
 import ErrorText from '../ErrorText';
 import PortalLayout from '../PortalLayout';
-import RequireRole from '../RequireRole';
+import RequirePosition from '../RequirePosition';
 import { departmentNav } from './nav';
 
 /** The departments this user heads in the active hospital. */
@@ -23,7 +23,7 @@ export function useHeadDepartments(): { all: DepartmentDto[]; current: Departmen
 export default function DeptPage({ title, children }: { title: string; children: (department: DepartmentDto, all: DepartmentDto[]) => ReactNode }) {
   const heads = useHeadDepartments();
   return (
-    <RequireRole roles={['DEPT_HEAD']}>
+    <RequirePosition positions={['DEPT_HEAD']}>
       <PortalLayout title={title} nav={departmentNav()}>
         <ErrorText error={heads.error} />
         {heads.all.length > 1 && (
@@ -38,6 +38,6 @@ export default function DeptPage({ title, children }: { title: string; children:
         )}
         {heads.current ? children(heads.current, heads.all) : heads.ready && <div className="empty">{t('department.noneHeaded')}</div>}
       </PortalLayout>
-    </RequireRole>
+    </RequirePosition>
   );
 }

@@ -121,9 +121,9 @@ export function buildDoctors(now: Date): Doctors {
     if (d.status !== 'APPROVED') continue; // only approved doctors get a login
     const username = `dr.${d.surname}`;
     const id = userIdOf(username);
-    out.users.push({ id, name: d.name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(d.assignments[0].hospital, username), kind: 'STAFF', globalRoles: [], active: true });
+    out.users.push({ id, name: d.name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(d.assignments[0].hospital, username), kind: 'STAFF', globalPositions: [], active: true });
     for (const hosp of [...new Set(d.assignments.map((a) => a.hospital))]) {
-      out.memberships.push({ userId: id, hospitalId: hospitalId(hosp), roles: ['DOCTOR'], deskIds: [], headOfDepartmentIds: [], doctorProfileId: profile.id });
+      out.memberships.push({ userId: id, hospitalId: hospitalId(hosp), positions: ['DOCTOR'], deskIds: [], headOfDepartmentIds: [], doctorProfileId: profile.id });
     }
     const where = [...new Set(d.assignments.map((a) => a.hospital))].join(' + ');
     out.demo.push({ kind: 'STAFF', username, password: DEMO_PASSWORD, name: d.name, label: `Doctor, ${d.specialty ?? ''} (${where})` });

@@ -39,7 +39,7 @@ export default function HospitalSettings() {
   };
 
   return (
-    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.settings')}>
+    <AdminPage position="CLIENT_ADMIN" title={t('hospital.nav.settings')}>
       <ErrorText error={hospital.error} />
       <form className="panel" id="settings-form" onSubmit={onSubmit} noValidate style={{ maxWidth: 560, display: 'grid', gap: 14 }}>
         <p className="muted">{t('settings.intro')}</p>

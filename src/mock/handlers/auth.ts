@@ -23,9 +23,9 @@ function checkDevice(ctx: MockCtx, user: MockUser, deviceId: string): string | u
   const records = ctx.db.devices.filter((d) => d.id === deviceId);
   // A block anywhere blocks the browser everywhere.
   const blocked = records.some((d) => d.status === 'BLOCKED');
-  const isPlatform = user.globalRoles.includes('PLATFORM_ADMIN');
+  const isPlatform = user.globalPositions.includes('PLATFORM_ADMIN');
   const active = blocked ? undefined : records.find((d) => d.status === 'ACTIVE' && d.userIds.includes(user.id) && (isPlatform || worksAt(ctx.db, user.id, d.hospitalId)));
-  if (active) return user.globalRoles.includes('PLATFORM_ADMIN') ? undefined : active.hospitalId;
+  if (active) return user.globalPositions.includes('PLATFORM_ADMIN') ? undefined : active.hospitalId;
   const hospitalId = ctx.db.memberships.find((m) => m.userId === user.id)?.hospitalId;
   audit(ctx, 'LOGIN_REFUSED', 'Device', deviceId, undefined, { userId: user.id, hospitalId, deviceId });
   return refuse(
@@ -79,7 +79,7 @@ function findOrCreatePatient(db: MockDb, phone: string): MockUser {
   if (existing) return existing;
   const patient: PatientDto = { id: uid('pt'), name: NEW_PATIENT_NAME, phone };
   db.patients.push(patient);
-  const user: MockUser = { id: patient.id, name: patient.name, phone, kind: 'PATIENT', globalRoles: ['PATIENT'], active: true };
+  const user: MockUser = { id: patient.id, name: patient.name, phone, kind: 'PATIENT', globalPositions: ['PATIENT'], active: true };
   db.users.push(user);
   return user;
 }

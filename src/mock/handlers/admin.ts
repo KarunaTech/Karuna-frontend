@@ -2,7 +2,7 @@
 import type { AuditLogDto, AuditQuery, NotificationQuery, OkDto, PaymentMethod, PlatformAuditQuery, ReportCountDto, ReportDto, ReportQuery } from '../../dto';
 import { nptDate } from '../../lib/time';
 import { audit } from '../audit';
-import { defineHandler, invalid, requireRoleIn } from '../ctx';
+import { defineHandler, invalid, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { getDeviceId } from '../db';
 import { paginate } from '../paging';
@@ -26,7 +26,7 @@ function filterLogs(rows: AuditLogDto[], q: LogFilter | undefined): AuditLogDto[
 }
 
 function report(ctx: MockCtx, hospitalId: string, q: ReportQuery): ReportDto {
-  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
   if (!DATE.test(q?.from ?? '') || !DATE.test(q?.to ?? '')) invalid({ from: 'Enter the first and last date' });
   if (q.from > q.to) invalid({ to: 'The last date must not be before the first date' });
   const inRange = (instant: string) => {
@@ -77,7 +77,7 @@ function resetDemo(ctx: MockCtx): OkDto {
 export const adminHandlers = {
   'admin.auditLog': defineHandler((ctx, req) => {
     const hospitalId = req.params.hospitalId;
-    requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
+    requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
     const q = req.query as AuditQuery | undefined;
     return paginate(filterLogs(ctx.db.auditLogs.filter((r) => r.hospitalId === hospitalId), q), q);
   }),

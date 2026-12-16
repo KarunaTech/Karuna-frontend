@@ -24,7 +24,7 @@ function HospitalName({ id }: { id: string }) {
 export default function PortalLayout({ title, nav, children }: { title: string; nav: PortalNavItem[]; children: ReactNode }) {
   const router = useRouter();
   const toast = useToast();
-  const { session, activeRole, hospitalId, logout, switchHospital } = useSession();
+  const { session, activePosition, hospitalId, logout, switchHospital } = useSession();
   const memberships = session?.memberships ?? [];
   const names = useQueries({
     queries: memberships.length > 1
@@ -38,7 +38,7 @@ export default function PortalLayout({ title, nav, children }: { title: string; 
       <aside className="sidebar">
         <div className="sb-user">
           <Avatar name={session.user.name} small />
-          <div><b>{session.user.name}</b><small>{activeRole ? t(`role.${activeRole}`) : ''}</small></div>
+          <div><b>{session.user.name}</b><small>{activePosition ? t(`position.${activePosition}`) : ''}</small></div>
         </div>
         {memberships.length > 1 ? (
           <label className="field sb-hosp"><span>{t('nav.managingHospital')}</span>
@@ -55,7 +55,7 @@ export default function PortalLayout({ title, nav, children }: { title: string; 
           ))}
         </nav>
         <button className="btn btn-ghost btn-sm sb-logout" id="logout" onClick={() => {
-          // RequireRole sees the session go and owns the redirect to the sign-in page.
+          // RequirePosition sees the session go and owns the redirect to the sign-in page.
           logout();
           toast(t('login.signedOut'));
         }}>{t('nav.signOut')}</button>

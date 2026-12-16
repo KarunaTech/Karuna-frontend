@@ -23,7 +23,7 @@ import type {
   VitalsDto,
 } from '../../dto';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireHospital, requireRoleIn, requireSession } from '../ctx';
+import { defineHandler, fail, invalid, requireHospital, requirePositionIn, requireSession } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
@@ -49,7 +49,7 @@ function requireVisitDoctor(ctx: MockCtx, appt: AppointmentDto): void {
   requireHospital(ctx, appt.hospitalId);
   const assignment = ctx.db.assignments.find((a) => a.id === appt.assignmentId);
   const own = ctx.session?.memberships.some(
-    (m) => m.hospitalId === appt.hospitalId && m.roles.includes('DOCTOR') && !!assignment && m.doctorProfileId === assignment.doctorProfileId,
+    (m) => m.hospitalId === appt.hospitalId && m.positions.includes('DOCTOR') && !!assignment && m.doctorProfileId === assignment.doctorProfileId,
   );
   if (!own) fail(403, 'FORBIDDEN', 'Only the doctor of this visit may do this');
 }
@@ -99,7 +99,7 @@ function startVisit(ctx: MockCtx, appointmentId: string): VisitDto {
 
 function getVisit(ctx: MockCtx, visitId: string): VisitDetailDto {
   const visit = visitOrThrow(ctx.db, visitId);
-  requireRoleIn(ctx, visit.hospitalId, 'DOCTOR');
+  requirePositionIn(ctx, visit.hospitalId, 'DOCTOR');
   const patient = ctx.db.patients.find((p) => p.id === visit.patientId);
   if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
   const detail: VisitDetailDto = {
@@ -170,7 +170,7 @@ function saveNote(ctx: MockCtx, visitId: string, body: SaveNoteRequest): Clinica
 
 function noteVersions(ctx: MockCtx, visitId: string): ClinicalNoteDto[] {
   const visit = visitOrThrow(ctx.db, visitId);
-  requireRoleIn(ctx, visit.hospitalId, 'DOCTOR');
+  requirePositionIn(ctx, visit.hospitalId, 'DOCTOR');
   auditVisit(ctx, 'READ', 'ClinicalNote', visit.id, visit);
   return ctx.db.notes.filter((n) => n.visitId === visitId).sort((a, b) => b.version - a.version);
 }
@@ -233,7 +233,7 @@ function savePrescription(ctx: MockCtx, visitId: string, body: SavePrescriptionR
 }
 
 function listLabTests(ctx: MockCtx, hospitalId: string): LabTestDto[] {
-  requireRoleIn(ctx, hospitalId, 'DOCTOR');
+  requirePositionIn(ctx, hospitalId, 'DOCTOR');
   return ctx.db.labTests.filter((t) => t.hospitalId === hospitalId).map(({ hospitalId: _h, ...t }) => t);
 }
 
@@ -319,7 +319,7 @@ function historyOf(db: MockDb, patientId: string, allowed: (visit: VisitDto) => 
 /** The caller is a doctor (under any of their profiles) with a booked, non-cancelled appointment for this patient, at any hospital. */
 function isTreatingDoctor(ctx: MockCtx, patientId: string): boolean {
   const profiles = new Set(
-    (ctx.session?.memberships ?? []).filter((m) => m.roles.includes('DOCTOR') && m.doctorProfileId).map((m) => m.doctorProfileId as string),
+    (ctx.session?.memberships ?? []).filter((m) => m.positions.includes('DOCTOR') && m.doctorProfileId).map((m) => m.doctorProfileId as string),
   );
   return ctx.db.appointments.some((a) => a.patientId === patientId && profiles.has(a.doctorProfileId) && a.status !== 'CANCELLED');
 }
@@ -332,7 +332,7 @@ function isTreatingDoctor(ctx: MockCtx, patientId: string): boolean {
  * Otherwise NOT_FOUND. Every call is audited.
  */
 function patientHistory(ctx: MockCtx, hospitalId: string, patientId: string): PatientHistoryDto {
-  requireRoleIn(ctx, hospitalId, 'DOCTOR');
+  requirePositionIn(ctx, hospitalId, 'DOCTOR');
   const treating = isTreatingDoctor(ctx, patientId);
   const shared = ctx.db.consents.some((c) => c.patientId === patientId && c.grantedToHospitalId === hospitalId && c.active);
   if (!treating && !shared && !knownHere(ctx, hospitalId).has(patientId)) fail(404, 'NOT_FOUND', 'Patient not found');

@@ -1,17 +1,17 @@
-/* Shell of the reception screens: role gate, sidebar and the desk the receptionist works at. */
+/* Shell of the reception screens: position gate, sidebar and the desk the receptionist works at. */
 import type { ReactNode } from 'react';
 import type { DepartmentDto, ReceptionDeskDto } from '@/dto';
 import { t } from '@/i18n';
 import { useMyDesk } from '@/lib/desk';
 import ErrorText from '../ErrorText';
 import PortalLayout from '../PortalLayout';
-import RequireRole from '../RequireRole';
+import RequirePosition from '../RequirePosition';
 import { receptionNav } from './nav';
 
 export default function ReceptionPage({ title, children }: { title: string; children: (desk: ReceptionDeskDto, departments: DepartmentDto[]) => ReactNode }) {
   const mine = useMyDesk();
   return (
-    <RequireRole roles={['RECEPTIONIST']}>
+    <RequirePosition positions={['RECEPTIONIST']}>
       <PortalLayout title={title} nav={receptionNav()}>
         <ErrorText error={mine.error} />
         {mine.desks.length > 0 && (
@@ -29,6 +29,6 @@ export default function ReceptionPage({ title, children }: { title: string; chil
         )}
         {mine.desk ? children(mine.desk, mine.departments) : mine.ready && <div className="empty">{t('reception.noDesk')}</div>}
       </PortalLayout>
-    </RequireRole>
+    </RequirePosition>
   );
 }

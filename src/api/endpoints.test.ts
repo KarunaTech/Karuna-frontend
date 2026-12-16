@@ -118,10 +118,10 @@ describe('endpoint registry', () => {
     expect(bad).toEqual([]);
   });
 
-  it('gives every endpoint roles and a summary', () => {
+  it('gives every endpoint positions and a summary', () => {
     for (const [, def] of defs) {
       expect(def.summary.length).toBeGreaterThan(0);
-      if (def.roles !== 'PUBLIC') expect(def.roles.length).toBeGreaterThan(0);
+      if (def.positions !== 'PUBLIC') expect(def.positions.length).toBeGreaterThan(0);
     }
   });
 });

@@ -20,7 +20,7 @@ export default function PlatformAudit() {
   const name = (id: string) => hospitals.data?.find((h) => h.id === id)?.name ?? id;
 
   return (
-    <AdminPage role="PLATFORM_ADMIN" title={t('platform.nav.audit')}>
+    <AdminPage position="PLATFORM_ADMIN" title={t('platform.nav.audit')}>
       <div className="toolbar">
         <select className="input" aria-label={t('devices.hospital')} value={hospitalId} onChange={(e) => { setHospitalId(e.target.value); setPage(0); }}>
           <option value="">{t('audit.allHospitals')}</option>

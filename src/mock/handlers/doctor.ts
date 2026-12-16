@@ -19,7 +19,7 @@ import type {
 } from '../../dto';
 import { approvalAt } from '../approval';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireHospital, requireRoleIn, rolesOf } from '../ctx';
+import { defineHandler, fail, invalid, requireHospital, requirePositionIn, positionsOf } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
@@ -46,14 +46,14 @@ function profileOrThrow(db: MockDb, id: string): DoctorProfileDto {
 /** The caller must head `departmentId` (R8: the hospital comes from the department). */
 function requireHead(ctx: MockCtx, departmentId: string): DepartmentDto {
   const dept = departmentOrThrow(ctx.db, departmentId);
-  requireRoleIn(ctx, dept.hospitalId, 'DEPT_HEAD');
+  requirePositionIn(ctx, dept.hospitalId, 'DEPT_HEAD');
   const m = ctx.session?.memberships.find((x) => x.hospitalId === dept.hospitalId);
   if (!m?.headOfDepartmentIds.includes(departmentId)) fail(403, 'FORBIDDEN', 'You are not the head of this department');
   return dept;
 }
 
 function headDepartmentIds(ctx: MockCtx): string[] {
-  return (ctx.session?.memberships ?? []).flatMap((m) => (m.roles.includes('DEPT_HEAD') ? m.headOfDepartmentIds : []));
+  return (ctx.session?.memberships ?? []).flatMap((m) => (m.positions.includes('DEPT_HEAD') ? m.headOfDepartmentIds : []));
 }
 
 /** A head may edit a profile that has an assignment in one of their departments (new profiles get one at once). */
@@ -174,7 +174,7 @@ function submit(ctx: MockCtx, hospitalId: string, profileId: string): DoctorAppr
 }
 
 function review(ctx: MockCtx, hospitalId: string, profileId: string, body: ReviewDoctorRequest): DoctorApprovalDto {
-  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN');
   profileOrThrow(ctx.db, profileId);
   const approval = approvalAt(ctx.db, profileId, hospitalId);
   if (!approval) fail(404, 'NOT_FOUND', 'This doctor is not assigned to your hospital');
@@ -211,7 +211,7 @@ function queuedAt(db: MockDb, profileId: string, hospitalId: string): string {
 }
 
 function hospitalDoctors(ctx: MockCtx, hospitalId: string, query: HospitalDoctorQuery | undefined): HospitalDoctorDto[] {
-  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN');
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN');
   return ctx.db.doctorApprovals
     .filter((a) => a.hospitalId === hospitalId && (!query?.status || a.status === query.status))
     .map((approval) => ({
@@ -263,8 +263,8 @@ function upsertAssignment(ctx: MockCtx, departmentId: string, profileId: string,
 
 function listForDepartment(ctx: MockCtx, departmentId: string): DepartmentDoctorDto[] {
   const dept = departmentOrThrow(ctx.db, departmentId);
-  requireRoleIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD', 'RECEPTIONIST');
-  const here = rolesOf(ctx, dept.hospitalId);
+  requirePositionIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD', 'RECEPTIONIST');
+  const here = positionsOf(ctx, dept.hospitalId);
   if (!here.has('CLIENT_ADMIN') && !here.has('DEPT_HEAD') && !visibleDepartmentIds(ctx.db, ctx.session?.user.id ?? '', dept.hospitalId).includes(departmentId)) {
     fail(403, 'FORBIDDEN', 'This department is not served by your desks');
   }
@@ -277,14 +277,14 @@ function listForDepartment(ctx: MockCtx, departmentId: string): DepartmentDoctor
     }));
 }
 
-/** Hospitals where the caller works with one of `roles`. */
-function hospitalsWith(ctx: MockCtx, ...roles: string[]): Set<string> {
-  return new Set((ctx.session?.memberships ?? []).filter((m) => m.roles.some((r) => roles.includes(r))).map((m) => m.hospitalId));
+/** Hospitals where the caller works with one of `positions`. */
+function hospitalsWith(ctx: MockCtx, ...positions: string[]): Set<string> {
+  return new Set((ctx.session?.memberships ?? []).filter((m) => m.positions.some((r) => positions.includes(r))).map((m) => m.hospitalId));
 }
 
 /** Own profile id when the caller is this doctor. */
 function isOwnProfile(ctx: MockCtx, profileId: string): boolean {
-  return (ctx.session?.memberships ?? []).some((m) => m.roles.includes('DOCTOR') && m.doctorProfileId === profileId);
+  return (ctx.session?.memberships ?? []).some((m) => m.positions.includes('DOCTOR') && m.doctorProfileId === profileId);
 }
 
 function listAssignments(ctx: MockCtx, profileId: string): DoctorAssignmentDto[] {
@@ -292,7 +292,7 @@ function listAssignments(ctx: MockCtx, profileId: string): DoctorAssignmentDto[]
   const all = ctx.db.assignments.filter((a) => a.doctorProfileId === profileId);
   if (isOwnProfile(ctx, profileId)) return all;
   const mine = hospitalsWith(ctx, 'CLIENT_ADMIN', 'DEPT_HEAD');
-  if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your role may not do this');
+  if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your position may not do this');
   return all.filter((a) => mine.has(a.hospitalId));
 }
 
@@ -301,13 +301,13 @@ function listLeaves(ctx: MockCtx, profileId: string): DoctorLeaveDto[] {
   const all = ctx.db.leaves.filter((l) => l.doctorProfileId === profileId);
   if (isOwnProfile(ctx, profileId)) return all;
   const mine = hospitalsWith(ctx, 'CLIENT_ADMIN', 'DEPT_HEAD');
-  if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your role may not do this');
+  if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your position may not do this');
   return all.filter((l) => mine.has(l.hospitalId));
 }
 
 /** The caller must head a department of `hospitalId` in which the doctor has an assignment. */
 function requireHeadOfDoctorIn(ctx: MockCtx, hospitalId: string, profileId: string): void {
-  requireRoleIn(ctx, hospitalId, 'DEPT_HEAD');
+  requirePositionIn(ctx, hospitalId, 'DEPT_HEAD');
   const mine = new Set(ctx.session?.memberships.find((m) => m.hospitalId === hospitalId)?.headOfDepartmentIds ?? []);
   if (!ctx.db.assignments.some((a) => a.doctorProfileId === profileId && a.hospitalId === hospitalId && mine.has(a.departmentId))) {
     fail(403, 'FORBIDDEN', 'This doctor is not in one of your departments');

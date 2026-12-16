@@ -28,7 +28,7 @@ import type {
   PrescriptionDto,
   ReceptionDeskDto,
   RefundDto,
-  Role,
+  Position,
   SlotHoldDto,
   StaffMembershipDto,
   StockBatchDto,
@@ -70,12 +70,12 @@ export interface MockUser {
   /** Staff home address. */
   address?: AddressDto;
   kind: UserKind;
-  /** Roles not tied to a hospital: `PLATFORM_ADMIN`, `PATIENT`. */
-  globalRoles: Role[];
+  /** Positions not tied to a hospital: `PLATFORM_ADMIN`, `PATIENT`. */
+  globalPositions: Position[];
   active: boolean;
 }
 
-/** One staff user's roles in one hospital. */
+/** One staff user's positions in one hospital. */
 export interface MockMembership extends StaffMembershipDto {
   userId: string;
   /** False once the client admin deactivated this user here; absent means active. Per hospital, so other memberships are unaffected. */

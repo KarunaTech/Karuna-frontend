@@ -15,7 +15,7 @@ describe('seed', () => {
       for (const d of deps) {
         expect(d.headUserId).toBeTruthy();
         const m = db.memberships.find((x) => x.userId === d.headUserId && x.hospitalId === h.id);
-        expect(m?.roles).toContain('DEPT_HEAD');
+        expect(m?.positions).toContain('DEPT_HEAD');
         expect(m?.headOfDepartmentIds).toContain(d.id);
       }
     }
@@ -58,7 +58,7 @@ describe('seed', () => {
       expect(desks).toHaveLength(2);
       const overlap = desks[0].departmentIds.filter((id) => desks[1].departmentIds.includes(id));
       expect(overlap.length).toBeGreaterThanOrEqual(1);
-      expect(db.memberships.filter((m) => m.hospitalId === h.id && m.roles.includes('PHARMACIST')).length).toBeGreaterThanOrEqual(1);
+      expect(db.memberships.filter((m) => m.hospitalId === h.id && m.positions.includes('PHARMACIST')).length).toBeGreaterThanOrEqual(1);
       expect(h.settings).toMatchObject({ cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 });
       expect(db.labTests.filter((t) => t.hospitalId === h.id).length).toBeGreaterThan(3);
     }

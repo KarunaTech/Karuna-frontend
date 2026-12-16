@@ -1,4 +1,4 @@
-import type { IsoInstant, Role } from './common';
+import type { IsoInstant, Position } from './common';
 
 /** Whether a user is hospital staff or a patient. */
 export type UserKind = 'STAFF' | 'PATIENT';
@@ -68,16 +68,16 @@ export interface UserDto {
   email?: string;
   /** Staff or patient. */
   kind: UserKind;
-  /** Roles that are not tied to a hospital (`PLATFORM_ADMIN`, `PATIENT`). */
-  globalRoles?: Role[];
+  /** Positions that are not tied to a hospital (`PLATFORM_ADMIN`, `PATIENT`). */
+  globalPositions?: Position[];
 }
 
-/** The roles and assignments a staff user has in one hospital. */
+/** The positions and assignments a staff user has in one hospital. */
 export interface StaffMembershipDto {
   /** Hospital id. */
   hospitalId: string;
-  /** Roles held in this hospital. */
-  roles: Role[];
+  /** Positions held in this hospital. */
+  positions: Position[];
   /** Reception desks the user works at (receptionists). */
   deskIds: string[];
   /** Departments the user is head of. */

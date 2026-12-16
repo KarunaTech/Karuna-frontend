@@ -1,10 +1,10 @@
-/* Shell of the pharmacy screens: role gate and sidebar. */
+/* Shell of the pharmacy screens: position gate and sidebar. */
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { api } from '@/api';
 import { useHospitalId } from '@/lib/hospital-data';
 import PortalLayout from '../PortalLayout';
-import RequireRole from '../RequireRole';
+import RequirePosition from '../RequirePosition';
 import { pharmacyNav } from './nav';
 
 /** The hospital's medicine list; every pharmacy screen and the prescription builder share it. */
@@ -21,8 +21,8 @@ export function useBatches() {
 
 export default function PharmacyPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <RequireRole roles={['PHARMACIST']}>
+    <RequirePosition positions={['PHARMACIST']}>
       <PortalLayout title={title} nav={pharmacyNav()}>{children}</PortalLayout>
-    </RequireRole>
+    </RequirePosition>
   );
 }

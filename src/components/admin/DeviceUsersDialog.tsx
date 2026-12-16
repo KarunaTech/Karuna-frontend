@@ -16,7 +16,7 @@ export default function DeviceUsersDialog({ device, onClose }: { device: DeviceD
   const { session } = useSession();
   const staff = useQuery({ queryKey: ['hospital', device.hospitalId, 'staff'], queryFn: () => api.hospital.listStaff({ hospitalId: device.hospitalId }) });
   const [ids, setIds] = useState<string[]>(device.userIds);
-  const platform = session?.user.globalRoles?.includes('PLATFORM_ADMIN') ?? false;
+  const platform = session?.user.globalPositions?.includes('PLATFORM_ADMIN') ?? false;
   const save = useMutation({
     // A client admin may only name members of the hospital; platform admins on the device stay untouched by the server.
     mutationFn: () => {

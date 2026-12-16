@@ -6,13 +6,13 @@ import { useToast } from '@/components/Toast';
 import { Roll } from '@/components/ui';
 import { t } from '@/i18n';
 import { DEMO_PASSWORD, DEMO_STAFF } from '@/lib/demo';
-import { ROLE_HOME, clearStoredSession, useSession } from '@/lib/session';
+import { POSITION_HOME, clearStoredSession, useSession } from '@/lib/session';
 
 /** /login: staff sign in (username, password, this browser's device). */
 export default function StaffLogin() {
   const router = useRouter();
   const toast = useToast();
-  const { session: current, roles, ready, login, logout, setActiveRole } = useSession();
+  const { session: current, positions, ready, login, logout, setActivePosition } = useSession();
   // A signed-in patient still gets the staff form; only staff sessions are routed on.
   const session = current?.user.kind === 'STAFF' ? current : null;
   const [username, setUsername] = useState('');
@@ -21,10 +21,10 @@ export default function StaffLogin() {
   const [busy, setBusy] = useState(false);
   const mock = isMockMode();
 
-  // One role: straight to its home. Several: the picker below.
+  // One position: straight to its home. Several: the picker below.
   useEffect(() => {
-    if (session && roles.length === 1) router.replace(ROLE_HOME[roles[0]]);
-  }, [session, roles, router]);
+    if (session && positions.length === 1) router.replace(POSITION_HOME[positions[0]]);
+  }, [session, positions, router]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,18 +47,18 @@ export default function StaffLogin() {
 
   if (!ready) return null;
 
-  if (session && roles.length > 1) {
+  if (session && positions.length > 1) {
     return (
       <section className="container login-wrap">
-        <div className="panel login" id="role-picker">
-          <h2>{t('login.pickRole')}</h2>
-          <p className="muted">{t('login.pickRoleHint')}</p>
-          {roles.map((r) => (
+        <div className="panel login" id="position-picker">
+          <h2>{t('login.pickPosition')}</h2>
+          <p className="muted">{t('login.pickPositionHint')}</p>
+          {positions.map((r) => (
             <button key={r} type="button" className="btn btn-outline btn-block" onClick={() => {
               toast(t('login.welcome', { name: session.user.name }), 'success');
-              setActiveRole(r);
-              router.push(ROLE_HOME[r]);
-            }}><Roll>{t(`role.${r}`)}</Roll></button>
+              setActivePosition(r);
+              router.push(POSITION_HOME[r]);
+            }}><Roll>{t(`position.${r}`)}</Roll></button>
           ))}
           <button type="button" id="picker-signout" className="btn btn-ghost btn-sm" onClick={() => {
             logout();
@@ -90,7 +90,7 @@ export default function StaffLogin() {
                 setUsername(u.username);
                 setPassword(DEMO_PASSWORD);
               }}>
-                <b>{u.username}</b><span>{t(`role.${u.role}`)}</span>
+                <b>{u.username}</b><span>{t(`position.${u.position}`)}</span>
               </button>
             ))}
             <p className="small muted">{t('login.resetDemoHint')}</p>

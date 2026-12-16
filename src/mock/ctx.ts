@@ -1,7 +1,7 @@
 // Per-request context of the mock backend, the handler wrapper and the guards every handler uses.
 import { ApiError } from '../api/errors';
 import type { ApiRequest } from '../api/transport';
-import type { Role, SessionDto, StaffMembershipDto } from '../dto';
+import type { Position, SessionDto, StaffMembershipDto } from '../dto';
 import { CommitThenThrow, membershipActive, mockNow, withDb } from './db';
 import type { MockDb, MockUser } from './db';
 import type { Handler } from './router';
@@ -24,14 +24,14 @@ export function toUserDto(user: MockUser): SessionDto['user'] {
   const dto: SessionDto['user'] = { id: user.id, name: user.name, kind: user.kind };
   if (user.phone) dto.phone = user.phone;
   if (user.email) dto.email = user.email;
-  if (user.globalRoles.length > 0) dto.globalRoles = [...user.globalRoles];
+  if (user.globalPositions.length > 0) dto.globalPositions = [...user.globalPositions];
   return dto;
 }
 
 export function membershipsOf(db: MockDb, userId: string): StaffMembershipDto[] {
   return db.memberships
     .filter((m) => m.userId === userId && membershipActive(m))
-    .map(({ userId: _u, active: _a, ...m }) => ({ ...m, roles: [...m.roles], deskIds: [...m.deskIds], headOfDepartmentIds: [...m.headOfDepartmentIds] }));
+    .map(({ userId: _u, active: _a, ...m }) => ({ ...m, positions: [...m.positions], deskIds: [...m.deskIds], headOfDepartmentIds: [...m.headOfDepartmentIds] }));
 }
 
 export function buildSession(db: MockDb, user: MockUser, token: string, activeHospitalId?: string): SessionDto {
@@ -49,7 +49,7 @@ export function deviceUsable(db: MockDb, userId: string, deviceId: string): bool
 
 /** A staff user needs one active membership (the platform admin has none and needs none). */
 export function hasWorkplace(db: MockDb, user: MockUser): boolean {
-  return user.globalRoles.includes('PLATFORM_ADMIN') || db.memberships.some((m) => m.userId === user.id && membershipActive(m));
+  return user.globalPositions.includes('PLATFORM_ADMIN') || db.memberships.some((m) => m.userId === user.id && membershipActive(m));
 }
 
 function makeCtx(db: MockDb, req: ApiRequest): MockCtx {
@@ -88,68 +88,68 @@ export function requireSession(ctx: MockCtx): SessionDto {
   return ctx.session;
 }
 
-/** Roles of the caller: global ones plus the hospital memberships (one hospital, or all of them). */
-export function rolesOf(ctx: MockCtx, hospitalId?: string): Set<Role> {
-  const out = new Set<Role>(ctx.session?.user.globalRoles ?? []);
+/** Positions of the caller: global ones plus the hospital memberships (one hospital, or all of them). */
+export function positionsOf(ctx: MockCtx, hospitalId?: string): Set<Position> {
+  const out = new Set<Position>(ctx.session?.user.globalPositions ?? []);
   for (const m of ctx.session?.memberships ?? []) {
-    if (hospitalId === undefined || m.hospitalId === hospitalId) for (const r of m.roles) out.add(r);
+    if (hospitalId === undefined || m.hospitalId === hospitalId) for (const r of m.positions) out.add(r);
   }
   return out;
 }
 
-/** The caller must hold one of `roles` (in any hospital, or globally). 401 / 403. */
-export function requireRole(ctx: MockCtx, ...roles: Role[]): SessionDto {
+/** The caller must hold one of `positions` (in any hospital, or globally). 401 / 403. */
+export function requirePosition(ctx: MockCtx, ...positions: Position[]): SessionDto {
   const session = requireSession(ctx);
-  const have = rolesOf(ctx);
-  if (!roles.some((r) => have.has(r))) fail(403, 'FORBIDDEN', 'Your role may not do this');
+  const have = positionsOf(ctx);
+  if (!positions.some((r) => have.has(r))) fail(403, 'FORBIDDEN', 'Your position may not do this');
   return session;
 }
 
-/** The caller must hold one of `roles` in `hospitalId` (or globally). 401 / 403 / TENANT_FORBIDDEN. */
-export function requireRoleIn(ctx: MockCtx, hospitalId: string, ...roles: Role[]): SessionDto {
+/** The caller must hold one of `positions` in `hospitalId` (or globally). 401 / 403 / TENANT_FORBIDDEN. */
+export function requirePositionIn(ctx: MockCtx, hospitalId: string, ...positions: Position[]): SessionDto {
   requireHospital(ctx, hospitalId);
-  const have = rolesOf(ctx, hospitalId);
-  if (!roles.some((r) => have.has(r))) fail(403, 'FORBIDDEN', 'Your role may not do this');
+  const have = positionsOf(ctx, hospitalId);
+  if (!positions.some((r) => have.has(r))) fail(403, 'FORBIDDEN', 'Your position may not do this');
   return ctx.session as SessionDto;
 }
 
 /** Tenant scope (spec §3 rule 1): the caller must work in `hospitalId`, or be the platform admin. */
 export function requireHospital(ctx: MockCtx, hospitalId: string): SessionDto {
   const session = requireSession(ctx);
-  if (session.user.globalRoles?.includes('PLATFORM_ADMIN')) return session;
+  if (session.user.globalPositions?.includes('PLATFORM_ADMIN')) return session;
   if (!session.memberships.some((m) => m.hospitalId === hospitalId)) {
     fail(403, 'TENANT_FORBIDDEN', 'This belongs to another hospital');
   }
   return session;
 }
 
-function enforceEndpointRoles(ctx: MockCtx, req: ApiRequest): void {
-  const allowed = req.endpoint.roles;
+function enforceEndpointPositions(ctx: MockCtx, req: ApiRequest): void {
+  const allowed = req.endpoint.positions;
   if (allowed === 'PUBLIC') return;
   const session = requireSession(ctx);
-  const global = session.user.globalRoles ?? [];
+  const global = session.user.globalPositions ?? [];
   if (global.some((r) => allowed.includes(r))) return;
   const hospitalId = req.params.hospitalId;
-  const here = rolesOf(ctx, hospitalId);
+  const here = positionsOf(ctx, hospitalId);
   if (allowed.some((r) => here.has(r))) return;
   const isStaffUser = session.user.kind === 'STAFF' && !global.includes('PLATFORM_ADMIN');
   if (hospitalId !== undefined && isStaffUser && !session.memberships.some((m) => m.hospitalId === hospitalId)) {
     fail(403, 'TENANT_FORBIDDEN', 'This belongs to another hospital');
   }
-  fail(403, 'FORBIDDEN', 'Your role may not do this');
+  fail(403, 'FORBIDDEN', 'Your position may not do this');
 }
 
 type Sync<T> = T extends PromiseLike<unknown> ? never : T;
 
 /**
- * Wraps a handler: re-reads the store, builds the `MockCtx`, enforces `endpoint.roles`, runs `fn` and saves.
+ * Wraps a handler: re-reads the store, builds the `MockCtx`, enforces `endpoint.positions`, runs `fn` and saves.
  * If `fn` throws, nothing is saved (use `refuse` to keep the writes and fail).
  */
 export function defineHandler<T>(fn: (ctx: MockCtx, req: ApiRequest) => Sync<T>): Handler {
   return (req) =>
     withDb((db) => {
       const ctx = makeCtx(db, req);
-      enforceEndpointRoles(ctx, req);
+      enforceEndpointPositions(ctx, req);
       const result = fn(ctx, req);
       if (result instanceof Promise) throw new Error('Mock handlers must be synchronous (R10)');
       return result;

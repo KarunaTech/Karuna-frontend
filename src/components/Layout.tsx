@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/i18n';
 import { BRAND } from '@/lib/brand';
 import { now } from '@/lib/clock';
-import { ROLE_HOME, useSession } from '@/lib/session';
+import { POSITION_HOME, useSession } from '@/lib/session';
 import { formatDateBoth, nptToday } from '@/lib/time';
 import { useModal } from './Modal';
 import { useMotion } from './Motion';
@@ -12,7 +12,7 @@ import { useMotion } from './Motion';
 export default function Layout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { closeAll } = useModal();
-  const { session, activeRole } = useSession();
+  const { session, activePosition } = useSession();
   const main = useRef<HTMLElement>(null);
 
   // Pages render only after the app has mounted (session and data live in this browser).
@@ -35,7 +35,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     ['/book', t('nav.book')],
     ['/patient', t('nav.myAppointments')],
   ];
-  const home = session && activeRole ? ROLE_HOME[activeRole] : '/';
+  const home = session && activePosition ? POSITION_HOME[activePosition] : '/';
 
   return (
     <>

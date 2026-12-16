@@ -136,7 +136,7 @@ describe('device change requests', () => {
     expect(s.activeHospitalId).toBe(hid('KTM'));
     // everyone else still uses the shared device
     expect((await loginAs('ktm.admin')).activeHospitalId).toBe(hid('KTM'));
-    expect((await loginAs('platform')).user.globalRoles).toEqual(['PLATFORM_ADMIN']);
+    expect((await loginAs('platform')).user.globalPositions).toEqual(['PLATFORM_ADMIN']);
   });
 
   it('retires the old device once its last user has moved, and ends their sessions', async () => {
@@ -213,7 +213,7 @@ describe('devices.setUsers', () => {
   it('a client admin adds a new staff login to the existing device, which can then sign in', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
-    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', email: 'ktm.new@mail.test', address: ADDR, password: 'demo123', roles: ['RECEPTIONIST'] });
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', email: 'ktm.new@mail.test', address: ADDR, password: 'demo123', positions: ['RECEPTIONIST'] });
     expect((await errorOf(() => loginAs('ktm.new'))).code).toBe('DEVICE_NOT_REGISTERED');
     await loginAs('ktm.admin');
     const [device] = await api.devices.list({ hospitalId: h });

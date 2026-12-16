@@ -21,7 +21,7 @@ export default function PlatformNotifications() {
   const list = useQuery({ queryKey: ['platform', 'notifications', q], queryFn: () => api.admin.notifications(q) });
 
   return (
-    <AdminPage role="PLATFORM_ADMIN" title={t('platform.nav.notifications')}>
+    <AdminPage position="PLATFORM_ADMIN" title={t('platform.nav.notifications')}>
       <div className="toolbar">
         <select className="input" aria-label={t('notify.channel')} value={channel} onChange={(e) => { setChannel(e.target.value as NotificationChannel | ''); setPage(0); }}>
           <option value="">{t('notify.allChannels')}</option>

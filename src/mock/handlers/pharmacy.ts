@@ -19,7 +19,7 @@ import type {
 } from '../../dto';
 import { nptToday } from '../../lib/time';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireRoleIn } from '../ctx';
+import { defineHandler, fail, invalid, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
@@ -56,7 +56,7 @@ function move(ctx: MockCtx, batchId: string, delta: number, reason: StockMovemen
 }
 
 function saveMedicine(ctx: MockCtx, hospitalId: string, body: SaveMedicineRequest): MedicineDto {
-  requireRoleIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
   const errors: Record<string, string> = {};
   for (const f of ['name', 'form', 'strength'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
   if (!Number.isInteger(body?.pricePaisa) || body.pricePaisa < 0) errors.pricePaisa = 'Enter a price in whole paisa, 0 or more';
@@ -76,7 +76,7 @@ function saveMedicine(ctx: MockCtx, hospitalId: string, body: SaveMedicineReques
 }
 
 function listBatches(ctx: MockCtx, hospitalId: string, query?: BatchQuery): StockBatchDto[] {
-  requireRoleIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
   const ids = new Set(ctx.db.medicines.filter((m) => m.hospitalId === hospitalId).map((m) => m.id));
   const withEmpty = (query?.includeEmpty as unknown) === true || (query?.includeEmpty as unknown) === 'true';
   return ctx.db.batches
@@ -87,7 +87,7 @@ function listBatches(ctx: MockCtx, hospitalId: string, query?: BatchQuery): Stoc
 }
 
 function receiveBatch(ctx: MockCtx, hospitalId: string, body: ReceiveBatchRequest): StockBatchDto {
-  requireRoleIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
   const errors: Record<string, string> = {};
   const med = ctx.db.medicines.find((m) => m.id === body?.medicineId);
   if (!med) errors.medicineId = 'Choose a medicine';
@@ -106,7 +106,7 @@ function receiveBatch(ctx: MockCtx, hospitalId: string, body: ReceiveBatchReques
 
 function adjustStock(ctx: MockCtx, batchId: string, body: AdjustStockRequest): StockBatchDto {
   const { batch, medicine } = batchOrThrow(ctx.db, batchId);
-  requireRoleIn(ctx, medicine.hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, medicine.hospitalId, 'PHARMACIST');
   const errors: Record<string, string> = {};
   if (!Number.isInteger(body?.delta) || body.delta === 0) errors.delta = 'Enter a whole number of units, not 0';
   else if (batch.qty + body.delta < 0) errors.delta = 'This would take more units than are on hand';
@@ -119,7 +119,7 @@ function adjustStock(ctx: MockCtx, batchId: string, body: AdjustStockRequest): S
 }
 
 function movements(ctx: MockCtx, hospitalId: string, query?: MovementQuery) {
-  requireRoleIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
   const meds = new Set(ctx.db.medicines.filter((m) => m.hospitalId === hospitalId).map((m) => m.id));
   const batchIds = new Set(ctx.db.batches.filter((b) => meds.has(b.medicineId) && (!query?.medicineId || b.medicineId === query.medicineId)).map((b) => b.id));
   const rows = ctx.db.movements
@@ -130,7 +130,7 @@ function movements(ctx: MockCtx, hospitalId: string, query?: MovementQuery) {
 }
 
 function orders(ctx: MockCtx, hospitalId: string, query?: MedicineOrderQuery): MedicineOrderDto[] {
-  requireRoleIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
   const status = query?.status ?? 'PENDING';
   return ctx.db.medicineOrders.filter((o) => o.hospitalId === hospitalId && o.status === status).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
@@ -224,7 +224,7 @@ function commitDispense(ctx: MockCtx, order: MedicineOrderDto, wanted: { medicin
 
 function dispense(ctx: MockCtx, orderId: string): DispenseResultDto {
   const order = orderOrThrow(ctx.db, orderId);
-  requireRoleIn(ctx, order.hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, order.hospitalId, 'PHARMACIST');
   if (order.status !== 'PENDING') invalid({ orderId: 'This order has already been dispensed' });
   const wanted = checkLines(ctx.db, order.hospitalId, order.lines);
   const takes = planStock(ctx, wanted);
@@ -232,7 +232,7 @@ function dispense(ctx: MockCtx, orderId: string): DispenseResultDto {
 }
 
 function dispenseOverCounter(ctx: MockCtx, hospitalId: string, body: DispenseOverCounterRequest): DispenseResultDto {
-  requireRoleIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
   const wanted = checkLines(ctx.db, hospitalId, body?.lines);
   let prescriptionId: string | undefined;
   if (body.prescriptionId) {
@@ -268,7 +268,7 @@ function dispenseOverCounter(ctx: MockCtx, hospitalId: string, body: DispenseOve
 
 export const pharmacyHandlers = {
   'pharmacy.listMedicines': defineHandler((ctx, req) => {
-    requireRoleIn(ctx, req.params.hospitalId, 'PHARMACIST', 'DOCTOR');
+    requirePositionIn(ctx, req.params.hospitalId, 'PHARMACIST', 'DOCTOR');
     return ctx.db.medicines.filter((m) => m.hospitalId === req.params.hospitalId).sort((a, b) => a.name.localeCompare(b.name));
   }),
   'pharmacy.saveMedicine': defineHandler((ctx, req) => saveMedicine(ctx, req.params.hospitalId, req.body as SaveMedicineRequest)),

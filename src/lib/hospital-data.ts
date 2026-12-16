@@ -4,7 +4,7 @@ import { api } from '@/api';
 import { useSession } from './session';
 
 export function useHospitalId(): string {
-  // The admin pages sit behind RequireRole, so a hospital is always chosen by the time data is read.
+  // The admin pages sit behind RequirePosition, so a hospital is always chosen by the time data is read.
   return useSession().hospitalId ?? '';
 }
 

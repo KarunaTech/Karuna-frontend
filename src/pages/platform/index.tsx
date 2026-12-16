@@ -25,7 +25,7 @@ export default function PlatformHospitals() {
   const hospitals = list.data ?? [];
 
   return (
-    <AdminPage role="PLATFORM_ADMIN" title={t('platform.nav.hospitals')}>
+    <AdminPage position="PLATFORM_ADMIN" title={t('platform.nav.hospitals')}>
       <div className="stats">
         <div className="stat"><b>{hospitals.length}</b><span>{t('platform.stat.hospitals')}</span></div>
         <div className="stat"><b>{hospitals.filter((h) => h.active).length}</b><span>{t('platform.stat.active')}</span></div>

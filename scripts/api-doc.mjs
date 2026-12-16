@@ -35,7 +35,7 @@ const DTO_FILES = [
 const ERROR_CODES = [
   ['400 / 422', 'VALIDATION', 'Invalid request; `fieldErrors` names the fields.'],
   ['401', 'UNAUTHENTICATED', 'Missing, expired or wrong token / credentials / OTP.'],
-  ['403', 'FORBIDDEN', 'Role not allowed for this endpoint or entity.'],
+  ['403', 'FORBIDDEN', 'Position not allowed for this endpoint or entity.'],
   ['403', 'TENANT_FORBIDDEN', 'Staff call touches another hospital\'s data.'],
   ['403', 'DEVICE_NOT_REGISTERED', 'Staff login from a device not registered for the hospital.'],
   ['403', 'DEVICE_BLOCKED', 'Staff login from a blocked device.'],
@@ -104,8 +104,8 @@ function linkType(text) {
     .replace(/\|/g, '\\|');
 }
 
-function rolesText(roles) {
-  return roles === 'PUBLIC' ? 'PUBLIC' : roles.join(', ');
+function positionsText(positions) {
+  return positions === 'PUBLIC' ? 'PUBLIC' : positions.join(', ');
 }
 
 const endpoints = await loadEndpoints();
@@ -123,7 +123,7 @@ push(
   '- **Auth:** `Authorization: Bearer <token>` with the `token` from `SessionDto` (staff login or patient OTP). `PUBLIC` endpoints need no token; paths under `/public/**` are all public.',
   '- **Staff device:** every staff request also sends `X-Device-Id: <deviceId>`; the device must be registered and `ACTIVE` for the hospital, else `403 DEVICE_NOT_REGISTERED` / `403 DEVICE_BLOCKED`. Patients may use any device.',
   '- **Tenant scope:** (1) Endpoints addressed by a hospital-owned entity (`/appointments/{appointmentId}`, `/invoices/{invoiceId}`, `/stock-batches/{batchId}`, `/medicine-orders/{orderId}`, `/doctor-leaves/{leaveId}`, `/visits/{visitId}`, `/lab-orders/{labOrderId}`, `/devices/{deviceId}`, `/device-change-requests/{requestId}`, `/departments/{departmentId}/…`, `/assignments/{assignmentId}/…`) take the hospital from that entity, and the server checks it against the caller\'s memberships. (2) Endpoints that create, list or search hospital-scoped data without such an entity are nested under `/hospitals/{hospitalId}/…`: patients, patient history, leave creation, devices and device change requests, desks, staff, invoice lists, pharmacy lists and receiving, lab tests, audit and reports. The server checks the path hospital against the caller\'s memberships. (3) Doctor profiles are global (`/doctor-profiles/{doctorProfileId}/…`); their assignment, leave and appointment lists return only rows from hospitals the caller belongs to, or all of a doctor\'s own hospitals when the doctor asks. (4) Patient-own endpoints (`/me/…`) and `/public/**` are not hospital-scoped. A staff call on data of a hospital the caller is not a member of → `403 TENANT_FORBIDDEN`.',
-  '- **Roles:** the roles column lists who may call the endpoint; others get `403 FORBIDDEN`.',
+  '- **Positions:** the positions column lists who may call the endpoint; others get `403 FORBIDDEN`.',
   '- **Request DTO:** for `POST`/`PUT`/`PATCH` it is the JSON body; for `GET`/`DELETE` its fields are query parameters (e.g. `?page=0&size=20`). Path placeholders are strings.',
   '- **Money:** integers in **paisa** (`MoneyPaisa`, 1 NPR = 100 paisa); never floats or rupees.',
   '- **Time:** instants are **UTC ISO-8601** strings (`IsoInstant`); `IsoDate` is `YYYY-MM-DD` (Nepal local date unless stated); schedule times are Nepal local `HH:mm` (UTC+05:45).',
@@ -143,11 +143,11 @@ const listed = new Set();
 for (const [mod, title] of MODULES) {
   const list = endpoints.filter((e) => e.id.split('.')[0] === mod);
   if (list.length === 0) continue;
-  push(`### ${title} (\`${mod}\`)`, '', '| Id | Method | Path | Roles | Request | Response | Summary |', '|---|---|---|---|---|---|---|');
+  push(`### ${title} (\`${mod}\`)`, '', '| Id | Method | Path | Positions | Request | Response | Summary |', '|---|---|---|---|---|---|---|');
   for (const e of list) {
     listed.add(e.id);
     push(
-      `| \`${e.id}\` | ${e.method} | \`${e.path}\` | ${rolesText(e.roles)} | ${e.request ? linkType(e.request) : '—'} | ${linkType(e.response)} | ${cell(e.summary)} |`,
+      `| \`${e.id}\` | ${e.method} | \`${e.path}\` | ${positionsText(e.positions)} | ${e.request ? linkType(e.request) : '—'} | ${linkType(e.response)} | ${cell(e.summary)} |`,
     );
   }
   push('');

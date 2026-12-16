@@ -43,7 +43,7 @@ export default function HospitalDepartments() {
   };
 
   return (
-    <AdminPage role="CLIENT_ADMIN" title={t('hospital.nav.departments')}>
+    <AdminPage position="CLIENT_ADMIN" title={t('hospital.nav.departments')}>
       <form className="panel inline-form" id="dept-form" onSubmit={onCreate} noValidate>
         <input className="input" name="name" aria-label={t('dept.name')} placeholder={t('dept.name')} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn btn-primary" type="submit" disabled={create.isPending}>{t('dept.add')}</button>

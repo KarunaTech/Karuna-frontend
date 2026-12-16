@@ -35,7 +35,7 @@ export interface DoctorProfileDto {
   premiumUntil?: IsoInstant;
 }
 
-/** Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the department. Profiles are global; the doctor's login is created separately with `hospital.createStaff` (`DOCTOR` role + `doctorProfileId`). */
+/** Creates a new doctor profile (status `DRAFT`) and an inactive assignment in the department. Profiles are global; the doctor's login is created separately with `hospital.createStaff` (`DOCTOR` position + `doctorProfileId`). */
 export interface CreateDoctorProfileRequest {
   /** Full name. */
   name: string;

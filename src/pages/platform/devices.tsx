@@ -56,7 +56,7 @@ export default function PlatformDevices() {
   ));
 
   return (
-    <AdminPage role="PLATFORM_ADMIN" title={t('platform.nav.devices')}>
+    <AdminPage position="PLATFORM_ADMIN" title={t('platform.nav.devices')}>
       <div className="stats">
         <div className="stat"><b>{(devices.data ?? []).filter((d) => d.status === 'ACTIVE').length}</b><span>{t('devices.stat.active')}</span></div>
         <div className="stat"><b>{pending.length}</b><span>{t('devices.stat.pending')}</span></div>

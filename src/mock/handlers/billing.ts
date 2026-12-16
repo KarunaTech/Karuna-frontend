@@ -1,8 +1,8 @@
 // Mock handlers: invoices, desk/counter payments and refunds. Money is integer paisa.
-import type { InvoiceDetailDto, InvoiceDto, InvoiceLineDto, InvoiceQuery, PaymentDto, RecordPaymentRequest, RefundDto, RefundRequest, Role } from '../../dto';
+import type { InvoiceDetailDto, InvoiceDto, InvoiceLineDto, InvoiceQuery, PaymentDto, RecordPaymentRequest, RefundDto, RefundRequest, Position } from '../../dto';
 import { nptDate } from '../../lib/time';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireRoleIn } from '../ctx';
+import { defineHandler, fail, invalid, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
@@ -17,12 +17,12 @@ function invoiceOrThrow(db: MockDb, id: string): InvoiceDto {
 }
 
 /** R8: the hospital comes from the invoice. Patients may read only their own invoices. */
-function requireInvoiceAccess(ctx: MockCtx, invoice: InvoiceDto, ...roles: Role[]): void {
+function requireInvoiceAccess(ctx: MockCtx, invoice: InvoiceDto, ...positions: Position[]): void {
   if (ctx.user?.kind === 'PATIENT') {
     if (invoice.patientId !== ctx.user.id) fail(403, 'FORBIDDEN', 'This is not your invoice');
     return;
   }
-  requireRoleIn(ctx, invoice.hospitalId, ...roles);
+  requirePositionIn(ctx, invoice.hospitalId, ...positions);
 }
 
 function detail(db: MockDb, invoice: InvoiceDto): InvoiceDetailDto {
@@ -57,7 +57,7 @@ export function applyRefund(ctx: MockCtx, invoice: InvoiceDto, payment: PaymentD
 
 function recordPayment(ctx: MockCtx, invoiceId: string, body: RecordPaymentRequest): InvoiceDetailDto {
   const invoice = invoiceOrThrow(ctx.db, invoiceId);
-  requireRoleIn(ctx, invoice.hospitalId, 'RECEPTIONIST', 'PHARMACIST');
+  requirePositionIn(ctx, invoice.hospitalId, 'RECEPTIONIST', 'PHARMACIST');
   const errors: Record<string, string> = {};
   if (!METHODS.includes(body?.method)) errors.method = 'Choose a payment method';
   const balance = invoice.totalPaisa - invoice.paidPaisa;
@@ -79,7 +79,7 @@ function recordPayment(ctx: MockCtx, invoiceId: string, body: RecordPaymentReque
 
 function refund(ctx: MockCtx, invoiceId: string, body: RefundRequest): InvoiceDetailDto {
   const invoice = invoiceOrThrow(ctx.db, invoiceId);
-  requireRoleIn(ctx, invoice.hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST');
+  requirePositionIn(ctx, invoice.hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST');
   const payment = ctx.db.payments.find((p) => p.id === body?.paymentId && p.invoiceId === invoiceId);
   if (!payment) fail(404, 'NOT_FOUND', 'Payment not found on this invoice');
   const errors: Record<string, string> = {};
@@ -93,7 +93,7 @@ function refund(ctx: MockCtx, invoiceId: string, body: RefundRequest): InvoiceDe
 }
 
 function listInvoices(ctx: MockCtx, hospitalId: string, query?: InvoiceQuery) {
-  requireRoleIn(ctx, hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
   const rows = ctx.db.invoices
     .filter((i) => i.hospitalId === hospitalId)
     .filter((i) => !query?.status || i.status === query.status)

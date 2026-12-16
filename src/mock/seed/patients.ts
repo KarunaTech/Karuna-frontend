@@ -149,7 +149,7 @@ const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 export function buildPatients(now: Date, refs: Refs): PatientSeed {
   const out: PatientSeed = {
     patients: PATIENTS.map((p) => ({ ...p, ...(p.address ? { address: { ...p.address } } : {}) })),
-    users: PATIENTS.map((p) => ({ id: p.id, name: p.name, phone: p.phone, kind: 'PATIENT', globalRoles: ['PATIENT'], active: true })),
+    users: PATIENTS.map((p) => ({ id: p.id, name: p.name, phone: p.phone, kind: 'PATIENT', globalPositions: ['PATIENT'], active: true })),
     appointments: [], invoices: [], payments: [], visits: [], vitals: [], notes: [], diagnoses: [], prescriptions: [], labOrders: [], consents: [], medicineOrders: [],
   };
 

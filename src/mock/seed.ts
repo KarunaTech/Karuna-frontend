@@ -41,7 +41,7 @@ export function buildSeed(now: Date, browserDeviceId: string): MockDb {
   const memberships = [...org.memberships, ...doctors.memberships];
   const users = [...org.users, ...doctors.users, ...patients.users];
   const registeredAt = now.toISOString();
-  const platformIds = org.users.filter((u) => u.globalRoles.includes('PLATFORM_ADMIN')).map((u) => u.id);
+  const platformIds = org.users.filter((u) => u.globalPositions.includes('PLATFORM_ADMIN')).map((u) => u.id);
   const devices = org.hospitals.map((h, i) => ({
     id: browserDeviceId,
     hospitalId: h.id,

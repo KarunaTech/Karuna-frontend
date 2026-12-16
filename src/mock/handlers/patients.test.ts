@@ -35,7 +35,7 @@ describe('patients', () => {
     expect(bad.code).toBe('VALIDATION');
   });
 
-  it('is closed to other hospitals and to roles that do not work at a desk', async () => {
+  it('is closed to other hospitals and to positions that do not work at a desk', async () => {
     await loginAs('ktm.desk1');
     expect((await errorOf(() => api.patients.search({ hospitalId: 'hos-pkr' }, { q: 'a' }))).code).toBe('TENANT_FORBIDDEN');
     expect((await errorOf(() => api.patients.create({ hospitalId: 'hos-pkr' }, { name: 'X', phone: '9800000002' }))).code).toBe('TENANT_FORBIDDEN');
