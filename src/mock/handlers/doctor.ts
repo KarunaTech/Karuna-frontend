@@ -7,7 +7,9 @@ import type {
   DoctorApprovalDto,
   DoctorAssignmentDto,
   DoctorLeaveDto,
+  DoctorOverviewDto,
   DoctorProfileDto,
+  DoctorProfileQuery,
   HospitalDoctorDto,
   HospitalDoctorQuery,
   LinkDoctorRequest,
@@ -19,6 +21,7 @@ import type {
 } from '../../dto';
 import { approvalAt } from '../approval';
 import { audit } from '../audit';
+import { paginate } from '../paging';
 import { defineHandler, fail, invalid, requireHospital, requirePositionIn, positionsOf } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
@@ -133,8 +136,30 @@ function linkExisting(ctx: MockCtx, departmentId: string, body: LinkDoctorReques
   return { profile, approval, assignment };
 }
 
+function isPlatformAdmin(ctx: MockCtx): boolean {
+  return !!ctx.session?.user.globalPositions?.includes('PLATFORM_ADMIN');
+}
+
+function overviewOf(db: MockDb, profile: DoctorProfileDto): DoctorOverviewDto {
+  return {
+    profile,
+    approvals: db.doctorApprovals.filter((a) => a.doctorProfileId === profile.id),
+    assignments: db.assignments.filter((a) => a.doctorProfileId === profile.id),
+  };
+}
+
+function listProfiles(db: MockDb, query: DoctorProfileQuery | undefined) {
+  const q = (query?.q ?? '').trim().toLowerCase();
+  const rows = db.doctorProfiles
+    .filter((p) => !q || `${p.name} ${p.licenseNumber} ${p.specialty ?? ''}`.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => overviewOf(db, p));
+  return paginate(rows, query);
+}
+
+/** The platform admin may edit any profile; a head only one with an assignment in their departments. */
 function updateProfile(ctx: MockCtx, profileId: string, body: UpdateDoctorProfileRequest): DoctorProfileDto {
-  const profile = requireProfileOfHead(ctx, profileId);
+  const profile = isPlatformAdmin(ctx) ? profileOrThrow(ctx.db, profileId) : requireProfileOfHead(ctx, profileId);
   const errors = validateProfileBody(body);
   const license = norm(body?.licenseNumber);
   if (license && licenseTaken(ctx.db, license, profile.id)) errors.licenseNumber = 'Another doctor already has this license number';
@@ -351,6 +376,8 @@ export const doctorHandlers = {
     if (!p) fail(404, 'NOT_FOUND', 'No doctor with this license number');
     return p;
   }),
+  'doctor.listProfiles': defineHandler((ctx, req) => listProfiles(ctx.db, req.query as DoctorProfileQuery | undefined)),
+  'doctor.overview': defineHandler((ctx, req) => overviewOf(ctx.db, profileOrThrow(ctx.db, req.params.doctorProfileId))),
   'doctor.updateProfile': defineHandler((ctx, req) => updateProfile(ctx, req.params.doctorProfileId, req.body as UpdateDoctorProfileRequest)),
   'doctor.submit': defineHandler((ctx, req) => submit(ctx, req.params.hospitalId, req.params.doctorProfileId)),
   'doctor.hospitalDoctors': defineHandler((ctx, req) => hospitalDoctors(ctx, req.params.hospitalId, req.query as HospitalDoctorQuery | undefined)),

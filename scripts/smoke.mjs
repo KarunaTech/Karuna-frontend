@@ -196,11 +196,26 @@ try {
   };
 
   // 11. The PKR client admin approves the seeded pending doctor; Reject needs a note; the doctor then appears in patient search.
-  // The platform admin no longer has a doctors page.
-  await freshDemo(page);
+    await freshDemo(page);
   await staffLogin(page, 'platform');
   await page.waitForURL('**/platform', { timeout: 30000 });
-  if (await page.locator('a[href="/platform/doctors"]').count()) throw new Error('platform admin must not see doctor approvals');
+  // 11-. The platform admin lists every doctor, opens one profile and edits it (a specialty change needs no re-approval).
+  await page.click('a[href="/platform/doctors"]');
+  await page.fill('#doctor-search', '7421');
+  const shrestha = page.locator('[data-doctor-row="dp-shrestha"]');
+  await shrestha.waitFor({ timeout: 15000 });
+  await shrestha.locator('td').nth(3).click();
+  await page.waitForURL('**/platform/doctors/dp-shrestha', { timeout: 15000 });
+  await page.locator('#doctor-profile [data-license]', { hasText: '7421' }).waitFor({ timeout: 15000 });
+  await page.locator('#doctor-approvals').getByText('Bagmati Valley Hospital').waitFor({ timeout: 15000 });
+  await page.locator('#doctor-assignments').getByText('Cardiology').waitFor({ timeout: 15000 });
+  await page.click('#edit-doctor');
+  await page.fill('#profile-form input[name=specialty]', 'Heart specialist');
+  await page.click('#profile-save');
+  await page.locator('#doctor-profile').getByText('Heart specialist').first().waitFor({ timeout: 15000 });
+  await shots(page, 'platform-doctor');
+  console.log('ok: platform lists doctors, opens a full profile and edits it');
+  await page.click('a[href="/platform"]');
   // 11a. The new-hospital form asks for a full address, two contacts and the client admin's email; a blank email is refused.
   await page.click('#new-hospital');
   const hf = (name, value) => page.fill(`#hospital-form input[name="${name}"]`, value);
@@ -237,7 +252,7 @@ try {
   await page.click('#remove-secondary');
   await page.click('#hospital-create');
   await brt.getByText('Biratnagar Smoke Clinic').waitFor({ timeout: 15000 });
-  await brt.getByText(en['hospitalType.CLINIC']).waitFor({ timeout: 15000 });
+  await brt.getByText(en['hospitalType.CLINIC'], { exact: true }).waitFor({ timeout: 15000 });
   if (await brt.getByText('Hari Rai').count()) throw new Error('removed secondary contact still shown');
   console.log('ok: platform creates a hospital (type, full address, two contacts, admin email) and edits it');
   await page.click('#logout');

@@ -105,6 +105,26 @@ export interface HospitalDoctorDto {
   assignments: DoctorAssignmentDto[];
 }
 
+/** Platform admin search over all doctor profiles. */
+export interface DoctorProfileQuery {
+  /** Part of the name, license number or specialty (case-insensitive). */
+  q?: string;
+  /** Zero-based page index. */
+  page?: number;
+  /** Page size. */
+  size?: number;
+}
+
+/** Everything about one doctor across hospitals, for the platform admin. */
+export interface DoctorOverviewDto {
+  /** The shared profile. */
+  profile: DoctorProfileDto;
+  /** Approval at each hospital the doctor is assigned to. */
+  approvals: DoctorApprovalDto[];
+  /** Every assignment (hospital, department, fee, mode, schedule). */
+  assignments: DoctorAssignmentDto[];
+}
+
 /** A doctor working in one department of one hospital, with fee, mode and weekly schedule. */
 export interface DoctorAssignmentDto {
   /** Assignment id. */

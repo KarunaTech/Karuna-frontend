@@ -36,6 +36,7 @@ export default function ProfileDialog({ profile, status, onClose }: { profile: D
       toast(t(reapproval ? 'doctor.savedReapproval' : 'doctor.saved', { name: p.name }), 'success');
       queryClient.invalidateQueries({ queryKey: ['hospital', hospitalId] });
       queryClient.invalidateQueries({ queryKey: ['public'] });
+      queryClient.invalidateQueries({ queryKey: ['platform', 'doctors'] });
       onClose();
     },
   });

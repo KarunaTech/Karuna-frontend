@@ -92,7 +92,7 @@ describe('approval flow (per hospital, by the client admin)', () => {
     expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('VALIDATION');
   });
 
-  it('only the client admin of that hospital reviews; the platform admin has no doctor access; only heads edit', async () => {
+  it('only the client admin of that hospital reviews; the platform admin cannot approve or add doctors', async () => {
     const p = { hospitalId: hid('PKR'), doctorProfileId: 'dp-khadka' };
     await loginAs('pkr.head.gm');
     expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('FORBIDDEN');
@@ -264,5 +264,36 @@ describe('lists, visibility and leaves', () => {
     expect(await api.doctor.listLeaves({ doctorProfileId: 'dp-shrestha' })).toEqual([]);
     expect((await errorOf(() => api.doctor.removeLeave({ leaveId: leave.id }))).code).toBe('NOT_FOUND');
     expect(loadDb().auditLogs.filter((a) => a.entity === 'DoctorLeave').map((a) => a.action)).toEqual(['CREATE', 'DELETE']);
+  });
+});
+
+describe('platform admin doctor directory', () => {
+  it('lists every doctor with approvals and assignments, searchable, and opens one doctor in full', async () => {
+    await loginAs('platform');
+    const all = await api.doctor.listProfiles({ size: 100 });
+    expect(all.total).toBe(loadDb().doctorProfiles.length);
+    expect(all.items.map((x) => x.profile.name)).toEqual([...all.items.map((x) => x.profile.name)].sort((a, b) => a.localeCompare(b)));
+    const adhikari = all.items.find((x) => x.profile.id === 'dp-adhikari')!;
+    expect(adhikari.approvals.map((a) => a.hospitalId).sort()).toEqual([hid('KTM'), hid('LTP')].sort());
+    expect((await api.doctor.listProfiles({ q: '7421' })).items.map((x) => x.profile.id)).toEqual(['dp-shrestha']);
+    expect((await api.doctor.listProfiles({ q: 'dermat' })).items.map((x) => x.profile.id).sort()).toEqual(['dp-neupane', 'dp-tamang']);
+    const one = await api.doctor.overview({ doctorProfileId: 'dp-neupane' });
+    expect(one.approvals).toEqual([expect.objectContaining({ status: 'REJECTED', reviewNote: expect.any(String) })]);
+    expect(one.assignments).toHaveLength(1);
+    expect((await errorOf(() => api.doctor.overview({ doctorProfileId: 'dp-nobody' }))).code).toBe('NOT_FOUND');
+    await loginAs('ktm.admin');
+    expect((await errorOf(() => api.doctor.listProfiles())).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.overview({ doctorProfileId: 'dp-shrestha' }))).code).toBe('FORBIDDEN');
+  });
+
+  it('the platform admin edits any profile; an identity change sends approved hospitals back to PENDING', async () => {
+    await loginAs('platform');
+    const cur = profile('dp-gurung');
+    const base = { name: cur.name, licenseNumber: cur.licenseNumber, qualifications: cur.qualifications, specialty: cur.specialty };
+    expect((await api.doctor.updateProfile({ doctorProfileId: 'dp-gurung' }, { ...base, specialty: 'Child specialist' })).specialty).toBe('Child specialist');
+    expect(approval('dp-gurung', 'KTM')!.status).toBe('APPROVED');
+    await api.doctor.updateProfile({ doctorProfileId: 'dp-gurung' }, { ...base, qualifications: 'MBBS, MD (Pediatrics), FRCPCH' });
+    expect(approval('dp-gurung', 'KTM')!.status).toBe('PENDING');
+    expect((await errorOf(() => api.doctor.updateProfile({ doctorProfileId: 'dp-gurung' }, { ...base, licenseNumber: '7421' }))).code).toBe('VALIDATION');
   });
 });

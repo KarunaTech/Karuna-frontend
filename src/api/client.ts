@@ -47,6 +47,8 @@ import type {
   DoctorLeaveDto,
   DoctorProfileDto,
   DoctorApprovalDto,
+  DoctorOverviewDto,
+  DoctorProfileQuery,
   HospitalDoctorDto,
   HospitalDoctorQuery,
   DoctorSearchQuery,
@@ -160,6 +162,8 @@ export interface ApiMap {
     upsertAssignment(params: { departmentId: string; doctorProfileId: string }, body: UpsertAssignmentRequest): Promise<DoctorAssignmentDto>;
     getProfile(params: { doctorProfileId: string }): Promise<DoctorProfileDto>;
     findByLicense(params: { licenseNumber: string }): Promise<DoctorProfileDto>;
+    listProfiles(query?: DoctorProfileQuery): Promise<PageResponse<DoctorOverviewDto>>;
+    overview(params: { doctorProfileId: string }): Promise<DoctorOverviewDto>;
     updateProfile(params: { doctorProfileId: string }, body: UpdateDoctorProfileRequest): Promise<DoctorProfileDto>;
     submit(params: { hospitalId: string; doctorProfileId: string }): Promise<DoctorApprovalDto>;
     hospitalDoctors(params: { hospitalId: string }, query?: HospitalDoctorQuery): Promise<HospitalDoctorDto[]>;
