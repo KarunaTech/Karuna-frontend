@@ -11,7 +11,6 @@ const NEW_HOSPITAL = {
   phone: '021-123456',
   primaryContact: { name: 'Gita Rai', phone: '9852000001', email: 'gita@brt.test' },
   adminName: 'Gita Rai',
-  adminUsername: 'brt.admin',
   adminEmail: 'brt.admin@brt.test',
 };
 const ADDR = { country: 'Nepal', state: 'Bagmati Province', city: 'Kathmandu', street: 'Ward 1' };
@@ -20,7 +19,7 @@ beforeEach(setupMock);
 
 const hid = (code: string) => loadDb().hospitals.find((h) => h.code === code)!.id;
 const did = (code: string, name: string) => loadDb().departments.find((d) => d.hospitalId === hid(code) && d.name === name)!.id;
-const uidOf = (username: string) => loadDb().users.find((u) => u.username === username)!.id;
+const uidOf = (username: string) => loadDb().users.find((u) => u.email === `${username}@karuna.test`)!.id;
 const membership = (username: string, code: string) => loadDb().memberships.find((m) => m.userId === uidOf(username) && m.hospitalId === hid(code))!;
 
 
@@ -36,9 +35,9 @@ async function linkPoudelAtLtp(): Promise<void> {
 describe('hospital.create / list / get / updateSettings', () => {
   it('platform admin creates a hospital with default settings and a CLIENT_ADMIN user', async () => {
     await loginAs('platform');
-    const r = await api.hospital.create({ ...NEW_HOSPITAL, code: 'BRT', name: 'Biratnagar Hospital', adminUsername: 'BRT.admin' });
+    const r = await api.hospital.create({ ...NEW_HOSPITAL, code: 'BRT', name: 'Biratnagar Hospital' });
     expect(r.hospital).toMatchObject({ code: 'BRT', active: true, settings: { cancelBeforeHours: 4, refundPercent: 80, slotHoldMinutes: 5 } });
-    expect(r.admin).toMatchObject({ hospitalId: r.hospital.id, username: 'brt.admin', positions: ['CLIENT_ADMIN'], active: true });
+    expect(r.admin).toMatchObject({ hospitalId: r.hospital.id, email: 'brt.admin@brt.test', positions: ['CLIENT_ADMIN'], active: true });
     expect(r.initialPassword.length).toBeGreaterThanOrEqual(8);
     expect(JSON.stringify(r)).not.toContain('"password"');
     const m = loadDb().memberships.find((x) => x.userId === r.admin.id)!;
@@ -47,11 +46,11 @@ describe('hospital.create / list / get / updateSettings', () => {
     expect(loadDb().auditLogs.some((a) => a.entity === 'Hospital' && a.entityId === r.hospital.id)).toBe(true);
   });
 
-  it('rejects duplicate hospital codes and usernames, and non-platform callers', async () => {
+  it('rejects duplicate hospital codes and admin emails, and non-platform callers', async () => {
     await loginAs('platform');
-    const body = { ...NEW_HOSPITAL, code: 'KTM', adminUsername: 'newadmin' };
+    const body = { ...NEW_HOSPITAL, code: 'KTM' };
     expect((await errorOf(() => api.hospital.create(body))).code).toBe('VALIDATION');
-    expect((await errorOf(() => api.hospital.create({ ...body, code: 'NEW', adminUsername: 'ktm.admin' }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.create({ ...body, code: 'NEW', adminEmail: 'KTM.admin@karuna.test' }))).code).toBe('VALIDATION');
     await loginAs('ktm.admin');
     expect((await errorOf(() => api.hospital.create({ ...body, code: 'NEW' }))).code).toBe('FORBIDDEN');
     expect((await errorOf(() => api.hospital.list())).code).toBe('FORBIDDEN');
@@ -174,7 +173,7 @@ describe('desks', () => {
     await loginAs('pkr.head.peds');
     await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d2.id }, { departmentIds: [peds] });
     await loginAs('pkr.admin');
-    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'Test Receptionist', username: 'pkr.test', email: 'pkr.test@mail.test', address: ADDR, password: 'secret123', positions: ['RECEPTIONIST'], deskIds: [d1.id, d2.id] });
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'Test Receptionist', email: 'pkr.test@mail.test', address: ADDR, password: 'secret123', positions: ['RECEPTIONIST'], deskIds: [d1.id, d2.id] });
     expect(made.created).toBe(true);
     const staff = made.staff;
     expect(staff.deskIds).toEqual([d1.id, d2.id]);
@@ -190,17 +189,17 @@ describe('staff', () => {
   it('creates, lists and updates staff; DEPT_HEAD can only come from appointHead', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
-    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Pharmacist', username: 'KTM.pharma2', email: 'ktm.pharma2@mail.test', address: ADDR, password: 'secret123', positions: ['PHARMACIST'], phone: '9800000000' });
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Pharmacist', email: 'ktm.pharma2@mail.test', address: ADDR, password: 'secret123', positions: ['PHARMACIST'], phone: '9800000000' });
     expect(made.created).toBe(true);
     const s = made.staff;
-    expect(s).toMatchObject({ hospitalId: h, username: 'ktm.pharma2', positions: ['PHARMACIST'], active: true, deskIds: [] });
+    expect(s).toMatchObject({ hospitalId: h, email: 'ktm.pharma2@mail.test', positions: ['PHARMACIST'], active: true, deskIds: [] });
     expect(JSON.stringify(s)).not.toContain('secret123');
     expect((await api.hospital.listStaff({ hospitalId: h })).some((x) => x.id === s.id)).toBe(true);
     expect((await api.hospital.updateStaff({ hospitalId: h, userId: s.id }, { name: 'Renamed', active: false })).active).toBe(false);
     expect((await errorOf(() => api.hospital.updateStaff({ hospitalId: h, userId: s.id }, { positions: ['PHARMACIST', 'DEPT_HEAD'] }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', username: 'x1', email: 'x1@mail.test', address: ADDR, password: 'secret123', positions: ['DEPT_HEAD'] }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', username: 'ktm.admin', email: 'ktm.admin@mail.test', address: ADDR, password: 'secret123', positions: ['PHARMACIST'] }))).code).toBe('VALIDATION');
-    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', username: 'x2', email: 'x2@mail.test', address: ADDR, password: 'secret123', positions: ['DOCTOR'] }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', email: 'x1@mail.test', address: ADDR, password: 'secret123', positions: ['DEPT_HEAD'] }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', email: 'ktm.admin@karuna.test', address: ADDR, password: 'secret123', positions: ['PHARMACIST'] }))).code).toBe('VALIDATION');
+    expect((await errorOf(() => api.hospital.createStaff({ hospitalId: h }, { name: 'X', email: 'x2@mail.test', address: ADDR, password: 'secret123', positions: ['DOCTOR'] }))).code).toBe('VALIDATION');
     // a head keeps DEPT_HEAD when positions are edited
     const head = uidOf('ktm.head.cardio');
     const kept = await api.hospital.updateStaff({ hospitalId: h, userId: head }, { positions: ['RECEPTIONIST'] });
@@ -210,35 +209,35 @@ describe('staff', () => {
   it('refuses a doctor login for a profile that is not approved or not assigned here', async () => {
     await loginAs('pkr.admin');
     const mk = (doctorProfileId: string, username = 'dr.x') =>
-      api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'X', username, email: `${username}@mail.test`, address: ADDR, password: 'secret123', positions: ['DOCTOR'], doctorProfileId });
+      api.hospital.createStaff({ hospitalId: hid('PKR') }, { name: 'X', email: `${username}@mail.test`, address: ADDR, password: 'secret123', positions: ['DOCTOR'], doctorProfileId });
     expect((await errorOf(() => mk('nope'))).code).toBe('VALIDATION');
     expect((await errorOf(() => mk('dp-khadka'))).code).toBe('VALIDATION'); // pending
     expect((await errorOf(() => mk('dp-shrestha'))).code).toBe('VALIDATION'); // approved, but only at KTM
     expect((await errorOf(() => mk('dp-neupane'))).code).toBe('VALIDATION'); // rejected
-    expect(loadDb().users.some((u) => u.username === 'dr.x')).toBe(false);
+    expect(loadDb().users.some((u) => u.email === 'dr.x@karuna.test')).toBe(false);
   });
 
   it('attaches a membership to the existing doctor login and keeps its password', async () => {
     await linkPoudelAtLtp();
-    const body = { name: 'Other Name', username: 'hijack', email: 'hijack@mail.test', address: ADDR, password: 'newpass99', positions: ['DOCTOR' as const], doctorProfileId: 'dp-poudel' };
+    const body = { name: 'Other Name', email: 'hijack@mail.test', address: ADDR, password: 'newpass99', positions: ['DOCTOR' as const], doctorProfileId: 'dp-poudel' };
     const result = await api.hospital.createStaff({ hospitalId: hid('LTP') }, body);
-    expect(result.created).toBe(false); // attached, not created: the typed username and password were ignored
+    expect(result.created).toBe(false); // attached, not created: the typed email and password were ignored
     const staff = result.staff;
-    expect(staff).toMatchObject({ id: uidOf('dr.poudel'), hospitalId: hid('LTP'), username: 'dr.poudel', positions: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
+    expect(staff).toMatchObject({ id: uidOf('dr.poudel'), hospitalId: hid('LTP'), email: 'dr.poudel@karuna.test', positions: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
     const db = loadDb();
-    expect(db.users.some((u) => u.username === 'hijack')).toBe(false);
+    expect(db.users.some((u) => u.email === 'hijack@mail.test')).toBe(false);
     expect(db.users.find((u) => u.id === uidOf('dr.poudel'))).toMatchObject({ password: 'demo123', name: 'Dr. Bikash Poudel' });
     expect((await errorOf(() => api.hospital.createStaff({ hospitalId: hid('LTP') }, body))).code).toBe('VALIDATION');
     const s = await loginAs('dr.poudel'); // the old password still works
     expect(s.memberships.map((m) => m.hospitalId).sort()).toEqual([hid('KTM'), hid('LTP')].sort());
-    expect((await errorOf(() => loginAs('hijack'))).code).toBe('UNAUTHENTICATED');
+    expect((await errorOf(() => loginAs('hijack@mail.test'))).code).toBe('UNAUTHENTICATED');
   });
 
-  it('typing the real username of an existing doctor login still reports created=false', async () => {
+  it('typing the real email of an existing doctor login still reports created=false', async () => {
     await linkPoudelAtLtp();
-    const r = await api.hospital.createStaff({ hospitalId: hid('LTP') }, { name: 'Dr. Bikash Poudel', username: 'dr.poudel', email: 'dr.poudel@mail.test', address: ADDR, password: 'wrong-pass', positions: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
+    const r = await api.hospital.createStaff({ hospitalId: hid('LTP') }, { name: 'Dr. Bikash Poudel', email: 'dr.poudel@karuna.test', address: ADDR, password: 'wrong-pass', positions: ['DOCTOR'], doctorProfileId: 'dp-poudel' });
     expect(r.created).toBe(false);
-    expect(loadDb().users.find((u) => u.username === 'dr.poudel')).toMatchObject({ password: 'demo123' });
+    expect(loadDb().users.find((u) => u.email === 'dr.poudel@karuna.test')).toMatchObject({ password: 'demo123' });
   });
 
   it('deactivating staff is per hospital', async () => {
@@ -292,7 +291,7 @@ describe('addresses, contacts and email', () => {
     expect(r.hospital.primaryContact).toEqual(NEW_HOSPITAL.primaryContact);
     expect(r.hospital.secondaryContact).toBeUndefined();
     expect(r.admin.email).toBe('brt.admin@brt.test');
-    const both = await api.hospital.create({ ...NEW_HOSPITAL, code: 'DHN', adminUsername: 'dhn.admin', adminEmail: 'dhn.admin@dhn.test', secondaryContact: { name: 'Hari Rai', phone: '9852000002', email: 'HARI@dhn.test' } });
+    const both = await api.hospital.create({ ...NEW_HOSPITAL, code: 'DHN', adminEmail: 'dhn.admin@dhn.test', secondaryContact: { name: 'Hari Rai', phone: '9852000002', email: 'HARI@dhn.test' } });
     expect(both.hospital.secondaryContact).toEqual({ name: 'Hari Rai', phone: '9852000002', email: 'hari@dhn.test' });
   });
 
@@ -308,7 +307,7 @@ describe('addresses, contacts and email', () => {
   it('a staff login needs a valid, unused email and a full address; both can be edited later', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
-    const base = { name: 'New Desk', username: 'ktm.new', password: 'secret123', positions: ['RECEPTIONIST' as const], email: 'new.desk@mail.test', address: ADDR };
+    const base = { name: 'New Desk', password: 'secret123', positions: ['RECEPTIONIST' as const], email: 'new.desk@mail.test', address: ADDR };
     const fields = async (body: object) => (await errorOf(() => api.hospital.createStaff({ hospitalId: h }, body as typeof base))).fieldErrors ?? {};
     expect(Object.keys(await fields({ ...base, email: '' }))).toEqual(['email']);
     expect(Object.keys(await fields({ ...base, email: 'not-an-email' }))).toEqual(['email']);

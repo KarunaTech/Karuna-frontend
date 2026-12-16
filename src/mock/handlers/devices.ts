@@ -47,7 +47,7 @@ function present(db: MockDb, d: MockDevice): DeviceDto {
     ...d,
     users: d.userIds.map((id) => {
       const u = db.users.find((x) => x.id === id);
-      return { id, name: u?.name ?? id, username: u?.username ?? '' };
+      return { id, name: u?.name ?? id, email: u?.email ?? '' };
     }),
   };
 }

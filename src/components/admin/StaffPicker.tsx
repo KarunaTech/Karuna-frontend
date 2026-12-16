@@ -12,7 +12,7 @@ export default function StaffPicker({ hospitalId, selected, onChange }: { hospit
       <div className="btn-row" id="staff-picker">
         {(staff.data ?? []).map((s) => (
           <label key={s.id} className="chip" style={{ cursor: 'pointer' }}>
-            <input type="checkbox" name="deviceUser" value={s.id} checked={selected.includes(s.id)} onChange={(e) => onChange(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /> {s.name} ({s.username})
+            <input type="checkbox" name="deviceUser" value={s.id} checked={selected.includes(s.id)} onChange={(e) => onChange(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} /> {s.name} ({s.email})
           </label>
         ))}
         {staff.isSuccess && staff.data.length === 0 && <span className="muted">{t('devices.noStaff')}</span>}

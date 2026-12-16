@@ -35,7 +35,7 @@ const ANY: readonly Position[] = [PA, ...STAFF, PT];
 export const ENDPOINT_LIST = [
   // ---- auth ----
   { id: 'auth.staffLogin', method: 'POST', path: '/auth/staff/login', request: 'StaffLoginRequest', response: 'SessionDto', positions: 'PUBLIC',
-    summary: 'Staff login with username, password and device id. Unregistered or blocked device → 403 DEVICE_NOT_REGISTERED / DEVICE_BLOCKED (audited). Wrong credentials → 401 UNAUTHENTICATED.' },
+    summary: 'Staff login with email, password and device id. Unregistered or blocked device → 403 DEVICE_NOT_REGISTERED / DEVICE_BLOCKED (audited). Wrong credentials → 401 UNAUTHENTICATED.' },
   { id: 'auth.patientRequestOtp', method: 'POST', path: '/auth/patient/otp', request: 'PatientOtpRequest', response: 'OtpSentDto', positions: 'PUBLIC',
     summary: 'Sends a one-time password by SMS to a patient phone.' },
   { id: 'auth.patientVerifyOtp', method: 'POST', path: '/auth/patient/otp/verify', request: 'PatientOtpVerifyRequest', response: 'SessionDto', positions: 'PUBLIC',

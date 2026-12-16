@@ -9,7 +9,7 @@ import { Modal } from '../Modal';
 import { useToast } from '../Toast';
 import { bad } from './form';
 
-const EMPTY = { code: '', name: '', phone: '', adminName: '', adminUsername: '', adminEmail: '' };
+const EMPTY = { code: '', name: '', phone: '', adminName: '', adminEmail: '' };
 const EMPTY_CONTACT: ContactPersonDto = { name: '', phone: '', email: '' };
 const trimContact = (c: ContactPersonDto): ContactPersonDto => ({ name: c.name.trim(), phone: c.phone.trim(), email: c.email.trim() });
 const contactBlank = (c: ContactPersonDto) => !c.name.trim() && !c.phone.trim() && !c.email.trim();
@@ -51,7 +51,6 @@ export default function CreateHospitalDialog({ onClose }: { onClose: () => void 
       primaryContact: trimContact(primary),
       secondaryContact: contactBlank(secondary) ? undefined : trimContact(secondary),
       adminName: form.adminName.trim(),
-      adminUsername: form.adminUsername.trim(),
       adminEmail: form.adminEmail.trim(),
     }),
     onSuccess: (r) => {
@@ -71,7 +70,7 @@ export default function CreateHospitalDialog({ onClose }: { onClose: () => void 
       <Modal title={t('platform.createdTitle')}>
         <p>{t('platform.adminCreated', { name: result.admin.name })}</p>
         <div className="panel" id="initial-credentials">
-          <p><b>{t('login.username')}:</b> {result.admin.username}</p>
+          <p><b>{t('login.email')}:</b> {result.admin.email}</p>
           <p><b>{t('login.password')}:</b> <code>{result.initialPassword}</code></p>
           <p className="muted small">{t('platform.shownOnce')}</p>
         </div>
@@ -105,7 +104,6 @@ export default function CreateHospitalDialog({ onClose }: { onClose: () => void 
           <legend style={{ fontWeight: 600, marginBottom: 6 }}>{t('platform.section.admin')}</legend>
           <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
             {input('adminName', 'platform.f.adminName')}
-            {input('adminUsername', 'platform.f.adminUsername')}
             {input('adminEmail', 'platform.f.adminEmail', 'email')}
           </div>
         </fieldset>

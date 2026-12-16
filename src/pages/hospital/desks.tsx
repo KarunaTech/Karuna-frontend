@@ -16,7 +16,7 @@ function ReceptionistRow({ person, desks, saving, onSave }: { person: StaffDto; 
   const changed = picked.length !== person.deskIds.length || picked.some((d) => !person.deskIds.includes(d));
   return (
     <tr data-receptionist={person.id}>
-      <td><b>{person.name}</b><br /><small className="muted">{person.username}</small></td>
+      <td><b>{person.name}</b><br /><small className="muted">{person.email}</small></td>
       <td>
         <div className="btn-row">
           {desks.map((d) => (

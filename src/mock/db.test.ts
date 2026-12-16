@@ -104,7 +104,7 @@ describe('seed', () => {
       const staff = db.memberships.filter((m) => m.hospitalId === h.id).map((m) => m.userId);
       for (const u of staff) expect(dev?.userIds).toContain(u);
     }
-    const platform = db.users.find((u) => u.username === 'platform');
+    const platform = db.users.find((u) => u.email === 'platform@karuna.test');
     expect(db.devices.some((d) => d.id === id && d.userIds.includes(platform!.id))).toBe(true);
   });
 });

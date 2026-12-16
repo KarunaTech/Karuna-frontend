@@ -50,9 +50,7 @@ export interface CreateHospitalRequest {
   settings?: UpdateHospitalSettingsRequest;
   /** Name of the client admin user to create. */
   adminName: string;
-  /** Username of the client admin user to create. */
-  adminUsername: string;
-  /** Email of the client admin user to create; required. */
+  /** Email of the client admin user to create; it is their login and must not be used yet. */
   adminEmail: string;
 }
 
@@ -136,15 +134,13 @@ export interface StaffDto {
   hospitalId: string;
   /** Display name. */
   name: string;
-  /** Login username. */
-  username: string;
   /** Positions in this hospital. */
   positions: Position[];
   /** Reception desks the user works at. */
   deskIds: string[];
   /** Inactive staff cannot log in. */
   active: boolean;
-  /** Email address; required for every staff login. */
+  /** Email address; the staff member signs in with it. */
   email: string;
   /** Mobile number. */
   phone?: string;
@@ -154,17 +150,15 @@ export interface StaffDto {
   doctorProfileId?: string;
 }
 
-/** Creates a staff user in a hospital. For a `DOCTOR` whose profile already has a login, no user is created: the existing login gets a membership in this hospital and `username` and `password` are ignored (the password is never changed). */
+/** Creates a staff user in a hospital. For a `DOCTOR` whose profile already has a login, no user is created: the existing login gets a membership in this hospital and `email`, `password` and `address` are ignored (the password is never changed). */
 export interface CreateStaffRequest {
   /** Display name. */
   name: string;
-  /** Login username; unique platform-wide (ignored when attaching an existing doctor login). */
-  username: string;
   /** Initial password (ignored when attaching an existing doctor login). */
   password: string;
   /** Positions in this hospital (not `PLATFORM_ADMIN` or `PATIENT`). */
   positions: Position[];
-  /** Email address; required and unique platform-wide (ignored when attaching an existing doctor login). */
+  /** Login email; required and unique platform-wide (ignored when attaching an existing doctor login). */
   email: string;
   /** Mobile number. */
   phone?: string;
@@ -180,7 +174,7 @@ export interface CreateStaffRequest {
 export interface CreateStaffResultDto {
   /** The staff member in this hospital. */
   staff: StaffDto;
-  /** True when a new login was created; false when an existing doctor login was attached to this hospital (its username and password were kept and the request's were ignored). */
+  /** True when a new login was created; false when an existing doctor login was attached to this hospital (its email and password were kept and the request's were ignored). */
   created: boolean;
 }
 

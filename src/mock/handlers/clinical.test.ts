@@ -99,7 +99,7 @@ describe('notes', () => {
     const versions = await api.clinical.noteVersions(id);
     expect(versions.map((n) => [n.version, n.text])).toEqual([[2, 'second'], [1, 'first']]);
     expect(versions.find((n) => n.version === 1)).toEqual(n1);
-    expect(n1.authorId).toBe(loadDb().users.find((u) => u.username === 'dr.shrestha')!.id);
+    expect(n1.authorId).toBe(loadDb().users.find((u) => u.email === 'dr.shrestha@karuna.test')!.id);
   });
 
   it('rejects an empty note', async () => {
@@ -325,7 +325,7 @@ describe('history and consent', () => {
     await api.clinical.patientHistory({ hospitalId: 'hos-ktm', patientId: 'pt-1' });
     const rows = loadDb().auditLogs.slice(before);
     expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r).toMatchObject({ patientId: 'pt-1', hospitalId: 'hos-ktm', entity: 'PatientHistory', userId: loadDb().users.find((u) => u.username === 'dr.shrestha')!.id });
+    for (const r of rows) expect(r).toMatchObject({ patientId: 'pt-1', hospitalId: 'hos-ktm', entity: 'PatientHistory', userId: loadDb().users.find((u) => u.email === 'dr.shrestha@karuna.test')!.id });
   });
 
   it('patientHistory is scoped by the path hospital', async () => {

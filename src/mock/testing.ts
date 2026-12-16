@@ -15,9 +15,10 @@ export function setupMock(): void {
   globalThis.__karunNow = undefined;
 }
 
-/** Logs in a seeded staff user from this browser's registered device and sets the token. */
-export async function loginAs(username: string, deviceId: string = getDeviceId()) {
-  const session = await api.auth.staffLogin({ username, password: 'demo123', deviceId });
+/** Logs in a seeded staff user from this browser's registered device and sets the token. `who` is an email, or a seed handle such as `ktm.admin` (= `ktm.admin@karuna.test`). */
+export async function loginAs(who: string, deviceId: string = getDeviceId()) {
+  const email = who.includes('@') ? who : `${who}@karuna.test`;
+  const session = await api.auth.staffLogin({ email, password: 'demo123', deviceId });
   setAuthToken(session.token);
   return session;
 }

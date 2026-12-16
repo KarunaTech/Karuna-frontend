@@ -8,14 +8,14 @@ import { t } from '@/i18n';
 import { DEMO_PASSWORD, DEMO_STAFF } from '@/lib/demo';
 import { POSITION_HOME, clearStoredSession, useSession } from '@/lib/session';
 
-/** /login: staff sign in (username, password, this browser's device). */
+/** /login: staff sign in (email, password, this browser's device). */
 export default function StaffLogin() {
   const router = useRouter();
   const toast = useToast();
   const { session: current, positions, ready, login, logout, setActivePosition } = useSession();
   // A signed-in patient still gets the staff form; only staff sessions are routed on.
   const session = current?.user.kind === 'STAFF' ? current : null;
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export default function StaffLogin() {
     setError(null);
     setBusy(true);
     try {
-      await login({ username: username.trim(), password });
+      await login({ email: email.trim(), password });
     } catch (err) {
       setError(err);
     } finally {
@@ -74,8 +74,8 @@ export default function StaffLogin() {
       <form className="panel login" id="login-form" onSubmit={onSubmit}>
         <h2>{t('login.staffTitle')}</h2>
         <p className="muted">{t('login.staffIntro')}</p>
-        <label className="field"><span>{t('login.username')}</span>
-          <input className="input" name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+        <label className="field"><span>{t('login.email')}</span>
+          <input className="input" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
         </label>
         <label className="field"><span>{t('login.password')}</span>
           <input className="input" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
@@ -86,11 +86,11 @@ export default function StaffLogin() {
           <div className="demo-creds">
             <p className="small muted">{t('login.demoAccounts')}</p>
             {DEMO_STAFF.map((u) => (
-              <button key={u.username} type="button" className="demo-acc" onClick={() => {
-                setUsername(u.username);
+              <button key={u.email} type="button" className="demo-acc" onClick={() => {
+                setEmail(u.email);
                 setPassword(DEMO_PASSWORD);
               }}>
-                <b>{u.username}</b><span>{t(`position.${u.position}`)}</span>
+                <b>{u.email}</b><span>{t(`position.${u.position}`)}</span>
               </button>
             ))}
             <p className="small muted">{t('login.resetDemoHint')}</p>

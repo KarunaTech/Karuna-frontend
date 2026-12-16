@@ -34,9 +34,10 @@ function watch(page) {
   });
 }
 
-async function staffLogin(page, username) {
+/** `who` is an email, or a seed handle such as `ktm.admin` (= ktm.admin@karuna.test). */
+async function staffLogin(page, who) {
   await page.goto(`${BASE}/login`);
-  await page.fill('input[name=username]', username);
+  await page.fill('input[name=email]', who.includes('@') ? who : `${who}@karuna.test`);
   await page.fill('input[name=password]', 'demo123');
   await page.click('#login-form button[type=submit]');
 }
@@ -177,10 +178,9 @@ try {
   await page.evaluate(() => { globalThis.__karunNow = undefined; });
   console.log('ok: expired hold returns to the slot step');
 
-  // Email and a full address are required for every new staff login; the email is made unique from the username.
-  const fillStaffContact = async (pg) => {
-    const username = await pg.inputValue('#staff-form input[name=username]');
-    await pg.fill('#staff-form input[name=email]', `${username}@smoke.test`);
+  // Email (the login) and a full address are required for every new staff login.
+  const fillStaffContact = async (pg, email) => {
+    await pg.fill('#staff-form input[name=email]', email);
     await pg.fill('#staff-form input[name="address.state"]', 'Bagmati Province');
     await pg.fill('#staff-form input[name="address.city"]', 'Kathmandu');
     await pg.fill('#staff-form input[name="address.street"]', 'Ward 2');
@@ -217,7 +217,6 @@ try {
   await hf('secondaryContact.phone', '9852000002');
   await hf('secondaryContact.email', 'hari@brt.test');
   await hf('adminName', 'Gita Rai');
-  await hf('adminUsername', 'brt.admin');
   await page.click('#hospital-create');
   await page.locator('#hospital-form input[name=adminEmail][aria-invalid=true]').waitFor({ timeout: 15000 });
   await hf('adminEmail', 'brt.admin@brt.test');
@@ -258,13 +257,12 @@ try {
   await page.goto(`${BASE}/hospital/staff`);
   await page.click('#new-staff');
   await page.fill('#staff-form input[name=name]', 'Dr. Binod Khadka');
-  await page.fill('#staff-form input[name=username]', 'dr.khadka');
   await page.fill('#staff-form input[name=password]', 'demo123');
-  await fillStaffContact(page);
+  await fillStaffContact(page, 'dr.khadka@smoke.test');
   await page.check('#staff-form input[name=position][value=DOCTOR]');
   await page.selectOption('#staff-form select[name=doctorProfileId]', 'dp-khadka');
   await page.click('#staff-save');
-  await page.locator('#staff-outcome').getByText('dr.khadka').waitFor({ timeout: 15000 });
+  await page.locator('#staff-outcome').getByText('dr.khadka@smoke.test').waitFor({ timeout: 15000 });
   await shots(page, 'hospital-staff');
   console.log('ok: client admin creates the approved doctor login');
 
@@ -312,12 +310,11 @@ try {
   await page.goto(`${BASE}/hospital/staff`);
   await page.click('#new-staff');
   await page.fill('#staff-form input[name=name]', 'Smoke Head');
-  await page.fill('#staff-form input[name=username]', 'ktm.smokehead');
   await page.fill('#staff-form input[name=password]', 'demo123');
-  await fillStaffContact(page);
+  await fillStaffContact(page, 'ktm.smokehead@smoke.test');
   await page.check('#staff-form input[name=position][value=PHARMACIST]');
   await page.click('#staff-save');
-  await page.locator('#staff-outcome').getByText('ktm.smokehead').waitFor({ timeout: 15000 });
+  await page.locator('#staff-outcome').getByText('ktm.smokehead@smoke.test').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: en['common.done'] }).click();
   await page.goto(`${BASE}/hospital/devices`);
   await page.locator('[data-edit-users]').first().click();
@@ -332,7 +329,7 @@ try {
   await page.locator('[data-dept="dep-ktm-peds"]').getByText('Smoke Head').waitFor({ timeout: 15000 });
   await shots(page, 'hospital-departments');
   await page.click('#logout');
-  await staffLogin(page, 'ktm.smokehead');
+  await staffLogin(page, 'ktm.smokehead@smoke.test');
   await page.locator('#position-picker').waitFor({ timeout: 15000 });
   await page.locator('#position-picker').getByRole('button', { name: en['position.DEPT_HEAD'] }).click();
   await page.waitForURL('**/department', { timeout: 30000 });

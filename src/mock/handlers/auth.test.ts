@@ -21,8 +21,8 @@ describe('auth.staffLogin', () => {
     expect(JSON.stringify(s)).not.toContain('password');
   });
 
-  it('is case-insensitive on the username', async () => {
-    const s = await loginAs('KTM.Admin');
+  it('is case-insensitive on the email', async () => {
+    const s = await loginAs('KTM.Admin@Karuna.TEST');
     expect(s.memberships[0].positions).toContain('CLIENT_ADMIN');
   });
 
@@ -34,35 +34,35 @@ describe('auth.staffLogin', () => {
 
   it('wrong password and unknown user are 401 UNAUTHENTICATED', async () => {
     const dev = (await import('../db')).getDeviceId();
-    const a = await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'nope', deviceId: dev }));
+    const a = await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'nope', deviceId: dev }));
     expect([a.status, a.code]).toEqual([401, 'UNAUTHENTICATED']);
-    const b = await errorOf(() => api.auth.staffLogin({ username: 'ghost', password: 'demo123', deviceId: dev }));
+    const b = await errorOf(() => api.auth.staffLogin({ email: 'ghost@karuna.test', password: 'demo123', deviceId: dev }));
     expect([b.status, b.code]).toEqual([401, 'UNAUTHENTICATED']);
   });
 
   it('missing fields are VALIDATION with fieldErrors', async () => {
-    const e = (await errorOf(() => api.auth.staffLogin({ username: '', password: '', deviceId: '' }))) as { code: string; fieldErrors?: Record<string, string> };
+    const e = (await errorOf(() => api.auth.staffLogin({ email: '', password: '', deviceId: '' }))) as { code: string; fieldErrors?: Record<string, string> };
     expect(e.code).toBe('VALIDATION');
-    expect(Object.keys(e.fieldErrors ?? {}).sort()).toEqual(['deviceId', 'password', 'username']);
+    expect(Object.keys(e.fieldErrors ?? {}).sort()).toEqual(['deviceId', 'email', 'password']);
   });
 
   it('refuses an unregistered device with DEVICE_NOT_REGISTERED and keeps an audit row', async () => {
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'demo123', deviceId: 'dev-stranger' }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'demo123', deviceId: 'dev-stranger' }));
     expect([e.status, e.code]).toEqual([403, 'DEVICE_NOT_REGISTERED']);
     const rows = loadDb().auditLogs.filter((a) => a.action === 'LOGIN_REFUSED');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ deviceId: 'dev-stranger', entity: 'Device' });
-    expect(rows[0].userId).toBe(loadDb().users.find((u) => u.username === 'ktm.admin')!.id);
+    expect(rows[0].userId).toBe(loadDb().users.find((u) => u.email === 'ktm.admin@karuna.test')!.id);
     expect(loadDb().sessions).toHaveLength(0);
   });
 
   it('refuses the platform admin on an unregistered device too', async () => {
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'platform', password: 'demo123', deviceId: 'dev-stranger' }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'platform@karuna.test', password: 'demo123', deviceId: 'dev-stranger' }));
     expect(e.code).toBe('DEVICE_NOT_REGISTERED');
   });
 
   it('does not reveal device state for a wrong password and writes no audit row', async () => {
-    await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'bad', deviceId: 'dev-stranger' }));
+    await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'bad', deviceId: 'dev-stranger' }));
     expect(loadDb().auditLogs.filter((a) => a.action === 'LOGIN_REFUSED')).toHaveLength(0);
   });
 
@@ -71,7 +71,7 @@ describe('auth.staffLogin', () => {
       for (const d of db.devices) d.status = 'BLOCKED';
     });
     const dev = (await import('../db')).getDeviceId();
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'demo123', deviceId: dev }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'demo123', deviceId: dev }));
     expect([e.status, e.code]).toEqual([403, 'DEVICE_BLOCKED']);
     expect(loadDb().auditLogs.some((a) => a.action === 'LOGIN_REFUSED' && a.deviceId === dev)).toBe(true);
   });
@@ -81,16 +81,16 @@ describe('auth.staffLogin', () => {
       for (const d of db.devices) d.status = 'RETIRED';
     });
     const dev = (await import('../db')).getDeviceId();
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'demo123', deviceId: dev }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'demo123', deviceId: dev }));
     expect(e.code).toBe('DEVICE_NOT_REGISTERED');
   });
 
   it('refuses inactive staff', async () => {
     withDb((db) => {
-      db.users.find((u) => u.username === 'ktm.admin')!.active = false;
+      db.users.find((u) => u.email === 'ktm.admin@karuna.test')!.active = false;
     });
     const dev = (await import('../db')).getDeviceId();
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'demo123', deviceId: dev }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'demo123', deviceId: dev }));
     expect(e.status).toBe(403);
   });
 
@@ -102,7 +102,7 @@ describe('auth.staffLogin', () => {
 
   it('every demo account can log in (staff) from this browser', async () => {
     for (const a of DEMO_ACCOUNTS.filter((x) => x.kind === 'STAFF')) {
-      const s = await loginAs(a.username!);
+      const s = await loginAs(a.email!);
       expect(s.user.id).toBeTruthy();
     }
   });

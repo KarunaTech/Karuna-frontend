@@ -6,8 +6,8 @@ export const DEMO_PASSWORD = 'demo123';
 
 export interface DemoAccount {
   kind: 'STAFF' | 'PATIENT';
-  /** Staff login name. */
-  username?: string;
+  /** Staff login email. */
+  email?: string;
   /** Staff password. */
   password?: string;
   /** Patient mobile number (login with OTP 123456). */
@@ -140,9 +140,9 @@ export function buildOrg(): Org {
 
   const addStaff = (username: string, name: string, label: string, memberships: Omit<MockMembership, 'userId'>[], globalPositions: MockUser['globalPositions'] = [], code = 'KTM') => {
     const id = userIdOf(username);
-    org.users.push({ id, name, username, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(code, username), kind: 'STAFF', globalPositions, active: true });
+    org.users.push({ id, name, password: DEMO_PASSWORD, email: emailOf(username), address: homeAddressIn(code, username), kind: 'STAFF', globalPositions, active: true });
     for (const m of memberships) org.memberships.push({ userId: id, ...m });
-    org.demo.push({ kind: 'STAFF', username, password: DEMO_PASSWORD, name, label });
+    org.demo.push({ kind: 'STAFF', email: emailOf(username), password: DEMO_PASSWORD, name, label });
   };
 
   addStaff('platform', 'Karuna Platform Admin', 'Platform admin', [], ['PLATFORM_ADMIN']);

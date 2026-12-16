@@ -60,12 +60,10 @@ export { getDeviceId };
 export interface MockUser {
   id: string;
   name: string;
-  /** Staff login name (lower case). */
-  username?: string;
   /** Plain text on purpose: this is a demo backend. */
   password?: string;
   phone?: string;
-  /** Required for staff. */
+  /** Staff login (lower case, unique among staff); optional for patients. */
   email?: string;
   /** Staff home address. */
   address?: AddressDto;

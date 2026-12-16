@@ -67,7 +67,6 @@ function toStaffDto(m: MockMembership, user: MockUser): StaffDto {
     id: user.id,
     hospitalId: m.hospitalId,
     name: user.name,
-    username: user.username ?? '',
     positions: [...m.positions],
     deskIds: [...m.deskIds],
     active: membershipActive(m),
@@ -96,10 +95,6 @@ function randomPassword(): string {
   return Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 }
 
-function usernameTaken(db: MockDb, username: string): boolean {
-  return db.users.some((u) => u.username?.toLowerCase() === username);
-}
-
 /** Staff emails are unique platform-wide (patients are not counted). */
 function emailTaken(db: MockDb, email: string, exceptUserId?: string): boolean {
   return db.users.some((u) => u.kind === 'STAFF' && u.id !== exceptUserId && u.email?.toLowerCase() === email);
@@ -108,15 +103,12 @@ function emailTaken(db: MockDb, email: string, exceptUserId?: string): boolean {
 function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResultDto {
   const errors: Record<string, string> = {};
   const code = body?.code?.trim().toUpperCase() ?? '';
-  const adminUsername = body?.adminUsername?.trim().toLowerCase() ?? '';
   if (!code) errors.code = 'Code is required';
   else if (ctx.db.hospitals.some((h) => h.code.toUpperCase() === code)) errors.code = 'This hospital code is already used';
   for (const f of ['name', 'phone', 'adminName'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
   const address = checkAddress(body?.address, 'address', errors);
   const primaryContact = checkContact(body?.primaryContact, 'primaryContact', errors);
   const secondaryContact = isBlank(body?.secondaryContact) ? undefined : checkContact(body?.secondaryContact, 'secondaryContact', errors);
-  if (!adminUsername) errors.adminUsername = 'Admin username is required';
-  else if (usernameTaken(ctx.db, adminUsername)) errors.adminUsername = 'This username is already used';
   const adminEmail = checkEmail(body?.adminEmail, 'adminEmail', errors);
   if (!errors.adminEmail && emailTaken(ctx.db, adminEmail)) errors.adminEmail = 'This email is already used';
   const settings = { ...DEFAULT_SETTINGS, ...(body?.settings ?? {}) };
@@ -142,7 +134,7 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
   if (secondaryContact) hospital.secondaryContact = secondaryContact;
   ctx.db.hospitals.push(hospital);
   const initialPassword = randomPassword();
-  const user: MockUser = { id: uid('usr'), name: body.adminName.trim(), username: adminUsername, password: initialPassword, email: adminEmail, kind: 'STAFF', globalPositions: [], active: true };
+  const user: MockUser = { id: uid('usr'), name: body.adminName.trim(), password: initialPassword, email: adminEmail, kind: 'STAFF', globalPositions: [], active: true };
   ctx.db.users.push(user);
   const membership: MockMembership = { userId: user.id, hospitalId: hospital.id, positions: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] };
   ctx.db.memberships.push(membership);
@@ -280,10 +272,7 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   const attached = attachDoctor(ctx, hospitalId, body);
   if (attached) return attached;
   const errors: Record<string, string> = { ...checkPositions(body?.positions) };
-  const username = body?.username?.trim().toLowerCase() ?? '';
   if (!body?.name?.trim()) errors.name = 'Name is required';
-  if (!username) errors.username = 'Username is required';
-  else if (usernameTaken(ctx.db, username)) errors.username = 'This username is already used';
   if (!body?.password || body.password.length < 6) errors.password = 'Password must be at least 6 characters';
   const email = checkEmail(body?.email, 'email', errors);
   if (!errors.email && emailTaken(ctx.db, email)) errors.email = 'This email is already used';
@@ -298,7 +287,7 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   } else if (body?.doctorProfileId) errors.doctorProfileId = 'Only doctors have a doctor profile';
   if (Object.keys(errors).length > 0) invalid(errors);
 
-  const user: MockUser = { id: uid('usr'), name: body.name.trim(), username, password: body.password, email, address, kind: 'STAFF', globalPositions: [], active: true };
+  const user: MockUser = { id: uid('usr'), name: body.name.trim(), password: body.password, email, address, kind: 'STAFF', globalPositions: [], active: true };
   if (body.phone?.trim()) user.phone = body.phone.trim();
   const membership: MockMembership = { userId: user.id, hospitalId, positions: [...new Set(body.positions)], deskIds: [...new Set(deskIds)], headOfDepartmentIds: [] };
   if (body.doctorProfileId) membership.doctorProfileId = body.doctorProfileId;

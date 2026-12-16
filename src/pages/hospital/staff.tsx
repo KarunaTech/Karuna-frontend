@@ -37,12 +37,11 @@ export default function HospitalStaff() {
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>{t('platform.f.name')}</th><th>{t('login.username')}</th><th>{t('contact.email')}</th><th>{t('staff.positions')}</th><th>{t('desks.worksAt')}</th><th>{t('consents.status')}</th><th /></tr></thead>
+            <thead><tr><th>{t('platform.f.name')}</th><th>{t('contact.email')}</th><th>{t('staff.positions')}</th><th>{t('desks.worksAt')}</th><th>{t('consents.status')}</th><th /></tr></thead>
             <tbody>
               {(staff.data ?? []).map((s) => (
                 <tr key={s.id} data-staff={s.id} className={s.active ? '' : 'dim'}>
                   <td><b>{s.name}</b></td>
-                  <td>{s.username}</td>
                   <td>{s.email || '—'}{s.address && <><br /><small className="muted">{s.address.city}</small></>}</td>
                   <td>{s.positions.map((r) => <span key={r} className="badge b-outline" style={{ marginRight: 4 }}>{t(`position.${r}`)}</span>)}</td>
                   <td>{s.deskIds.map(deskName).join(', ') || '—'}</td>
@@ -55,7 +54,7 @@ export default function HospitalStaff() {
                   </td>
                 </tr>
               ))}
-              {staff.isSuccess && staff.data.length === 0 && <tr><td colSpan={7} className="muted">{t('staff.none')}</td></tr>}
+              {staff.isSuccess && staff.data.length === 0 && <tr><td colSpan={6} className="muted">{t('staff.none')}</td></tr>}
             </tbody>
           </table>
         </div>

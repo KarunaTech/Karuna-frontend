@@ -12,10 +12,10 @@ export type DeviceChangeStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 /** Decision on a device change request. */
 export type DeviceChangeDecision = 'APPROVE' | 'REJECT';
 
-/** Staff login with username, password and the id of the browser/device. */
+/** Staff login with email, password and the id of the browser/device. */
 export interface StaffLoginRequest {
-  /** Staff username. */
-  username: string;
+  /** Staff email address (case-insensitive). */
+  email: string;
   /** Plain password (sent over TLS only). */
   password: string;
   /** Device id of this browser; must be a registered, active device of the user's hospital. */
@@ -110,8 +110,8 @@ export interface DeviceUserDto {
   id: string;
   /** Display name. */
   name: string;
-  /** Login username. */
-  username: string;
+  /** Login email. */
+  email: string;
 }
 
 /** Sets which staff of the hospital use a device. Adds no new machine: the device must already be active at the hospital. */

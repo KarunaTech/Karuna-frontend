@@ -41,14 +41,14 @@ function worksAt(db: MockDb, userId: string, hospitalId: string): boolean {
 
 function staffLogin(ctx: MockCtx, body: StaffLoginRequest): SessionDto {
   const errors: Record<string, string> = {};
-  if (!body?.username?.trim()) errors.username = 'Username is required';
+  if (!body?.email?.trim()) errors.email = 'Email is required';
   if (!body?.password) errors.password = 'Password is required';
   if (!body?.deviceId?.trim()) errors.deviceId = 'Device id is required';
   if (Object.keys(errors).length > 0) invalid(errors);
 
-  const name = body.username.trim().toLowerCase();
-  const user = ctx.db.users.find((u) => u.kind === 'STAFF' && u.username === name);
-  if (!user || user.password !== body.password) fail(401, 'UNAUTHENTICATED', 'Wrong username or password');
+  const email = body.email.trim().toLowerCase();
+  const user = ctx.db.users.find((u) => u.kind === 'STAFF' && u.email?.toLowerCase() === email);
+  if (!user || user.password !== body.password) fail(401, 'UNAUTHENTICATED', 'Wrong email or password');
   if (!user.active || !hasWorkplace(ctx.db, user)) fail(403, 'FORBIDDEN', 'This account is disabled');
 
   const hospitalId = checkDevice(ctx, user, body.deviceId);

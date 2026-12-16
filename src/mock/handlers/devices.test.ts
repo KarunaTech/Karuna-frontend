@@ -8,7 +8,7 @@ const ADDR = { country: 'Nepal', state: 'Bagmati Province', city: 'Kathmandu', s
 beforeEach(setupMock);
 
 const hid = (code: string) => loadDb().hospitals.find((h) => h.code === code)!.id;
-const uid = (username: string) => loadDb().users.find((u) => u.username === username)!.id;
+const uid = (username: string) => loadDb().users.find((u) => u.email === `${username}@karuna.test`)!.id;
 
 describe('devices.list / listAll / listAllChangeRequests', () => {
   it('client admin lists own devices, optionally filtered by status', async () => {
@@ -64,7 +64,7 @@ describe('devices.register / block', () => {
     expect((await errorOf(() => api.devices.block({ deviceId: 'ghost' }))).code).toBe('NOT_FOUND');
     const blocked = await api.devices.block({ deviceId: getDeviceId() });
     expect(blocked.status).toBe('BLOCKED');
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'ktm.admin', password: 'demo123', deviceId: getDeviceId() }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'ktm.admin@karuna.test', password: 'demo123', deviceId: getDeviceId() }));
     expect(e.code).toBe('DEVICE_BLOCKED');
   });
 
@@ -104,7 +104,7 @@ describe('devices.register / block', () => {
     withDb((db) => {
       db.devices.find((d) => d.hospitalId === hid('KTM'))!.status = 'BLOCKED';
     });
-    const e = await errorOf(() => api.auth.staffLogin({ username: 'ltp.admin', password: 'demo123', deviceId: getDeviceId() }));
+    const e = await errorOf(() => api.auth.staffLogin({ email: 'ltp.admin@karuna.test', password: 'demo123', deviceId: getDeviceId() }));
     expect(e.code).toBe('DEVICE_BLOCKED');
   });
 });
@@ -213,14 +213,14 @@ describe('devices.setUsers', () => {
   it('a client admin adds a new staff login to the existing device, which can then sign in', async () => {
     await loginAs('ktm.admin');
     const h = hid('KTM');
-    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', username: 'ktm.new', email: 'ktm.new@mail.test', address: ADDR, password: 'demo123', positions: ['RECEPTIONIST'] });
-    expect((await errorOf(() => loginAs('ktm.new'))).code).toBe('DEVICE_NOT_REGISTERED');
+    const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'New Desk', email: 'ktm.new@mail.test', address: ADDR, password: 'demo123', positions: ['RECEPTIONIST'] });
+    expect((await errorOf(() => loginAs('ktm.new@mail.test'))).code).toBe('DEVICE_NOT_REGISTERED');
     await loginAs('ktm.admin');
     const [device] = await api.devices.list({ hospitalId: h });
     const next = await api.devices.setUsers({ hospitalId: h, deviceId: device.id }, { userIds: [...device.userIds.filter((u) => u !== uid('platform')), made.staff.id] });
-    expect(next.users.find((u) => u.id === made.staff.id)).toMatchObject({ name: 'New Desk', username: 'ktm.new' });
+    expect(next.users.find((u) => u.id === made.staff.id)).toMatchObject({ name: 'New Desk', email: 'ktm.new@mail.test' });
     expect(next.userIds).toContain(uid('platform')); // the platform admin stays on the device
-    expect(await loginAs('ktm.new')).toBeTruthy();
+    expect(await loginAs('ktm.new@mail.test')).toBeTruthy();
     expect(loadDb().devices).toHaveLength(3); // no new machine
     expect(loadDb().auditLogs.some((a) => a.action === 'UPDATE' && a.entity === 'Device' && a.hospitalId === h)).toBe(true);
   });

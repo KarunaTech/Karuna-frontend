@@ -31,7 +31,6 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   const toast = useToast();
   const editing = !!person;
   const [name, setName] = useState(person?.name ?? '');
-  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState(person?.phone ?? '');
   const [email, setEmail] = useState(person?.email ?? '');
@@ -39,7 +38,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   const [positions, setPositions] = useState<Position[]>(person?.positions.filter((r) => r !== 'DEPT_HEAD') ?? []);
   const [deskIds, setDeskIds] = useState<string[]>([]);
   const [doctorProfileId, setDoctorProfileId] = useState('');
-  const [outcome, setOutcome] = useState<{ attached: boolean; name: string; username: string } | null>(null);
+  const [outcome, setOutcome] = useState<{ attached: boolean; name: string; email: string } | null>(null);
   const doctors = useAssignableDoctors(editing ? [] : departments);
   const heads = person?.positions.includes('DEPT_HEAD') ?? false;
 
@@ -59,7 +58,6 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
       }
       return api.hospital.createStaff({ hospitalId }, {
         name: name.trim(),
-        username: username.trim(),
         password,
         positions,
         email: email.trim(),
@@ -78,7 +76,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
       }
       // The server attaches an existing doctor login to this hospital instead of creating one (created=false).
       toast(t(created ? 'staff.createdToast' : 'staff.attachedToast', { name: s.name }), 'success');
-      setOutcome({ attached: !created, name: s.name, username: s.username });
+      setOutcome({ attached: !created, name: s.name, email: s.email });
     },
   });
 
@@ -91,7 +89,7 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
   if (outcome) {
     return (
       <Modal title={t(outcome.attached ? 'staff.attachedTitle' : 'staff.createdTitle')}>
-        <p id="staff-outcome">{t(outcome.attached ? 'staff.attachedBody' : 'staff.createdBody', { name: outcome.name, username: outcome.username })}</p>
+        <p id="staff-outcome">{t(outcome.attached ? 'staff.attachedBody' : 'staff.createdBody', { name: outcome.name, email: outcome.email })}</p>
         <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-primary" onClick={onClose}>{t('common.done')}</button>
         </div>
@@ -105,19 +103,14 @@ export default function StaffDialog({ person, departments, desks, onClose }: { p
         <label className="field"><span>{t('platform.f.name')}</span>
           <input className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} {...bad(save.error, 'name')} />
         </label>
-        {!editing && (
-          <>
-            <label className="field"><span>{t('login.username')}</span>
-              <input className="input" name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" {...bad(save.error, 'username')} />
-            </label>
-            <label className="field"><span>{t('login.password')}</span>
-              <input className="input" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" {...bad(save.error, 'password')} />
-            </label>
-          </>
-        )}
-        <label className="field"><span>{t('contact.email')}</span>
+        <label className="field"><span>{t('staff.emailLogin')}</span>
           <input className="input" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" {...bad(save.error, 'email')} />
         </label>
+        {!editing && (
+          <label className="field"><span>{t('login.password')}</span>
+            <input className="input" name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" {...bad(save.error, 'password')} />
+          </label>
+        )}
         <label className="field"><span>{t('platform.f.phone')}</span>
           <input className="input" name="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </label>
