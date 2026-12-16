@@ -92,6 +92,62 @@ export interface ReportCountDto {
   count: number;
 }
 
+/** Appointment counts by status. */
+export interface StatusCountsDto {
+  /** All appointments (every status). */
+  total: number;
+  booked: number;
+  checkedIn: number;
+  inConsultation: number;
+  completed: number;
+  cancelled: number;
+  noShow: number;
+}
+
+/** One day of a department overview. */
+export interface DepartmentDayDto {
+  /** Nepal local date. */
+  date: IsoDate;
+  /** Counts that day. */
+  counts: StatusCountsDto;
+}
+
+/** One doctor in a department overview. */
+export interface DepartmentDoctorStatsDto {
+  /** Doctor profile id. */
+  doctorProfileId: string;
+  /** Doctor name. */
+  name: string;
+  /** Counts over the period. */
+  counts: StatusCountsDto;
+  /** Counts today. */
+  today: StatusCountsDto;
+  /** Consultation fees collected over the period (net of refunds), in paisa. */
+  revenuePaisa: MoneyPaisa;
+}
+
+/** What a department head monitors: today's queue, the period's appointments per day and per doctor, and revenue. */
+export interface DepartmentOverviewDto {
+  /** Department id. */
+  departmentId: string;
+  /** First Nepal local date of the period (inclusive). */
+  from: IsoDate;
+  /** Last Nepal local date of the period (inclusive). */
+  to: IsoDate;
+  /** Today's counts. */
+  today: StatusCountsDto;
+  /** Counts over the period. */
+  period: StatusCountsDto;
+  /** Every day of the period, oldest first. */
+  byDay: DepartmentDayDto[];
+  /** Every doctor of the department, most appointments first. */
+  byDoctor: DepartmentDoctorStatsDto[];
+  /** Payments for the period's appointments minus their refunds, in paisa. */
+  revenuePaisa: MoneyPaisa;
+  /** No-shows ÷ appointments that should have happened in the period, 0–1. */
+  noShowRate: number;
+}
+
 /** Hospital report for a period. */
 export interface ReportDto {
   /** Appointments per department. */

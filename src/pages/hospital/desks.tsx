@@ -1,4 +1,4 @@
-/* Client admin: reception desks (name only) and which desks each receptionist works at. Department links are read-only here. */
+/* Client admin: reception desks, the departments each desk serves, and which desks each receptionist works at. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/api';
@@ -7,7 +7,7 @@ import NameDialog from '@/components/admin/NameDialog';
 import ErrorText from '@/components/ErrorText';
 import { useModal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
-import type { StaffDto } from '@/dto';
+import type { DepartmentDto, ReceptionDeskDto, StaffDto } from '@/dto';
 import { t } from '@/i18n';
 import { useDepartments, useDesks, useHospitalId, useStaff } from '@/lib/hospital-data';
 
@@ -28,6 +28,24 @@ function ReceptionistRow({ person, desks, saving, onSave }: { person: StaffDto; 
       </td>
       <td className="right"><button className="btn btn-primary btn-sm" data-save-desks disabled={!changed || saving} onClick={() => onSave(picked)}>{t('common.save')}</button></td>
     </tr>
+  );
+}
+
+function DeskLinks({ desk, departments, saving, onSave }: { desk: ReceptionDeskDto; departments: DepartmentDto[]; saving: boolean; onSave: (ids: string[]) => void }) {
+  const [picked, setPicked] = useState<string[]>(desk.departmentIds);
+  const changed = picked.length !== desk.departmentIds.length || picked.some((d) => !desk.departmentIds.includes(d));
+  return (
+    <>
+      <div className="btn-row">
+        {departments.map((d) => (
+          <label key={d.id} className="chip" style={{ cursor: 'pointer' }}>
+            <input type="checkbox" name="dept" value={d.id} checked={picked.includes(d.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, d.id] : p.filter((x) => x !== d.id)))} /> {d.name}
+          </label>
+        ))}
+        {departments.length === 0 && <span className="muted">{t('desks.noLinks')}</span>}
+      </div>
+      {changed && <button className="btn btn-primary btn-sm" data-save-desk style={{ marginTop: 8 }} disabled={saving} onClick={() => onSave(picked)}>{t('common.save')}</button>}
+    </>
   );
 }
 
@@ -64,7 +82,13 @@ export default function HospitalDesks() {
       refresh();
     },
   });
-  const deptName = (id: string) => departments.data?.find((d) => d.id === id)?.name ?? id;
+  const link = useMutation({
+    mutationFn: (v: { deskId: string; departmentIds: string[] }) => api.hospital.setDeskDepartments({ hospitalId, deskId: v.deskId }, { departmentIds: v.departmentIds }),
+    onSuccess: () => {
+      toast(t('deskLinks.saved'), 'success');
+      refresh();
+    },
+  });
   const receptionists = (staff.data ?? []).filter((s) => s.positions.includes('RECEPTIONIST') && s.active);
   const onCreate = (e: FormEvent) => {
     e.preventDefault();
@@ -77,7 +101,7 @@ export default function HospitalDesks() {
         <input className="input" name="name" aria-label={t('desks.name')} placeholder={t('desks.name')} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn btn-primary" type="submit" disabled={create.isPending}>{t('desks.add')}</button>
       </form>
-      <ErrorText error={desks.error ?? staff.error ?? create.error ?? assign.error} />
+      <ErrorText error={desks.error ?? staff.error ?? create.error ?? assign.error ?? link.error} />
       <div className="panel">
         <div className="table-wrap">
           <table className="table">
@@ -87,8 +111,7 @@ export default function HospitalDesks() {
                 <tr key={d.id} data-desk={d.id}>
                   <td><b>{d.name}</b></td>
                   <td>
-                    {d.departmentIds.length > 0 ? d.departmentIds.map((id) => <span key={id} className="chip" style={{ marginRight: 6 }}>{deptName(id)}</span>) : <span className="muted">{t('desks.noLinks')}</span>}
-                    <br /><small className="muted">{t('desks.setByHead')}</small>
+                    <DeskLinks key={d.departmentIds.join(',')} desk={d} departments={departments.data ?? []} saving={link.isPending} onSave={(departmentIds) => link.mutate({ deskId: d.id, departmentIds })} />
                   </td>
                   <td className="right">
                     <button className="btn btn-ghost btn-sm" data-rename onClick={() => modal.open((close) => (

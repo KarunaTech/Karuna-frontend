@@ -1,8 +1,23 @@
-// Mock handlers: audit logs, notification outbox, hospital reports and "Reset demo data".
-import type { AuditLogDto, AuditQuery, NotificationQuery, OkDto, PaymentMethod, PlatformAuditQuery, ReportCountDto, ReportDto, ReportQuery } from '../../dto';
-import { nptDate } from '../../lib/time';
+// Mock handlers: audit logs, notification outbox, hospital reports, the department overview and "Reset demo data".
+import type {
+  AppointmentDto,
+  AppointmentStatus,
+  AuditLogDto,
+  AuditQuery,
+  DepartmentDoctorStatsDto,
+  DepartmentOverviewDto,
+  NotificationQuery,
+  OkDto,
+  PaymentMethod,
+  PlatformAuditQuery,
+  ReportCountDto,
+  ReportDto,
+  ReportQuery,
+  StatusCountsDto,
+} from '../../dto';
+import { addDaysNpt, nptDate, nptToday } from '../../lib/time';
 import { audit } from '../audit';
-import { defineHandler, invalid, requirePositionIn } from '../ctx';
+import { defineHandler, fail, invalid, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { getDeviceId } from '../db';
 import { paginate } from '../paging';
@@ -63,6 +78,83 @@ function report(ctx: MockCtx, hospitalId: string, q: ReportQuery): ReportDto {
   return { appointmentsByDepartment, appointmentsByDoctor, revenueByMethodPaisa: revenue, noShowRate: due.length === 0 ? 0 : noShows / due.length };
 }
 
+const emptyCounts = (): StatusCountsDto => ({ total: 0, booked: 0, checkedIn: 0, inConsultation: 0, completed: 0, cancelled: 0, noShow: 0 });
+const COUNT_KEY: Record<AppointmentStatus, keyof Omit<StatusCountsDto, 'total'>> = {
+  BOOKED: 'booked', CHECKED_IN: 'checkedIn', IN_CONSULTATION: 'inConsultation', COMPLETED: 'completed', CANCELLED: 'cancelled', NO_SHOW: 'noShow',
+};
+function count(into: StatusCountsDto, a: AppointmentDto): void {
+  into.total += 1;
+  into[COUNT_KEY[a.status]] += 1;
+}
+
+/** Department head (or client admin) overview of one department for a period of at most 92 days. */
+function departmentOverview(ctx: MockCtx, departmentId: string, q: ReportQuery): DepartmentOverviewDto {
+  const dept = ctx.db.departments.find((d) => d.id === departmentId);
+  if (!dept) fail(404, 'NOT_FOUND', 'Department not found');
+  requirePositionIn(ctx, dept.hospitalId, 'CLIENT_ADMIN', 'DEPT_HEAD');
+  const m = ctx.session?.memberships.find((x) => x.hospitalId === dept.hospitalId);
+  if (!m?.positions.includes('CLIENT_ADMIN') && !m?.headOfDepartmentIds.includes(departmentId)) fail(403, 'FORBIDDEN', 'You are not the head of this department');
+  if (!DATE.test(q?.from ?? '') || !DATE.test(q?.to ?? '')) invalid({ from: 'Enter the first and last date' });
+  if (q.from > q.to) invalid({ to: 'The last date must not be before the first date' });
+  const days: string[] = [];
+  for (let d = q.from; d <= q.to && days.length <= 92; d = addDaysNpt(d, 1)) days.push(d);
+  if (days.length > 92) invalid({ to: 'Choose at most 92 days' });
+
+  const { db } = ctx;
+  const nowIso = ctx.now().toISOString();
+  const today = nptToday(ctx.now());
+  const all = db.appointments.filter((a) => a.departmentId === departmentId);
+  const inPeriod = all.filter((a) => nptDate(a.start) >= q.from && nptDate(a.start) <= q.to);
+  const out: DepartmentOverviewDto = {
+    departmentId, from: q.from, to: q.to, today: emptyCounts(), period: emptyCounts(),
+    byDay: days.map((date) => ({ date, counts: emptyCounts() })), byDoctor: [], revenuePaisa: 0, noShowRate: 0,
+  };
+  const dayIndex = new Map(days.map((d, i) => [d, i]));
+  const doctors = new Map<string, DepartmentDoctorStatsDto>();
+  for (const as of db.assignments.filter((x) => x.departmentId === departmentId)) {
+    const p = db.doctorProfiles.find((x) => x.id === as.doctorProfileId);
+    if (p) doctors.set(p.id, { doctorProfileId: p.id, name: p.name, counts: emptyCounts(), today: emptyCounts(), revenuePaisa: 0 });
+  }
+  const doc = (a: AppointmentDto) => {
+    if (!doctors.has(a.doctorProfileId)) doctors.set(a.doctorProfileId, { doctorProfileId: a.doctorProfileId, name: a.doctorName ?? a.doctorProfileId, counts: emptyCounts(), today: emptyCounts(), revenuePaisa: 0 });
+    return doctors.get(a.doctorProfileId)!;
+  };
+  for (const a of all) {
+    if (nptDate(a.start) === today) {
+      count(out.today, a);
+      count(doc(a).today, a);
+    }
+  }
+  const netPaid = (invoiceId: string) => {
+    const pays = db.payments.filter((p) => p.invoiceId === invoiceId && p.status === 'SUCCESS');
+    const ids = new Set(pays.map((p) => p.id));
+    return pays.reduce((s, p) => s + p.amountPaisa, 0) - db.refunds.filter((r) => ids.has(r.paymentId)).reduce((s, r) => s + r.amountPaisa, 0);
+  };
+  let due = 0;
+  let noShows = 0;
+  for (const a of inPeriod) {
+    count(out.period, a);
+    count(out.byDay[dayIndex.get(nptDate(a.start))!].counts, a);
+    const d = doc(a);
+    count(d.counts, a);
+    // Consultation share of the invoice: the consultation line, scaled by what was actually kept after refunds.
+    const inv = db.invoices.find((i) => i.id === a.invoiceId);
+    if (inv && inv.totalPaisa > 0) {
+      const consult = inv.lines.filter((l) => l.kind === 'CONSULTATION').reduce((s, l) => s + l.amountPaisa, 0);
+      const kept = Math.round((consult * Math.max(0, netPaid(inv.id))) / inv.totalPaisa);
+      out.revenuePaisa += kept;
+      d.revenuePaisa += kept;
+    }
+    if (a.status !== 'CANCELLED' && a.start <= nowIso) {
+      due += 1;
+      if (a.status === 'NO_SHOW') noShows += 1;
+    }
+  }
+  out.noShowRate = due === 0 ? 0 : noShows / due;
+  out.byDoctor = [...doctors.values()].sort((x, y) => y.counts.total - x.counts.total || x.name.localeCompare(y.name));
+  return out;
+}
+
 /** Replaces the whole database with a fresh seed (this browser's device is registered again). The caller's session survives when its user exists in the seed. */
 function resetDemo(ctx: MockCtx): OkDto {
   const token = ctx.session?.token;
@@ -94,6 +186,7 @@ export const adminHandlers = {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return paginate(rows, q);
   }),
+  'admin.departmentOverview': defineHandler((ctx, req) => departmentOverview(ctx, req.params.departmentId, req.query as unknown as ReportQuery)),
   'admin.report': defineHandler((ctx, req) => report(ctx, req.params.hospitalId, req.query as unknown as ReportQuery)),
   'admin.resetDemo': defineHandler((ctx) => resetDemo(ctx)),
 };

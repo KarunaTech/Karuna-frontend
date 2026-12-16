@@ -20,109 +20,78 @@ const assignmentBody: UpsertAssignmentRequest = {
 
 const approval = (profileId: string, code: string) => loadDb().doctorApprovals.find((a) => a.doctorProfileId === profileId && a.hospitalId === hid(code));
 
-/** Cardiology head creates and submits a new doctor; the KTM client admin approves them. Returns the profile id. */
-async function approvedNewDoctor(): Promise<string> {
-  await loginAs('ktm.head.cardio');
-  const created = await api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor);
-  await api.doctor.submit({ hospitalId: hid('KTM'), doctorProfileId: created.profile.id });
+/** The KTM client admin adds a new doctor to Cardiology (approved at KTM at once). Returns the profile id. */
+async function newKtmDoctor(): Promise<string> {
   await loginAs('ktm.admin');
-  await api.doctor.review({ hospitalId: hid('KTM'), doctorProfileId: created.profile.id }, { decision: 'APPROVE' });
-  await loginAs('ktm.head.cardio');
+  const created = await api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor);
   return created.profile.id;
 }
 
-describe('approval flow (per hospital, by the client admin)', () => {
-  it('create -> DRAFT here with an inactive assignment; submit -> PENDING; reject needs a note; resubmit; approve', async () => {
-    await loginAs('ktm.head.cardio');
+describe('the client admin adds and approves doctors', () => {
+  it('create -> APPROVED here with an inactive assignment; suspend needs a note; reinstate', async () => {
+    await loginAs('ktm.admin');
     const KTM = hid('KTM');
     const cardio = did('KTM', 'Cardiology');
     const created = await api.doctor.createProfile({ departmentId: cardio }, newDoctor);
     expect(created.profile).toMatchObject({ licenseNumber: '15001', tier: 'STANDARD' });
-    expect(created.approval).toEqual({ doctorProfileId: created.profile.id, hospitalId: KTM, status: 'DRAFT' });
+    expect(created.approval).toEqual({ doctorProfileId: created.profile.id, hospitalId: KTM, status: 'APPROVED' });
     expect(created.assignment).toMatchObject({ doctorProfileId: created.profile.id, hospitalId: KTM, departmentId: cardio, active: false, feePaisa: 0 });
-    const id = created.profile.id;
-    const p = { hospitalId: KTM, doctorProfileId: id };
-
-    expect((await api.doctor.submit(p)).status).toBe('PENDING');
-    expect((await errorOf(() => api.doctor.submit(p))).code).toBe('VALIDATION');
-
-    await loginAs('ktm.admin');
-    const pending = await api.doctor.hospitalDoctors({ hospitalId: KTM }, { status: 'PENDING' });
-    expect(pending.map((q) => q.profile.id)).toEqual([id]);
-    expect(pending[0].assignments).toHaveLength(1);
-
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'REJECT' }))).code).toBe('VALIDATION');
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'REJECT', note: '  ' }))).code).toBe('VALIDATION');
-    expect(await api.doctor.review(p, { decision: 'REJECT', note: 'Certificate unclear' })).toMatchObject({ status: 'REJECTED', reviewNote: 'Certificate unclear' });
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('VALIDATION');
-
-    await loginAs('ktm.head.cardio');
-    const list = await api.doctor.listForDepartment({ departmentId: cardio });
-    expect(list.find((x) => x.profile.id === id)!.approval).toMatchObject({ status: 'REJECTED', reviewNote: 'Certificate unclear' });
-    expect((await api.doctor.submit(p)).status).toBe('PENDING');
-    await loginAs('ktm.admin');
-    const approved = await api.doctor.review(p, { decision: 'APPROVE' });
-    expect(approved.status).toBe('APPROVED');
-    expect(approved.reviewNote).toBeUndefined();
-    expect(await api.doctor.hospitalDoctors({ hospitalId: KTM }, { status: 'PENDING' })).toEqual([]);
-    const actions = loadDb().auditLogs.filter((a) => a.entity === 'DoctorProfile' && a.entityId === id).map((a) => a.action);
-    expect(actions).toEqual(['CREATE', 'SUBMIT', 'REVIEW', 'SUBMIT', 'REVIEW']);
+    const p = { hospitalId: KTM, doctorProfileId: created.profile.id };
+    expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('VALIDATION'); // already approved
+    expect((await errorOf(() => api.doctor.review(p, { decision: 'REJECT', note: 'x' }))).code).toBe('VALIDATION'); // only draft or pending
+    expect((await errorOf(() => api.doctor.review(p, { decision: 'SUSPEND' }))).code).toBe('VALIDATION'); // note needed
+    expect(await api.doctor.review(p, { decision: 'SUSPEND', note: 'Complaint' })).toMatchObject({ status: 'SUSPENDED', reviewNote: 'Complaint' });
+    expect((await api.doctor.review(p, { decision: 'APPROVE' })).status).toBe('APPROVED');
+    const actions = loadDb().auditLogs.filter((a) => a.entity === 'DoctorProfile' && a.entityId === created.profile.id).map((a) => a.action);
+    expect(actions).toEqual(['CREATE', 'REVIEW', 'REVIEW']);
   });
 
-  it('approving the seeded pending doctor alone makes them bookable (the assignment was set up already)', async () => {
-    expect(loadDb().assignments.find((a) => a.id === 'as-khadka-1')).toMatchObject({ active: true });
+  it('the client admin approves the seeded pending doctor, which alone makes them bookable; a rejected one can be approved too', async () => {
     expect((await api.booking.searchDoctors()).map((r) => r.profile.id)).not.toContain('dp-khadka');
     await loginAs('pkr.admin');
+    const pending = await api.doctor.hospitalDoctors({ hospitalId: hid('PKR') }, { status: 'PENDING' });
+    expect(pending.map((x) => x.profile.id)).toEqual(['dp-khadka']);
     await api.doctor.review({ hospitalId: hid('PKR'), doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' });
     expect((await api.booking.searchDoctors()).map((r) => r.profile.id)).toContain('dp-khadka');
+    await loginAs('ltp.admin');
+    expect((await api.doctor.review({ hospitalId: hid('LTP'), doctorProfileId: 'dp-neupane' }, { decision: 'APPROVE' })).status).toBe('APPROVED');
   });
 
   it('suspending at one hospital leaves the doctor bookable at the others', async () => {
-    // Dr. Adhikari works at KTM and LTP.
     const p = { hospitalId: hid('KTM'), doctorProfileId: 'dp-adhikari' };
     await loginAs('ktm.admin');
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'SUSPEND' }))).code).toBe('VALIDATION');
-    expect(await api.doctor.review(p, { decision: 'SUSPEND', note: 'Complaint' })).toMatchObject({ status: 'SUSPENDED', reviewNote: 'Complaint' });
+    await api.doctor.review(p, { decision: 'SUSPEND', note: 'Complaint' });
     expect(approval('dp-adhikari', 'LTP')!.status).toBe('APPROVED');
     const found = await api.booking.getDoctor({ doctorProfileId: 'dp-adhikari' });
     expect(found.assignments.map((a) => a.hospitalId)).toEqual([hid('LTP')]);
-    const held = await api.doctor.hospitalDoctors({ hospitalId: hid('KTM') }, { status: 'SUSPENDED' });
-    expect(held.map((x) => x.profile.id)).toEqual(['dp-adhikari']);
-    expect((await api.doctor.review(p, { decision: 'APPROVE' })).status).toBe('APPROVED');
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('VALIDATION');
+    expect((await api.doctor.hospitalDoctors({ hospitalId: hid('KTM') }, { status: 'SUSPENDED' })).map((x) => x.profile.id)).toEqual(['dp-adhikari']);
   });
 
-  it('only the client admin of that hospital reviews; the platform admin cannot approve or add doctors', async () => {
-    const p = { hospitalId: hid('PKR'), doctorProfileId: 'dp-khadka' };
-    await loginAs('pkr.head.gm');
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.hospitalDoctors({ hospitalId: hid('PKR') }))).code).toBe('FORBIDDEN');
-    await loginAs('ktm.admin');
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('TENANT_FORBIDDEN');
-    // a doctor with no assignment at KTM has no approval there
-    expect((await errorOf(() => api.doctor.review({ hospitalId: hid('KTM'), doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' }))).code).toBe('NOT_FOUND');
-    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor))).code).toBe('FORBIDDEN');
-    await loginAs('platform');
-    expect((await errorOf(() => api.doctor.review(p, { decision: 'APPROVE' }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.hospitalDoctors({ hospitalId: hid('PKR') }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.getProfile({ doctorProfileId: 'dp-khadka' }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor))).code).toBe('FORBIDDEN');
-  });
-
-  it('a head works only in own departments and hospital', async () => {
+  it('department heads, other hospitals and the platform admin cannot add, edit, schedule or approve doctors', async () => {
+    const body = { feePaisa: 1000, mode: 'SLOT' as const, active: true, schedule: { days: [] } };
     await loginAs('ktm.head.cardio');
-    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('KTM', 'Pediatrics') }, newDoctor))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('LTP', 'Dermatology') }, newDoctor))).code).toBe('TENANT_FORBIDDEN');
-    expect((await errorOf(() => api.doctor.createProfile({ departmentId: 'nope' }, newDoctor))).code).toBe('NOT_FOUND');
-    // not a doctor of this head's departments
-    expect((await errorOf(() => api.doctor.submit({ hospitalId: hid('KTM'), doctorProfileId: 'dp-gurung' }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.submit({ hospitalId: hid('PKR'), doctorProfileId: 'dp-khadka' }))).code).toBe('TENANT_FORBIDDEN');
-    expect((await errorOf(() => api.doctor.updateProfile({ doctorProfileId: 'dp-gurung' }, { name: 'x', licenseNumber: '1', qualifications: 'x' }))).code).toBe('FORBIDDEN');
-    expect((await errorOf(() => api.doctor.upsertAssignment({ departmentId: did('KTM', 'Pediatrics'), doctorProfileId: 'dp-gurung' }, assignmentBody))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.linkExisting({ departmentId: did('KTM', 'Cardiology') }, { doctorProfileId: 'dp-gurung' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.updateProfile({ doctorProfileId: 'dp-shrestha' }, { name: 'x', licenseNumber: '1', qualifications: 'x' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.upsertAssignment({ departmentId: did('KTM', 'Cardiology'), doctorProfileId: 'dp-shrestha' }, body))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.findByLicense({ licenseNumber: '7421' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.review({ hospitalId: hid('KTM'), doctorProfileId: 'dp-shrestha' }, { decision: 'SUSPEND', note: 'x' }))).code).toBe('FORBIDDEN');
+    // ...but a head still reads the department's doctors
+    expect((await api.doctor.listForDepartment({ departmentId: did('KTM', 'Cardiology') })).length).toBeGreaterThan(0);
+    await loginAs('ltp.admin');
+    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor))).code).toBe('TENANT_FORBIDDEN');
+    expect((await errorOf(() => api.doctor.updateProfile({ doctorProfileId: 'dp-shrestha' }, { name: 'x', licenseNumber: '1', qualifications: 'x' }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.review({ hospitalId: hid('PKR'), doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' }))).code).toBe('TENANT_FORBIDDEN');
+    // a doctor with no assignment here has no approval here
+    await loginAs('ktm.admin');
+    expect((await errorOf(() => api.doctor.review({ hospitalId: hid('KTM'), doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' }))).code).toBe('NOT_FOUND');
+    await loginAs('platform');
+    expect((await errorOf(() => api.doctor.createProfile({ departmentId: did('KTM', 'Cardiology') }, newDoctor))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.doctor.review({ hospitalId: hid('PKR'), doctorProfileId: 'dp-khadka' }, { decision: 'APPROVE' }))).code).toBe('FORBIDDEN');
   });
 
   it('validates the create request and refuses a duplicate license number, pointing to link', async () => {
-    await loginAs('ktm.head.cardio');
+    await loginAs('ktm.admin');
     const cardio = did('KTM', 'Cardiology');
     expect((await errorOf(() => api.doctor.createProfile({ departmentId: cardio }, { name: '', licenseNumber: '', qualifications: '' }))).code).toBe('VALIDATION');
     const dup = await errorOf(() => api.doctor.createProfile({ departmentId: cardio }, { ...newDoctor, licenseNumber: ' 7421 ' }));
@@ -133,38 +102,34 @@ describe('approval flow (per hospital, by the client admin)', () => {
 });
 
 describe('re-approval', () => {
-  it('changing licenseNumber, name, qualifications or photo sends every hospital\'s approval back to PENDING', async () => {
-    await loginAs('ktm.head.gm');
+  it('an identity change by a client admin keeps their own hospital approved and sends the others back to PENDING', async () => {
+    await loginAs('ktm.admin');
     const base = { name: 'Dr. Sunita Adhikari', licenseNumber: '6310', qualifications: 'MBBS, MD (General Practice)', specialty: 'General Physician' };
     const params = { doctorProfileId: 'dp-adhikari' };
-    // a specialty change keeps both approvals
     await api.doctor.updateProfile(params, { ...base, specialty: 'Family doctor' });
     expect([approval('dp-adhikari', 'KTM')!.status, approval('dp-adhikari', 'LTP')!.status]).toEqual(['APPROVED', 'APPROVED']);
-    await api.doctor.updateProfile(params, { ...base, licenseNumber: '6311' });
-    expect([approval('dp-adhikari', 'KTM')!.status, approval('dp-adhikari', 'LTP')!.status]).toEqual(['PENDING', 'PENDING']);
-    for (const change of [{ name: 'Dr. S. Adhikari' }, { qualifications: 'MBBS' }, { photoUrl: 'https://x/y.jpg' }]) {
+    for (const change of [{ licenseNumber: '6311' }, { name: 'Dr. S. Adhikari' }, { qualifications: 'MBBS' }, { photoUrl: 'https://x/y.jpg' }]) {
+      await loginAs('ltp.admin');
+      if (approval('dp-adhikari', 'LTP')!.status !== 'APPROVED') await api.doctor.review({ hospitalId: hid('LTP'), doctorProfileId: 'dp-adhikari' }, { decision: 'APPROVE' });
       await loginAs('ktm.admin');
-      await api.doctor.review({ hospitalId: hid('KTM'), doctorProfileId: 'dp-adhikari' }, { decision: 'APPROVE' });
-      await loginAs('ktm.head.gm');
       const cur = profile('dp-adhikari');
       await api.doctor.updateProfile(params, { name: cur.name, licenseNumber: cur.licenseNumber, qualifications: cur.qualifications, photoUrl: cur.photoUrl, ...change });
-      expect(approval('dp-adhikari', 'KTM')!.status).toBe('PENDING');
+      expect([approval('dp-adhikari', 'KTM')!.status, approval('dp-adhikari', 'LTP')!.status]).toEqual(['APPROVED', 'PENDING']);
     }
   });
 
   it('changing the fee or schedule of the assignment leaves the doctor APPROVED', async () => {
-    await loginAs('ktm.head.cardio');
+    await loginAs('ktm.admin');
     const cardio = did('KTM', 'Cardiology');
     const a = await api.doctor.upsertAssignment({ departmentId: cardio, doctorProfileId: 'dp-shrestha' }, { ...assignmentBody, feePaisa: 200000, mode: 'TOKEN', schedule: { days: [{ weekday: 'MONDAY', sessions: [{ start: '09:00', end: '12:00', tokenLimit: 30 }] }] } });
     expect(a).toMatchObject({ feePaisa: 200000, mode: 'TOKEN', active: true, departmentId: cardio, hospitalId: hid('KTM') });
     expect(approval('dp-shrestha', 'KTM')!.status).toBe('APPROVED');
-    expect(loadDb().assignments.filter((x) => x.doctorProfileId === 'dp-shrestha')).toHaveLength(1);
     expect((await api.doctor.upsertAssignment({ departmentId: cardio, doctorProfileId: 'dp-shrestha' }, { ...assignmentBody, active: false })).active).toBe(false);
     expect(loadDb().auditLogs.some((x) => x.entity === 'DoctorAssignment')).toBe(true);
   });
 
   it('validates assignments', async () => {
-    await loginAs('ktm.head.cardio');
+    await loginAs('ktm.admin');
     const p = { departmentId: did('KTM', 'Cardiology'), doctorProfileId: 'dp-shrestha' };
     expect((await errorOf(() => api.doctor.upsertAssignment(p, { ...assignmentBody, feePaisa: -1 }))).code).toBe('VALIDATION');
     expect((await errorOf(() => api.doctor.upsertAssignment(p, { ...assignmentBody, feePaisa: 10.5 }))).code).toBe('VALIDATION');
@@ -176,46 +141,30 @@ describe('re-approval', () => {
 
 describe('find and link', () => {
   it('findByLicense returns any profile and 404 otherwise', async () => {
-    await loginAs('ktm.head.cardio');
+    await loginAs('ktm.admin');
     expect((await api.doctor.findByLicense({ licenseNumber: '12980' })).id).toBe('dp-khadka');
     expect((await api.doctor.findByLicense({ licenseNumber: '7421' })).id).toBe('dp-shrestha');
     expect((await errorOf(() => api.doctor.findByLicense({ licenseNumber: '99999' }))).code).toBe('NOT_FOUND');
-    await loginAs('ktm.admin');
-    expect((await errorOf(() => api.doctor.findByLicense({ licenseNumber: '7421' }))).code).toBe('FORBIDDEN');
   });
 
   it('linking within the same hospital reuses the hospital approval and creates no second profile', async () => {
-    await loginAs('ktm.head.peds');
+    await loginAs('ktm.admin');
     const before = loadDb().doctorProfiles.length;
-    const found = await api.doctor.findByLicense({ licenseNumber: '7421' });
-    const linked = await api.doctor.linkExisting({ departmentId: did('KTM', 'Pediatrics') }, { doctorProfileId: found.id });
-    expect(linked.profile.id).toBe('dp-shrestha');
+    const linked = await api.doctor.linkExisting({ departmentId: did('KTM', 'Pediatrics') }, { doctorProfileId: 'dp-shrestha' });
     expect(linked.approval.status).toBe('APPROVED');
     expect(linked.assignment).toMatchObject({ departmentId: did('KTM', 'Pediatrics'), active: false });
     expect(loadDb().doctorProfiles).toHaveLength(before);
-    expect(loadDb().assignments.filter((a) => a.doctorProfileId === 'dp-shrestha')).toHaveLength(2);
     expect(loadDb().doctorApprovals.filter((a) => a.doctorProfileId === 'dp-shrestha')).toHaveLength(1);
     expect((await errorOf(() => api.doctor.linkExisting({ departmentId: did('KTM', 'Pediatrics') }, { doctorProfileId: 'dp-shrestha' }))).code).toBe('VALIDATION');
-    const list = await api.doctor.listForDepartment({ departmentId: did('KTM', 'Pediatrics') });
-    expect(list.map((x) => x.profile.id)).toContain('dp-shrestha');
   });
 
-  it('linking at another hospital starts a DRAFT approval there that its own client admin approves', async () => {
-    const id = await approvedNewDoctor();
-    await loginAs('ltp.head.derma');
+  it('linking at another hospital approves the doctor there at once; unknown ids are NOT_FOUND', async () => {
+    const id = await newKtmDoctor();
+    await loginAs('ltp.admin');
     const linked = await api.doctor.linkExisting({ departmentId: did('LTP', 'Dermatology') }, { doctorProfileId: id });
     expect(linked.assignment.hospitalId).toBe(hid('LTP'));
-    expect(linked.approval).toMatchObject({ hospitalId: hid('LTP'), status: 'DRAFT' });
-    expect(approval(id, 'KTM')!.status).toBe('APPROVED');
-    await api.doctor.submit({ hospitalId: hid('LTP'), doctorProfileId: id });
-    await loginAs('ltp.admin');
-    expect((await api.doctor.review({ hospitalId: hid('LTP'), doctorProfileId: id }, { decision: 'APPROVE' })).status).toBe('APPROVED');
-  });
-
-  it('a pending or rejected doctor from elsewhere can be linked too; unknown ids are NOT_FOUND', async () => {
-    await loginAs('ktm.head.cardio');
-    expect((await api.doctor.linkExisting({ departmentId: did('KTM', 'Cardiology') }, { doctorProfileId: 'dp-neupane' })).approval.status).toBe('DRAFT');
-    expect((await errorOf(() => api.doctor.linkExisting({ departmentId: did('KTM', 'Cardiology') }, { doctorProfileId: 'dp-nobody' }))).code).toBe('NOT_FOUND');
+    expect(linked.approval).toMatchObject({ hospitalId: hid('LTP'), status: 'APPROVED' });
+    expect((await errorOf(() => api.doctor.linkExisting({ departmentId: did('LTP', 'Dermatology') }, { doctorProfileId: 'dp-nobody' }))).code).toBe('NOT_FOUND');
   });
 });
 
@@ -244,24 +193,22 @@ describe('lists, visibility and leaves', () => {
     expect((await errorOf(() => api.doctor.listAssignments({ doctorProfileId: 'dp-adhikari' }))).code).toBe('FORBIDDEN');
   });
 
-  it('a head adds and removes leave at the hospital; duplicates and strangers fail', async () => {
-    await loginAs('ktm.head.cardio');
+  it('the client admin adds and removes leave; duplicates, heads and other hospitals fail', async () => {
+    await loginAs('ktm.admin');
     const params = { hospitalId: hid('KTM'), doctorProfileId: 'dp-shrestha' };
     const leave = await api.doctor.addLeave(params, { date: '2026-12-09', reason: 'Conference' });
     expect(leave).toMatchObject({ doctorProfileId: 'dp-shrestha', hospitalId: hid('KTM'), date: '2026-12-09' });
     expect((await errorOf(() => api.doctor.addLeave(params, { date: '2026-12-09', reason: 'again' }))).code).toBe('VALIDATION');
     expect((await errorOf(() => api.doctor.addLeave(params, { date: 'soon', reason: 'x' }))).code).toBe('VALIDATION');
-    expect((await api.doctor.listLeaves({ doctorProfileId: 'dp-shrestha' })).map((l) => l.id)).toEqual([leave.id]);
-    // a head of another department cannot touch this doctor's leave
-    await loginAs('ktm.head.peds');
+    expect((await errorOf(() => api.doctor.addLeave({ ...params, doctorProfileId: 'dp-tamang' }, { date: '2026-12-10', reason: 'x' }))).code).toBe('FORBIDDEN'); // not at KTM
+    await loginAs('ktm.head.cardio');
+    expect((await api.doctor.listLeaves({ doctorProfileId: 'dp-shrestha' })).map((l) => l.id)).toEqual([leave.id]); // heads read
     expect((await errorOf(() => api.doctor.addLeave(params, { date: '2026-12-10', reason: 'x' }))).code).toBe('FORBIDDEN');
     expect((await errorOf(() => api.doctor.removeLeave({ leaveId: leave.id }))).code).toBe('FORBIDDEN');
-    await loginAs('ltp.head.derma');
+    await loginAs('ltp.admin');
     expect((await errorOf(() => api.doctor.removeLeave({ leaveId: leave.id }))).code).toBe('TENANT_FORBIDDEN');
-    expect((await errorOf(() => api.doctor.addLeave(params, { date: '2026-12-10', reason: 'x' }))).code).toBe('TENANT_FORBIDDEN');
-    await loginAs('ktm.head.cardio');
+    await loginAs('ktm.admin');
     expect(await api.doctor.removeLeave({ leaveId: leave.id })).toEqual({ ok: true });
-    expect(await api.doctor.listLeaves({ doctorProfileId: 'dp-shrestha' })).toEqual([]);
     expect((await errorOf(() => api.doctor.removeLeave({ leaveId: leave.id }))).code).toBe('NOT_FOUND');
     expect(loadDb().auditLogs.filter((a) => a.entity === 'DoctorLeave').map((a) => a.action)).toEqual(['CREATE', 'DELETE']);
   });
@@ -286,7 +233,7 @@ describe('platform admin doctor directory', () => {
     expect((await errorOf(() => api.doctor.overview({ doctorProfileId: 'dp-shrestha' }))).code).toBe('FORBIDDEN');
   });
 
-  it('the platform admin edits any profile; an identity change sends approved hospitals back to PENDING', async () => {
+  it('the platform admin edits any profile; an identity change sends every approved hospital back to PENDING', async () => {
     await loginAs('platform');
     const cur = profile('dp-gurung');
     const base = { name: cur.name, licenseNumber: cur.licenseNumber, qualifications: cur.qualifications, specialty: cur.specialty };

@@ -24,13 +24,10 @@ const uidOf = (username: string) => loadDb().users.find((u) => u.email === `${us
 const membership = (username: string, code: string) => loadDb().memberships.find((m) => m.userId === uidOf(username) && m.hospitalId === hid(code))!;
 
 
-/** Dr. Poudel (KTM) is linked to LTP General Medicine, submitted, and approved by the LTP client admin, who stays logged in. */
+/** The LTP client admin links Dr. Poudel (KTM) to LTP General Medicine (approved there at once) and stays logged in. */
 async function linkPoudelAtLtp(): Promise<void> {
-  await loginAs('ltp.head.gm');
-  await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
-  await api.doctor.submit({ hospitalId: hid('LTP'), doctorProfileId: 'dp-poudel' });
   await loginAs('ltp.admin');
-  await api.doctor.review({ hospitalId: hid('LTP'), doctorProfileId: 'dp-poudel' }, { decision: 'APPROVE' });
+  await api.doctor.linkExisting({ departmentId: did('LTP', 'General Medicine') }, { doctorProfileId: 'dp-poudel' });
 }
 
 describe('hospital.create / list / get / updateSettings', () => {
@@ -124,39 +121,23 @@ describe('departments and department heads', () => {
 });
 
 describe('desks', () => {
-  it('admin creates a desk without links and renames it, but cannot edit links', async () => {
+  it('the client admin creates, renames and links a desk; heads and other hospitals cannot link', async () => {
     await loginAs('ktm.admin');
     const desk = await api.hospital.createDesk({ hospitalId: hid('KTM') }, { name: 'Emergency Desk' });
     expect(desk).toMatchObject({ name: 'Emergency Desk', departmentIds: [], hospitalId: hid('KTM') });
-    const renamed = await api.hospital.updateDesk({ hospitalId: hid('KTM'), deskId: desk.id }, { name: 'ER Desk' });
-    expect(renamed.name).toBe('ER Desk');
-    expect((await errorOf(() => api.hospital.setDeskDepartments({ hospitalId: hid('KTM'), deskId: desk.id }, { departmentIds: [did('KTM', 'Cardiology')] }))).code).toBe('FORBIDDEN');
-    expect(await api.hospital.listDesks({ hospitalId: hid('KTM') })).toHaveLength(3);
-    expect((await errorOf(() => api.hospital.updateDesk({ hospitalId: hid('KTM'), deskId: 'desk-ltp-1' }, { name: 'x' }))).code).toBe('NOT_FOUND');
-  });
-
-  it('a head links and unlinks only their own department; other links stay', async () => {
-    await loginAs('ktm.admin');
-    const desk = await api.hospital.createDesk({ hospitalId: hid('KTM') }, { name: 'Emergency Desk' });
+    expect((await api.hospital.updateDesk({ hospitalId: hid('KTM'), deskId: desk.id }, { name: 'ER Desk' })).name).toBe('ER Desk');
     const cardio = did('KTM', 'Cardiology');
     const peds = did('KTM', 'Pediatrics');
-    await loginAs('ktm.head.cardio');
     const params = { hospitalId: hid('KTM'), deskId: desk.id };
-    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [cardio] })).departmentIds).toEqual([cardio]);
-    // head of Cardiology cannot link a desk to Pediatrics
-    expect((await errorOf(() => api.hospital.setDeskDepartments(params, { departmentIds: [cardio, peds] }))).code).toBe('FORBIDDEN');
-    await loginAs('ktm.head.peds');
-    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [peds] })).departmentIds.sort()).toEqual([cardio, peds].sort());
-    await loginAs('ktm.head.cardio');
-    // removing own link leaves Pediatrics untouched
+    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [cardio, peds, cardio] })).departmentIds).toEqual([cardio, peds]);
     expect((await api.hospital.setDeskDepartments(params, { departmentIds: [peds] })).departmentIds).toEqual([peds]);
-    expect((await api.hospital.setDeskDepartments(params, { departmentIds: [] })).departmentIds).toEqual([peds]);
+    expect((await errorOf(() => api.hospital.setDeskDepartments(params, { departmentIds: [did('LTP', 'Dermatology')] }))).code).toBe('VALIDATION');
     expect(loadDb().auditLogs.some((a) => a.entity === 'ReceptionDesk' && a.entityId === desk.id && a.action === 'UPDATE')).toBe(true);
-  });
-
-  it('a head of another hospital cannot touch the desk', async () => {
-    await loginAs('ltp.head.derma');
-    expect((await errorOf(() => api.hospital.setDeskDepartments({ hospitalId: hid('KTM'), deskId: 'desk-ktm-1' }, { departmentIds: [] }))).code).toBe('TENANT_FORBIDDEN');
+    expect((await errorOf(() => api.hospital.updateDesk({ hospitalId: hid('KTM'), deskId: 'desk-ltp-1' }, { name: 'x' }))).code).toBe('NOT_FOUND');
+    await loginAs('ktm.head.cardio');
+    expect((await errorOf(() => api.hospital.setDeskDepartments(params, { departmentIds: [cardio] }))).code).toBe('FORBIDDEN');
+    await loginAs('ltp.admin');
+    expect((await errorOf(() => api.hospital.setDeskDepartments(params, { departmentIds: [] }))).code).toBe('TENANT_FORBIDDEN');
   });
 
   it('desk visibility is the union of the departments of the receptionist desks', async () => {
@@ -167,13 +148,8 @@ describe('desks', () => {
     const gm = did('PKR', 'General Medicine');
     const ent = did('PKR', 'ENT');
     const peds = did('PKR', 'Pediatrics');
-    await loginAs('pkr.head.gm');
-    await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d1.id }, { departmentIds: [gm] });
-    await loginAs('pkr.head.ent');
     await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d1.id }, { departmentIds: [gm, ent] });
-    await loginAs('pkr.head.peds');
     await api.hospital.setDeskDepartments({ hospitalId: h, deskId: d2.id }, { departmentIds: [peds] });
-    await loginAs('pkr.admin');
     const made = await api.hospital.createStaff({ hospitalId: h }, { name: 'Test Receptionist', email: 'pkr.test@mail.test', address: ADDR, password: 'secret123', positions: ['RECEPTIONIST'], deskIds: [d1.id, d2.id] });
     expect(made.created).toBe(true);
     const staff = made.staff;

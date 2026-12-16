@@ -233,19 +233,11 @@ function updateDesk(ctx: MockCtx, hospitalId: string, deskId: string, body: Upda
 
 /** The head sets which of their own departments the desk serves; links to departments they do not head are never changed. */
 function setDeskDepartments(ctx: MockCtx, hospitalId: string, deskId: string, body: SetDeskDepartmentsRequest): ReceptionDeskDto {
-  requirePositionIn(ctx, hospitalId, 'DEPT_HEAD');
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN');
   const desk = deskOrThrow(ctx.db, hospitalId, deskId);
   if (!Array.isArray(body?.departmentIds)) invalid({ departmentIds: 'Departments are required' });
-  const own = new Set(ctx.session?.memberships.find((m) => m.hospitalId === hospitalId)?.headOfDepartmentIds ?? []);
-  const requested = new Set(body.departmentIds);
-  for (const id of requested) {
-    if (!own.has(id) && !desk.departmentIds.includes(id)) fail(403, 'FORBIDDEN', 'You can only link departments you head');
-  }
-  const kept = desk.departmentIds.filter((d) => !own.has(d));
-  const mine = [...own].filter((d) => requested.has(d) && ctx.db.departments.some((x) => x.id === d && x.hospitalId === hospitalId));
-  // keep the existing order of the untouched links, then own links in the order given
-  const ownInOrder = body.departmentIds.filter((d, i, a) => mine.includes(d) && a.indexOf(d) === i);
-  desk.departmentIds = [...kept, ...ownInOrder];
+  if (body.departmentIds.some((d) => !ctx.db.departments.some((x) => x.id === d && x.hospitalId === hospitalId))) invalid({ departmentIds: 'Every department must belong to this hospital' });
+  desk.departmentIds = body.departmentIds.filter((d, i, a) => a.indexOf(d) === i);
   audit(ctx, 'UPDATE', 'ReceptionDesk', desk.id, undefined, { hospitalId });
   return desk;
 }

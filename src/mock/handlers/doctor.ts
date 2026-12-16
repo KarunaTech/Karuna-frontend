@@ -1,4 +1,5 @@
-// Mock handlers: doctor profiles (department heads), per-hospital approval (client admin), assignments and leave.
+// Mock handlers: doctors. The client admin adds and edits doctors, schedules and leave, and approves them for the hospital;
+// department heads only read; the platform admin reads every doctor and may edit profiles.
 import type {
   AddLeaveRequest,
   CreateDoctorProfileRequest,
@@ -46,34 +47,32 @@ function profileOrThrow(db: MockDb, id: string): DoctorProfileDto {
   return p;
 }
 
-/** The caller must head `departmentId` (R8: the hospital comes from the department). */
-function requireHead(ctx: MockCtx, departmentId: string): DepartmentDto {
+/** The caller must be client admin of the department's hospital (R8: the hospital comes from the department). */
+function requireClientAdminOf(ctx: MockCtx, departmentId: string): DepartmentDto {
   const dept = departmentOrThrow(ctx.db, departmentId);
-  requirePositionIn(ctx, dept.hospitalId, 'DEPT_HEAD');
-  const m = ctx.session?.memberships.find((x) => x.hospitalId === dept.hospitalId);
-  if (!m?.headOfDepartmentIds.includes(departmentId)) fail(403, 'FORBIDDEN', 'You are not the head of this department');
+  requirePositionIn(ctx, dept.hospitalId, 'CLIENT_ADMIN');
   return dept;
 }
 
-function headDepartmentIds(ctx: MockCtx): string[] {
-  return (ctx.session?.memberships ?? []).flatMap((m) => (m.positions.includes('DEPT_HEAD') ? m.headOfDepartmentIds : []));
+/** Hospitals where the caller is client admin. */
+function adminHospitalIds(ctx: MockCtx): Set<string> {
+  return new Set((ctx.session?.memberships ?? []).filter((m) => m.positions.includes('CLIENT_ADMIN')).map((m) => m.hospitalId));
 }
 
-/** A head may edit a profile that has an assignment in one of their departments (new profiles get one at once). */
-function requireProfileOfHead(ctx: MockCtx, profileId: string): DoctorProfileDto {
+/** A client admin may edit a profile that has an assignment in their hospital. */
+function requireProfileOfClientAdmin(ctx: MockCtx, profileId: string): DoctorProfileDto {
   const profile = profileOrThrow(ctx.db, profileId);
-  const mine = new Set(headDepartmentIds(ctx));
-  if (!ctx.db.assignments.some((a) => a.doctorProfileId === profileId && mine.has(a.departmentId))) {
-    fail(403, 'FORBIDDEN', 'This doctor is not in one of your departments');
-  }
+  const mine = adminHospitalIds(ctx);
+  if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your position may not do this');
+  if (!ctx.db.assignments.some((a) => a.doctorProfileId === profileId && mine.has(a.hospitalId))) fail(403, 'FORBIDDEN', 'This doctor does not work at your hospital');
   return profile;
 }
 
-/** Gets the doctor's approval at the hospital, creating a DRAFT one when there is none yet. */
+/** Gets the doctor's approval at the hospital. A doctor the client admin adds has no approval there yet and is APPROVED at once: the client admin is the approver. */
 function ensureApproval(ctx: MockCtx, profileId: string, hospitalId: string): DoctorApprovalDto {
   const found = approvalAt(ctx.db, profileId, hospitalId);
   if (found) return found;
-  const approval: DoctorApprovalDto = { doctorProfileId: profileId, hospitalId, status: 'DRAFT' };
+  const approval: DoctorApprovalDto = { doctorProfileId: profileId, hospitalId, status: 'APPROVED' };
   ctx.db.doctorApprovals.push(approval);
   return approval;
 }
@@ -104,7 +103,7 @@ function validateProfileBody(body: CreateDoctorProfileRequest | UpdateDoctorProf
 }
 
 function createProfile(ctx: MockCtx, departmentId: string, body: CreateDoctorProfileRequest): DepartmentDoctorDto {
-  const dept = requireHead(ctx, departmentId);
+  const dept = requireClientAdminOf(ctx, departmentId);
   const errors = validateProfileBody(body);
   const license = norm(body?.licenseNumber);
   const duplicate = license !== '' && licenseTaken(ctx.db, license);
@@ -124,7 +123,7 @@ function createProfile(ctx: MockCtx, departmentId: string, body: CreateDoctorPro
 }
 
 function linkExisting(ctx: MockCtx, departmentId: string, body: LinkDoctorRequest): DepartmentDoctorDto {
-  const dept = requireHead(ctx, departmentId);
+  const dept = requireClientAdminOf(ctx, departmentId);
   const profile = profileOrThrow(ctx.db, body?.doctorProfileId);
   if (ctx.db.assignments.some((a) => a.doctorProfileId === profile.id && a.hospitalId === dept.hospitalId && a.departmentId === dept.id)) {
     invalid({ doctorProfileId: 'This doctor is already in the department' });
@@ -157,9 +156,10 @@ function listProfiles(db: MockDb, query: DoctorProfileQuery | undefined) {
   return paginate(rows, query);
 }
 
-/** The platform admin may edit any profile; a head only one with an assignment in their departments. */
+/** The platform admin may edit any profile; a client admin one that works at their hospital. */
 function updateProfile(ctx: MockCtx, profileId: string, body: UpdateDoctorProfileRequest): DoctorProfileDto {
-  const profile = isPlatformAdmin(ctx) ? profileOrThrow(ctx.db, profileId) : requireProfileOfHead(ctx, profileId);
+  const platform = isPlatformAdmin(ctx);
+  const profile = platform ? profileOrThrow(ctx.db, profileId) : requireProfileOfClientAdmin(ctx, profileId);
   const errors = validateProfileBody(body);
   const license = norm(body?.licenseNumber);
   if (license && licenseTaken(ctx.db, license, profile.id)) errors.licenseNumber = 'Another doctor already has this license number';
@@ -176,26 +176,17 @@ function updateProfile(ctx: MockCtx, profileId: string, body: UpdateDoctorProfil
   else delete profile.specialty;
 
   audit(ctx, 'UPDATE', 'DoctorProfile', profile.id, undefined);
-  // The identity every hospital approved has changed: each of them reviews it again.
+  // The identity other hospitals approved has changed: each of them reviews it again. The editing client admin's own
+  // hospital stays approved (they made the change); a platform admin edit sends every hospital back.
   if (identityChanged) {
-    for (const approval of ctx.db.doctorApprovals.filter((a) => a.doctorProfileId === profile.id && a.status === 'APPROVED')) {
+    const own = platform ? new Set<string>() : adminHospitalIds(ctx);
+    for (const approval of ctx.db.doctorApprovals.filter((a) => a.doctorProfileId === profile.id && a.status === 'APPROVED' && !own.has(a.hospitalId))) {
       approval.status = 'PENDING';
       delete approval.reviewNote;
       audit(ctx, 'REAPPROVAL', 'DoctorProfile', profile.id, undefined, { hospitalId: approval.hospitalId });
     }
   }
   return profile;
-}
-
-function submit(ctx: MockCtx, hospitalId: string, profileId: string): DoctorApprovalDto {
-  requireHospital(ctx, hospitalId);
-  profileOrThrow(ctx.db, profileId);
-  requireHeadOfDoctorIn(ctx, hospitalId, profileId);
-  const approval = ensureApproval(ctx, profileId, hospitalId);
-  if (approval.status !== 'DRAFT' && approval.status !== 'REJECTED') invalid({ status: 'Only a draft or rejected doctor can be submitted' });
-  approval.status = 'PENDING';
-  audit(ctx, 'SUBMIT', 'DoctorProfile', profileId, undefined, { hospitalId });
-  return approval;
 }
 
 function review(ctx: MockCtx, hospitalId: string, profileId: string, body: ReviewDoctorRequest): DoctorApprovalDto {
@@ -206,13 +197,13 @@ function review(ctx: MockCtx, hospitalId: string, profileId: string, body: Revie
   const note = norm(body?.note);
   switch (body?.decision) {
     case 'APPROVE':
-      if (approval.status !== 'PENDING' && approval.status !== 'SUSPENDED') invalid({ status: 'Only a pending or suspended doctor can be approved' });
+      if (approval.status === 'APPROVED') invalid({ status: 'This doctor is already approved' });
       approval.status = 'APPROVED';
       delete approval.reviewNote;
       break;
     case 'REJECT':
       if (!note) invalid({ note: 'A note is required when rejecting' });
-      if (approval.status !== 'PENDING') invalid({ status: 'Only a pending doctor can be rejected' });
+      if (approval.status !== 'PENDING' && approval.status !== 'DRAFT') invalid({ status: 'Only a pending or draft doctor can be rejected' });
       approval.status = 'REJECTED';
       approval.reviewNote = note;
       break;
@@ -273,7 +264,7 @@ function validateAssignment(body: UpsertAssignmentRequest | undefined): void {
 
 /** Fee, mode, schedule and active flag; changes go live at once and never touch the profile status. */
 function upsertAssignment(ctx: MockCtx, departmentId: string, profileId: string, body: UpsertAssignmentRequest): DoctorAssignmentDto {
-  const dept = requireHead(ctx, departmentId);
+  const dept = requireClientAdminOf(ctx, departmentId);
   profileOrThrow(ctx.db, profileId);
   let assignment = ctx.db.assignments.find((a) => a.doctorProfileId === profileId && a.departmentId === departmentId);
   if (!assignment) fail(404, 'NOT_FOUND', 'This doctor is not in the department; add or link the doctor first');
@@ -330,12 +321,11 @@ function listLeaves(ctx: MockCtx, profileId: string): DoctorLeaveDto[] {
   return all.filter((l) => mine.has(l.hospitalId));
 }
 
-/** The caller must head a department of `hospitalId` in which the doctor has an assignment. */
-function requireHeadOfDoctorIn(ctx: MockCtx, hospitalId: string, profileId: string): void {
-  requirePositionIn(ctx, hospitalId, 'DEPT_HEAD');
-  const mine = new Set(ctx.session?.memberships.find((m) => m.hospitalId === hospitalId)?.headOfDepartmentIds ?? []);
-  if (!ctx.db.assignments.some((a) => a.doctorProfileId === profileId && a.hospitalId === hospitalId && mine.has(a.departmentId))) {
-    fail(403, 'FORBIDDEN', 'This doctor is not in one of your departments');
+/** The caller must be client admin of `hospitalId`, where the doctor has an assignment. */
+function requireAdminOfDoctorIn(ctx: MockCtx, hospitalId: string, profileId: string): void {
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN');
+  if (!ctx.db.assignments.some((a) => a.doctorProfileId === profileId && a.hospitalId === hospitalId)) {
+    fail(403, 'FORBIDDEN', 'This doctor does not work at your hospital');
   }
 }
 
@@ -343,7 +333,7 @@ function addLeave(ctx: MockCtx, hospitalId: string, profileId: string, body: Add
   requireHospital(ctx, hospitalId);
   if (!ctx.db.hospitals.some((h) => h.id === hospitalId)) fail(404, 'NOT_FOUND', 'Hospital not found');
   profileOrThrow(ctx.db, profileId);
-  requireHeadOfDoctorIn(ctx, hospitalId, profileId);
+  requireAdminOfDoctorIn(ctx, hospitalId, profileId);
   const errors: Record<string, string> = {};
   if (!DATE.test(body?.date ?? '') || Number.isNaN(Date.parse(`${body.date}T00:00:00Z`))) errors.date = 'Enter a date as YYYY-MM-DD';
   else if (ctx.db.leaves.some((l) => l.doctorProfileId === profileId && l.hospitalId === hospitalId && l.date === body.date)) errors.date = 'This day is already marked as leave';
@@ -358,7 +348,7 @@ function addLeave(ctx: MockCtx, hospitalId: string, profileId: string, body: Add
 function removeLeave(ctx: MockCtx, leaveId: string): OkDto {
   const leave = ctx.db.leaves.find((l) => l.id === leaveId);
   if (!leave) fail(404, 'NOT_FOUND', 'Leave not found');
-  requireHeadOfDoctorIn(ctx, leave.hospitalId, leave.doctorProfileId);
+  requireAdminOfDoctorIn(ctx, leave.hospitalId, leave.doctorProfileId);
   ctx.db.leaves = ctx.db.leaves.filter((l) => l.id !== leaveId);
   audit(ctx, 'DELETE', 'DoctorLeave', leave.id, undefined, { hospitalId: leave.hospitalId });
   return { ok: true };
@@ -379,7 +369,6 @@ export const doctorHandlers = {
   'doctor.listProfiles': defineHandler((ctx, req) => listProfiles(ctx.db, req.query as DoctorProfileQuery | undefined)),
   'doctor.overview': defineHandler((ctx, req) => overviewOf(ctx.db, profileOrThrow(ctx.db, req.params.doctorProfileId))),
   'doctor.updateProfile': defineHandler((ctx, req) => updateProfile(ctx, req.params.doctorProfileId, req.body as UpdateDoctorProfileRequest)),
-  'doctor.submit': defineHandler((ctx, req) => submit(ctx, req.params.hospitalId, req.params.doctorProfileId)),
   'doctor.hospitalDoctors': defineHandler((ctx, req) => hospitalDoctors(ctx, req.params.hospitalId, req.query as HospitalDoctorQuery | undefined)),
   'doctor.review': defineHandler((ctx, req) => review(ctx, req.params.hospitalId, req.params.doctorProfileId, req.body as ReviewDoctorRequest)),
   'doctor.listAssignments': defineHandler((ctx, req) => listAssignments(ctx, req.params.doctorProfileId)),

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { api } from '../../api/client';
 import type { AppointmentDto, AppointmentStatus, PaymentMethod } from '../../dto';
 import { loadDb, saveDb } from '../db';
+import { addDaysNpt, nptToday } from '../../lib/time';
 import { errorOf, loginAs, setupMock } from '../testing';
 
 beforeEach(() => {
@@ -91,5 +92,27 @@ describe('platform admin tools', () => {
     await loginAs('platform');
     await loginAs('ktm.admin');
     expect((await errorOf(() => api.admin.resetDemo())).code).toBe('FORBIDDEN');
+  });
+});
+
+describe('department overview', () => {
+  it('the head sees today, the period per day and per doctor; other heads and hospitals cannot', async () => {
+    await loginAs('ktm.head.cardio');
+    const cardio = 'dep-ktm-cardio';
+    const to = nptToday(new Date('2026-12-06T04:00:00.000Z'));
+    const from = addDaysNpt(to, -29);
+    const o = await api.admin.departmentOverview({ departmentId: cardio }, { from, to });
+    expect(o.byDay).toHaveLength(30);
+    expect(o.byDay[0].date).toBe(from);
+    expect(o.period.total).toBe(o.byDay.reduce((n, d) => n + d.counts.total, 0));
+    expect(o.byDoctor.map((d) => d.doctorProfileId).sort()).toEqual(['dp-karki', 'dp-shrestha']);
+    expect(o.period.completed).toBeGreaterThan(0); // seeded past visits
+    expect(o.revenuePaisa).toBeGreaterThan(0);
+    expect((await errorOf(() => api.admin.departmentOverview({ departmentId: 'dep-ktm-peds' }, { from, to }))).code).toBe('FORBIDDEN');
+    expect((await errorOf(() => api.admin.departmentOverview({ departmentId: cardio }, { from: to, to: from }))).code).toBe('VALIDATION');
+    await loginAs('ktm.admin');
+    expect((await api.admin.departmentOverview({ departmentId: cardio }, { from, to })).period.total).toBe(o.period.total);
+    await loginAs('ltp.admin');
+    expect((await errorOf(() => api.admin.departmentOverview({ departmentId: cardio }, { from, to }))).code).toBe('TENANT_FORBIDDEN');
   });
 });

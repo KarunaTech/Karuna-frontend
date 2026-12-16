@@ -136,7 +136,7 @@ export interface ReceptionDeskDto {
   departmentIds: string[];
 }
 
-/** Creates a reception desk with no department links; department heads link their departments afterwards. */
+/** Creates a reception desk with no department links; the client admin links departments afterwards. */
 export interface CreateDeskRequest {
   /** Desk name. */
   name: string;
@@ -148,7 +148,7 @@ export interface UpdateDeskRequest {
   name: string;
 }
 
-/** Sets the departments a desk serves (department head only). The head may add or remove only departments they head; links to other departments are left unchanged. */
+/** Sets the departments a desk serves (client admin). Replaces the full list. */
 export interface SetDeskDepartmentsRequest {
   /** Full list of department ids served by the desk after the change. */
   departmentIds: string[];

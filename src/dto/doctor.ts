@@ -199,7 +199,7 @@ export interface DoctorLeaveDto {
   id: string;
   /** Doctor profile id. */
   doctorProfileId: string;
-  /** Hospital the leave applies to (the head's hospital). */
+  /** Hospital the leave applies to (where the client admin added it). */
   hospitalId: string;
   /** Nepal local date of the leave. */
   date: IsoDate;

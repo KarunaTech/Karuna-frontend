@@ -1,4 +1,4 @@
-/* Add a doctor to a department: look the license number up first; link an approved profile, or create a new draft profile. */
+/* Client admin adds a doctor to a department: look the license number up first; link the existing profile, or create a new one. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '@/api';

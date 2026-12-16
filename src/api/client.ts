@@ -4,6 +4,7 @@ import { ENDPOINTS } from './endpoints';
 import { httpTransport } from './http';
 import type { Transport } from './transport';
 import type {
+  DepartmentOverviewDto,
   PageResponse,
   AddLeaveRequest,
   AdjustStockRequest,
@@ -165,7 +166,6 @@ export interface ApiMap {
     listProfiles(query?: DoctorProfileQuery): Promise<PageResponse<DoctorOverviewDto>>;
     overview(params: { doctorProfileId: string }): Promise<DoctorOverviewDto>;
     updateProfile(params: { doctorProfileId: string }, body: UpdateDoctorProfileRequest): Promise<DoctorProfileDto>;
-    submit(params: { hospitalId: string; doctorProfileId: string }): Promise<DoctorApprovalDto>;
     hospitalDoctors(params: { hospitalId: string }, query?: HospitalDoctorQuery): Promise<HospitalDoctorDto[]>;
     review(params: { hospitalId: string; doctorProfileId: string }, body: ReviewDoctorRequest): Promise<DoctorApprovalDto>;
     listAssignments(params: { doctorProfileId: string }): Promise<DoctorAssignmentDto[]>;
@@ -236,6 +236,7 @@ export interface ApiMap {
     platformAuditLog(query?: PlatformAuditQuery): Promise<PageResponse<AuditLogDto>>;
     notifications(query?: NotificationQuery): Promise<PageResponse<NotificationDto>>;
     report(params: { hospitalId: string }, query?: ReportQuery): Promise<ReportDto>;
+    departmentOverview(params: { departmentId: string }, query?: ReportQuery): Promise<DepartmentOverviewDto>;
     resetDemo(): Promise<OkDto>;
   };
   patients: {
