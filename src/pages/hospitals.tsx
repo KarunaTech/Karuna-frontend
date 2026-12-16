@@ -122,7 +122,7 @@ export default function HospitalsPage() {
               <article className="hosp-tile" key={x.h.id} style={{ '--i': i } as CSSVars}>
                 <div className="ht-head">
                   <div className="card-icon"><Icon name="building" /></div>
-                  <div><h3><Link href={`/hospitals/${x.h.id}`}>{x.h.name}</Link></h3><span className="ht-city"><Icon name="pin" />{x.h.address.city}</span></div>
+                  <div><h3><Link href={`/hospitals/${x.h.id}`}>{x.h.name}</Link></h3><span className="ht-city"><Icon name="pin" />{x.h.address.city} · {t(`hospitalType.${x.h.type}`)}</span></div>
                   <span className={`ht-open ${x.openToday ? '' : 'closed'}`}>{x.openToday ? t('hospital.openToday') : t('hospital.closedToday')}</span>
                 </div>
                 <p className="icon-line small muted"><Icon name="pin" /><span>{formatAddress(x.h.address)}</span></p>

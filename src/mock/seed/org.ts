@@ -1,5 +1,5 @@
 // Seed: hospitals, departments, reception desks and the non-doctor staff (all in Nepal).
-import type { AddressDto, DepartmentDto, HospitalDto, ReceptionDeskDto } from '../../dto';
+import type { AddressDto, DepartmentDto, HospitalDto, HospitalType, ReceptionDeskDto } from '../../dto';
 import type { MockMembership, MockUser } from '../db';
 
 export const DEMO_PASSWORD = 'demo123';
@@ -22,6 +22,7 @@ export interface DemoAccount {
 interface OrgSpec {
   code: string;
   name: string;
+  type: HospitalType;
   state: string;
   city: string;
   street: string;
@@ -40,6 +41,7 @@ const ORGS: OrgSpec[] = [
   {
     code: 'KTM',
     name: 'Bagmati Valley Hospital',
+    type: 'GENERAL',
     state: 'Bagmati Province',
     city: 'Kathmandu',
     street: 'Maharajgunj Road, Ward 3',
@@ -65,6 +67,7 @@ const ORGS: OrgSpec[] = [
   {
     code: 'LTP',
     name: 'Patan Community Hospital',
+    type: 'POLYCLINIC',
     state: 'Bagmati Province',
     city: 'Lalitpur',
     street: 'Lagankhel, Ward 5',
@@ -89,6 +92,7 @@ const ORGS: OrgSpec[] = [
   {
     code: 'PKR',
     name: 'Fewa Lake Medical Centre',
+    type: 'SPECIALTY',
     state: 'Gandaki Province',
     city: 'Pokhara',
     street: 'Lakeside Road, Ward 6',
@@ -154,6 +158,7 @@ export function buildOrg(): Org {
       id: hid,
       code: o.code,
       name: o.name,
+      type: o.type,
       address: { country: 'Nepal', state: o.state, city: o.city, street: o.street },
       phone: o.phone,
       primaryContact: { name: o.admin, phone: o.phone, email: emailOf(`${o.code.toLowerCase()}.admin`) },

@@ -70,6 +70,8 @@ export const ENDPOINT_LIST = [
   // ---- hospital ----
   { id: 'hospital.create', method: 'POST', path: '/hospitals', request: 'CreateHospitalRequest', response: 'CreateHospitalResultDto', positions: [PA],
     summary: 'Creates a hospital and its first CLIENT_ADMIN user.' },
+  { id: 'hospital.update', method: 'PUT', path: '/hospitals/{hospitalId}', request: 'UpdateHospitalRequest', response: 'HospitalDto', positions: [PA],
+    summary: 'Platform admin edits a hospital: name, type, address, phone, contacts and active flag (the code is fixed).' },
   { id: 'hospital.list', method: 'GET', path: '/hospitals', response: 'HospitalDto[]', positions: [PA],
     summary: 'Lists all hospitals, active or not.' },
   { id: 'hospital.get', method: 'GET', path: '/hospitals/{hospitalId}', response: 'HospitalDto', positions: [PA, ...STAFF],

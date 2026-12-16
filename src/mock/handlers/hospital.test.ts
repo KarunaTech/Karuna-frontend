@@ -7,6 +7,7 @@ import { visibleDepartmentIds } from './hospital';
 const NEW_HOSPITAL = {
   code: 'BRT',
   name: 'Biratnagar Hospital',
+  type: 'GENERAL' as const,
   address: { country: 'Nepal', state: 'Koshi Province', city: 'Biratnagar', street: 'Main Road, Ward 7' },
   phone: '021-123456',
   primaryContact: { name: 'Gita Rai', phone: '9852000001', email: 'gita@brt.test' },
@@ -331,5 +332,35 @@ describe('addresses, contacts and email', () => {
     expect(Object.keys(half.fieldErrors ?? {})).toEqual(['address.street']);
     const full = await api.patients.create({ hospitalId: h }, { name: 'Full Address', phone: '9800000103', address: ADDR });
     expect(full.address).toEqual(ADDR);
+  });
+});
+
+describe('hospital type and platform edits', () => {
+  it('a new hospital needs a known type', async () => {
+    await loginAs('platform');
+    const e = await errorOf(() => api.hospital.create({ ...NEW_HOSPITAL, type: 'CASINO' as never }));
+    expect(Object.keys(e.fieldErrors ?? {})).toEqual(['type']);
+    expect((await api.hospital.create({ ...NEW_HOSPITAL, type: 'NURSING_HOME' })).hospital.type).toBe('NURSING_HOME');
+  });
+
+  it('the platform admin edits name, type, address, contacts and active; the code stays; others are refused', async () => {
+    await loginAs('platform');
+    const h = await api.hospital.get({ hospitalId: hid('KTM') });
+    const body = {
+      name: 'Bagmati Valley Teaching Hospital',
+      type: 'SUPER_SPECIALTY' as const,
+      address: { ...h.address, street: 'Ring Road, Ward 4' },
+      phone: '01-4400000',
+      primaryContact: { name: 'New Person', phone: '9800000009', email: 'new.person@ktm.test' },
+      active: false,
+    };
+    const u = await api.hospital.update({ hospitalId: h.id }, body);
+    expect(u).toMatchObject({ code: 'KTM', name: body.name, type: 'SUPER_SPECIALTY', phone: '01-4400000', active: false, address: { street: 'Ring Road, Ward 4' } });
+    expect(u.secondaryContact).toBeUndefined(); // omitted = removed
+    expect((await errorOf(() => api.hospital.update({ hospitalId: h.id }, { ...body, address: { ...body.address, state: '' } }))).fieldErrors).toHaveProperty(['address.state']);
+    expect((await errorOf(() => api.hospital.update({ hospitalId: 'hos-nope' }, body))).code).toBe('NOT_FOUND');
+    expect(loadDb().auditLogs.some((a) => a.entity === 'Hospital' && a.action === 'UPDATE' && a.entityId === h.id)).toBe(true);
+    await loginAs('ltp.admin');
+    expect((await errorOf(() => api.hospital.update({ hospitalId: hid('LTP') }, body))).code).toBe('FORBIDDEN');
   });
 });

@@ -26,6 +26,7 @@ export default function HospitalPage() {
   return (
     <section className="container narrow-top">
       <div className="section-head"><div><Link className="btn btn-ghost btn-sm" href="/hospitals">← {t('nav.hospitals')}</Link><h2>{h.name}</h2>
+        <span className="badge b-outline" data-hospital-type>{t(`hospitalType.${h.type}`)}</span>
         <p className="icon-line muted"><Icon name="pin" />{formatAddress(h.address)}</p>
         <p className="icon-line muted"><Icon name="phone" />{h.phone}</p></div>
         <button type="button" className="btn btn-primary" onClick={() => startBooking({ hospital: h.id, step: 2 })}>{t('hospital.bookHere')}</button></div>

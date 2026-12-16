@@ -1,5 +1,8 @@
 // Mock handlers: hospital setup (platform admin), departments, desks and staff (client admin), desk links (department head).
+import { HOSPITAL_TYPES } from '../../dto';
 import type {
+  HospitalType,
+  UpdateHospitalRequest,
   AppointHeadRequest,
   AssignDesksRequest,
   CreateDeskRequest,
@@ -100,15 +103,23 @@ function emailTaken(db: MockDb, email: string, exceptUserId?: string): boolean {
   return db.users.some((u) => u.kind === 'STAFF' && u.id !== exceptUserId && u.email?.toLowerCase() === email);
 }
 
+/** Checks the details shared by create and update: name, type, address, phone and contacts. */
+function checkDetails(body: UpdateHospitalRequest | CreateHospitalRequest | undefined, errors: Record<string, string>) {
+  for (const f of ['name', 'phone'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
+  if (!HOSPITAL_TYPES.includes(body?.type as HospitalType)) errors.type = 'Choose the type of hospital';
+  const address = checkAddress(body?.address, 'address', errors);
+  const primaryContact = checkContact(body?.primaryContact, 'primaryContact', errors);
+  const secondaryContact = isBlank(body?.secondaryContact) ? undefined : checkContact(body?.secondaryContact, 'secondaryContact', errors);
+  return { name: body?.name?.trim() ?? '', type: body?.type as HospitalType, phone: body?.phone?.trim() ?? '', address, primaryContact, secondaryContact };
+}
+
 function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResultDto {
   const errors: Record<string, string> = {};
   const code = body?.code?.trim().toUpperCase() ?? '';
   if (!code) errors.code = 'Code is required';
   else if (ctx.db.hospitals.some((h) => h.code.toUpperCase() === code)) errors.code = 'This hospital code is already used';
-  for (const f of ['name', 'phone', 'adminName'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
-  const address = checkAddress(body?.address, 'address', errors);
-  const primaryContact = checkContact(body?.primaryContact, 'primaryContact', errors);
-  const secondaryContact = isBlank(body?.secondaryContact) ? undefined : checkContact(body?.secondaryContact, 'secondaryContact', errors);
+  const { name, type, phone, address, primaryContact, secondaryContact } = checkDetails(body, errors);
+  if (!body?.adminName?.trim()) errors.adminName = 'This field is required';
   const adminEmail = checkEmail(body?.adminEmail, 'adminEmail', errors);
   if (!errors.adminEmail && emailTaken(ctx.db, adminEmail)) errors.adminEmail = 'This email is already used';
   const settings = { ...DEFAULT_SETTINGS, ...(body?.settings ?? {}) };
@@ -124,9 +135,10 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
   const hospital: HospitalDto = {
     id: `hos-${code.toLowerCase()}`,
     code,
-    name: body.name.trim(),
+    name,
+    type,
     address,
-    phone: body.phone.trim(),
+    phone,
     primaryContact,
     active: true,
     settings,
@@ -140,6 +152,19 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
   ctx.db.memberships.push(membership);
   audit(ctx, 'CREATE', 'Hospital', hospital.id, undefined, { hospitalId: hospital.id });
   return { hospital, admin: toStaffDto(membership, user), initialPassword };
+}
+
+function update(ctx: MockCtx, hospitalId: string, body: UpdateHospitalRequest): HospitalDto {
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  const errors: Record<string, string> = {};
+  const d = checkDetails(body, errors);
+  if (typeof body?.active !== 'boolean') errors.active = 'Active is required';
+  if (Object.keys(errors).length > 0) invalid(errors);
+  Object.assign(h, { name: d.name, type: d.type, phone: d.phone, address: d.address, primaryContact: d.primaryContact, active: body.active });
+  if (d.secondaryContact) h.secondaryContact = d.secondaryContact;
+  else delete h.secondaryContact;
+  audit(ctx, 'UPDATE', 'Hospital', h.id, undefined, { hospitalId });
+  return h;
 }
 
 function updateSettings(ctx: MockCtx, hospitalId: string, body: UpdateHospitalSettingsRequest): HospitalDto {
@@ -344,6 +369,7 @@ function assignDesks(ctx: MockCtx, hospitalId: string, userId: string, body: Ass
 
 export const hospitalHandlers = {
   'hospital.create': defineHandler((ctx, req) => create(ctx, req.body as CreateHospitalRequest)),
+  'hospital.update': defineHandler((ctx, req) => update(ctx, req.params.hospitalId, req.body as UpdateHospitalRequest)),
   'hospital.list': defineHandler((ctx) => ctx.db.hospitals),
   'hospital.get': defineHandler((ctx, req) => {
     requireHospital(ctx, req.params.hospitalId);

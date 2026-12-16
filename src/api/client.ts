@@ -104,6 +104,7 @@ import type {
   StockMovementDto,
   UpdateDeskRequest,
   UpdateDoctorProfileRequest,
+  UpdateHospitalRequest,
   UpdateHospitalSettingsRequest,
   UpdatePatientRequest,
   UpdateStaffRequest,
@@ -136,6 +137,7 @@ export interface ApiMap {
   };
   hospital: {
     create(body: CreateHospitalRequest): Promise<CreateHospitalResultDto>;
+    update(params: { hospitalId: string }, body: UpdateHospitalRequest): Promise<HospitalDto>;
     list(): Promise<HospitalDto[]>;
     get(params: { hospitalId: string }): Promise<HospitalDto>;
     updateSettings(params: { hospitalId: string }, body: UpdateHospitalSettingsRequest): Promise<HospitalDto>;

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isMockMode } from '@/api';
 import AdminPage from '@/components/admin/AdminPage';
 import ConfirmAction from '@/components/admin/ConfirmAction';
-import CreateHospitalDialog from '@/components/admin/CreateHospitalDialog';
+import HospitalDialog from '@/components/admin/HospitalDialog';
 import ErrorText from '@/components/ErrorText';
 import { useModal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
@@ -31,7 +31,7 @@ export default function PlatformHospitals() {
         <div className="stat"><b>{hospitals.filter((h) => h.active).length}</b><span>{t('platform.stat.active')}</span></div>
       </div>
       <div className="toolbar">
-        <button className="btn btn-primary" id="new-hospital" onClick={() => modal.open((close) => <CreateHospitalDialog onClose={close} />)}>{t('platform.newHospital')}</button>
+        <button className="btn btn-primary" id="new-hospital" onClick={() => modal.open((close) => <HospitalDialog onClose={close} />)}>{t('platform.newHospital')}</button>
         {isMockMode() && (
           <button className="btn btn-ghost" id="reset-demo-admin" onClick={() => modal.open((close) => (
             <ConfirmAction title={t('platform.resetTitle')} message={t('platform.resetMessage')} confirmLabel={t('platform.reset')} confirmId="reset-confirm" onConfirm={() => reset.mutateAsync()} onClose={close} />
@@ -43,14 +43,15 @@ export default function PlatformHospitals() {
         <div className="table-wrap">
           <table className="table" id="hospitals-table">
             <thead><tr>
-              <th>{t('platform.f.code')}</th><th>{t('platform.f.name')}</th><th>{t('platform.f.address')}</th><th>{t('platform.f.phone')}</th><th>{t('platform.f.contacts')}</th>
-              <th>{t('platform.f.policy')}</th><th>{t('consents.status')}</th>
+              <th>{t('platform.f.code')}</th><th>{t('platform.f.name')}</th><th>{t('platform.f.type')}</th><th>{t('platform.f.address')}</th><th>{t('platform.f.phone')}</th><th>{t('platform.f.contacts')}</th>
+              <th>{t('platform.f.policy')}</th><th>{t('consents.status')}</th><th />
             </tr></thead>
             <tbody>
               {hospitals.map((h) => (
                 <tr key={h.id} data-hospital={h.id}>
                   <td><b>{h.code}</b></td>
                   <td>{h.name}</td>
+                  <td>{t(`hospitalType.${h.type}`)}</td>
                   <td>{formatAddress(h.address)}</td>
                   <td>{h.phone}</td>
                   <td data-contacts>
@@ -60,9 +61,10 @@ export default function PlatformHospitals() {
                   </td>
                   <td>{t('platform.policyValue', { percent: h.settings.refundPercent, hours: h.settings.cancelBeforeHours })}</td>
                   <td><span className={`badge ${h.active ? 'b-green' : 'b-gray'}`}>{h.active ? t('common.active') : t('common.inactive')}</span></td>
+                  <td className="right"><button className="btn btn-ghost btn-sm" data-edit-hospital onClick={() => modal.open((close) => <HospitalDialog hospital={h} onClose={close} />)}>{t('platform.edit')}</button></td>
                 </tr>
               ))}
-              {list.isSuccess && hospitals.length === 0 && <tr><td colSpan={7} className="muted">{t('platform.noHospitals')}</td></tr>}
+              {list.isSuccess && hospitals.length === 0 && <tr><td colSpan={9} className="muted">{t('platform.noHospitals')}</td></tr>}
             </tbody>
           </table>
         </div>

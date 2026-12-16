@@ -1,5 +1,11 @@
 import type { AddressDto, ContactPersonDto, Position } from './common';
 
+/** Kind of facility, by service level. */
+export type HospitalType = 'GENERAL' | 'SPECIALTY' | 'SUPER_SPECIALTY' | 'CLINIC' | 'POLYCLINIC' | 'NURSING_HOME';
+
+/** Every hospital type, in display order. */
+export const HOSPITAL_TYPES: readonly HospitalType[] = ['GENERAL', 'SPECIALTY', 'SUPER_SPECIALTY', 'CLINIC', 'POLYCLINIC', 'NURSING_HOME'];
+
 /** A hospital (tenant). */
 export interface HospitalDto {
   /** Hospital id. */
@@ -8,6 +14,8 @@ export interface HospitalDto {
   code: string;
   /** Hospital name. */
   name: string;
+  /** Kind of facility. */
+  type: HospitalType;
   /** Full address; `address.city` is what patients filter by. */
   address: AddressDto;
   /** Main phone. */
@@ -38,6 +46,8 @@ export interface CreateHospitalRequest {
   code: string;
   /** Hospital name. */
   name: string;
+  /** Kind of facility. */
+  type: HospitalType;
   /** Full address; every part is required. */
   address: AddressDto;
   /** Main phone. */
@@ -52,6 +62,24 @@ export interface CreateHospitalRequest {
   adminName: string;
   /** Email of the client admin user to create; it is their login and must not be used yet. */
   adminEmail: string;
+}
+
+/** Platform admin edits a hospital's details. The code cannot change. Omitting `secondaryContact` removes it. */
+export interface UpdateHospitalRequest {
+  /** Hospital name. */
+  name: string;
+  /** Kind of facility. */
+  type: HospitalType;
+  /** Full address; every part is required. */
+  address: AddressDto;
+  /** Main phone. */
+  phone: string;
+  /** Main administrative contact person (name, phone and email required). */
+  primaryContact: ContactPersonDto;
+  /** Second administrative contact person; when given, name, phone and email are required. */
+  secondaryContact?: ContactPersonDto;
+  /** Inactive hospitals are hidden from patients and cannot take bookings. */
+  active: boolean;
 }
 
 /** Result of creating a hospital. */

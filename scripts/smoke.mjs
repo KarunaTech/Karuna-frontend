@@ -207,12 +207,16 @@ try {
   await hf('code', 'BRT');
   await hf('name', 'Biratnagar Smoke Hospital');
   await hf('phone', '021-123456');
+  await page.selectOption('#hospital-form select[name=type]', 'GENERAL');
   await hf('address.state', 'Koshi Province');
   await hf('address.city', 'Biratnagar');
   await hf('address.street', 'Main Road, Ward 7');
   await hf('primaryContact.name', 'Gita Rai');
   await hf('primaryContact.phone', '9852000001');
   await hf('primaryContact.email', 'gita@brt.test');
+  // The secondary contact fields appear only after "Add secondary contact".
+  if (await page.locator('#hospital-form input[name="secondaryContact.name"]').count()) throw new Error('secondary contact should start hidden');
+  await page.click('#add-secondary');
   await hf('secondaryContact.name', 'Hari Rai');
   await hf('secondaryContact.phone', '9852000002');
   await hf('secondaryContact.email', 'hari@brt.test');
@@ -226,7 +230,16 @@ try {
   const brt = page.locator('[data-hospital="hos-brt"]');
   for (const need of ['Main Road, Ward 7, Biratnagar, Koshi Province, Nepal', 'Gita Rai', 'Hari Rai', 'hari@brt.test']) await brt.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
   await shots(page, 'platform-new-hospital');
-  console.log('ok: platform creates a hospital with full address, two contacts and the admin email');
+  // The platform admin edits the hospital: new type and name, secondary contact removed.
+  await brt.locator('[data-edit-hospital]').click();
+  await page.fill('#hospital-form input[name=name]', 'Biratnagar Smoke Clinic');
+  await page.selectOption('#hospital-form select[name=type]', 'CLINIC');
+  await page.click('#remove-secondary');
+  await page.click('#hospital-create');
+  await brt.getByText('Biratnagar Smoke Clinic').waitFor({ timeout: 15000 });
+  await brt.getByText(en['hospitalType.CLINIC']).waitFor({ timeout: 15000 });
+  if (await brt.getByText('Hari Rai').count()) throw new Error('removed secondary contact still shown');
+  console.log('ok: platform creates a hospital (type, full address, two contacts, admin email) and edits it');
   await page.click('#logout');
   await staffLogin(page, 'pkr.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
