@@ -61,7 +61,7 @@ export default function HospitalReports() {
         <div id="report-result">
           <div className="stats">
             <div className="stat"><b>{r.appointmentsByDepartment.reduce((n, x) => n + x.count, 0)}</b><span>{t('reports.appointments')}</span></div>
-            <div className="stat"><b>{formatNpr(total)}</b><span>{t('reports.revenue')}</span></div>
+            <div className="stat"><b className="money">{formatNpr(total)}</b><span>{t('reports.revenue')}</span></div>
             <div className="stat"><b>{t('reports.percent', { n: Math.round(r.noShowRate * 1000) / 10 })}</b><span>{t('reports.noShow')}</span></div>
           </div>
           <div className="grid-2">

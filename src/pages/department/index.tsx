@@ -101,7 +101,7 @@ function Overview({ department }: { department: DepartmentDto }) {
             <div className="stat"><b>{o.period.completed}</b><span>{t('overview.kpi.completed')}</span></div>
             <div className="stat"><b>{t('reports.percent', { n: Math.round(o.noShowRate * 1000) / 10 })}</b><span>{t('reports.noShow')}</span></div>
             <div className="stat"><b>{o.period.cancelled}</b><span>{t('overview.kpi.cancelled')}</span></div>
-            <div className="stat"><b data-kpi="period-revenue">{formatNpr(o.revenuePaisa)}</b><span>{t('overview.kpi.revenue')}</span></div>
+            <div className="stat"><b className="money" data-kpi="period-revenue">{formatNpr(o.revenuePaisa)}</b><span>{t('overview.kpi.revenue')}</span></div>
             <div className="stat"><b>{o.byDoctor.length}</b><span>{t('overview.kpi.doctors')}</span></div>
           </div>
 

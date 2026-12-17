@@ -10,6 +10,8 @@ export interface AuditLogDto {
   at: IsoInstant;
   /** Acting user (empty for refused anonymous logins). */
   userId: string;
+  /** Acting user's name, resolved when the log is read. */
+  userName?: string;
   /** Hospital context. */
   hospitalId?: string;
   /** Action, e.g. `READ`, `CREATE`, `UPDATE`, `LOGIN_REFUSED`. */
@@ -20,6 +22,8 @@ export interface AuditLogDto {
   entityId: string;
   /** Patient whose data was touched. */
   patientId?: string;
+  /** That patient's name, resolved when the log is read. */
+  patientName?: string;
   /** Device used. */
   deviceId?: string;
 }

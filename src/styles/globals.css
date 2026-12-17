@@ -475,6 +475,7 @@ textarea.input { resize: vertical; }
 .stat:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
 .stat b { display: block; font-family: var(--serif); font-size: 2rem; font-weight: 400; line-height: 1.1; color: var(--navy); }
 .stat span { font-size: .8rem; color: var(--muted); }
+.stat b.money { font-size: 1.35rem; line-height: 1.5; white-space: nowrap; }
 .stat span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-right: 6px; vertical-align: 1px; }
 .s-amber { --dot: #f59e0b; }
 .s-purple { --dot: var(--cyan); }

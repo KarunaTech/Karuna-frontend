@@ -116,3 +116,18 @@ describe('department overview', () => {
     expect((await errorOf(() => api.admin.departmentOverview({ departmentId: cardio }, { from, to }))).code).toBe('TENANT_FORBIDDEN');
   });
 });
+
+describe('audit log names', () => {
+  it('rows carry the acting user\'s and the patient\'s names', async () => {
+    await loginAs('ktm.admin');
+    const page = await api.admin.auditLog({ hospitalId: 'hos-ktm' }, { size: 100 });
+    const login = page.items.find((r) => r.action === 'LOGIN');
+    expect(login?.userName).toBe('Ramesh Pradhan');
+    const db = loadDb();
+    db.auditLogs.push({ id: 'aud-x', at: new Date('2026-12-06T03:00:00.000Z').toISOString(), userId: 'usr-ktm-desk1', hospitalId: 'hos-ktm', action: 'READ', entity: 'Patient', entityId: 'pt-1', patientId: 'pt-1' });
+    saveDb(db);
+    const row = (await api.admin.auditLog({ hospitalId: 'hos-ktm' }, { size: 100 })).items.find((r) => r.id === 'aud-x')!;
+    expect(row).toMatchObject({ userName: 'Mina Rijal', patientName: 'Ramesh Koirala' });
+    expect(loadDb().auditLogs.find((r) => r.id === 'aud-x')!.userName).toBeUndefined(); // names are not stored
+  });
+});

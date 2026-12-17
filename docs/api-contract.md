@@ -1675,11 +1675,13 @@ One audited read or write.
 | `id` | string | required | Entry id. |
 | `at` | [IsoInstant](#isoinstant) | required | When (UTC instant). |
 | `userId` | string | required | Acting user (empty for refused anonymous logins). |
+| `userName` | string | optional | Acting user's name, resolved when the log is read. |
 | `hospitalId` | string | optional | Hospital context. |
 | `action` | string | required | Action, e.g. `READ`, `CREATE`, `UPDATE`, `LOGIN_REFUSED`. |
 | `entity` | string | required | Entity type, e.g. `Visit`. |
 | `entityId` | string | required | Entity id. |
 | `patientId` | string | optional | Patient whose data was touched. |
+| `patientName` | string | optional | That patient's name, resolved when the log is read. |
 | `deviceId` | string | optional | Device used. |
 
 #### AuditQuery

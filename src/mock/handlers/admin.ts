@@ -8,6 +8,7 @@ import type {
   DepartmentOverviewDto,
   NotificationQuery,
   OkDto,
+  PageResponse,
   PaymentMethod,
   PlatformAuditQuery,
   ReportCountDto,
@@ -19,6 +20,7 @@ import { addDaysNpt, nptDate, nptToday } from '../../lib/time';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
+import type { MockDb } from '../db';
 import { getDeviceId } from '../db';
 import { paginate } from '../paging';
 import { buildSeed } from '../seed';
@@ -27,6 +29,22 @@ const METHODS: PaymentMethod[] = ['ESEWA', 'KHALTI', 'FONEPAY', 'CASH'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type LogFilter = Omit<PlatformAuditQuery, 'page' | 'size'>;
+
+/** Adds the user and patient names to one page of log rows (only the page, so large logs stay cheap). */
+function withNames(db: MockDb, page: PageResponse<AuditLogDto>): PageResponse<AuditLogDto> {
+  const name = (id: string | undefined) => (id ? db.users.find((u) => u.id === id)?.name : undefined);
+  return {
+    ...page,
+    items: page.items.map((r) => {
+      const row = { ...r };
+      const user = name(r.userId);
+      const patient = r.patientId ? db.patients.find((p) => p.id === r.patientId)?.name : undefined;
+      if (user) row.userName = user;
+      if (patient) row.patientName = patient;
+      return row;
+    }),
+  };
+}
 
 function filterLogs(rows: AuditLogDto[], q: LogFilter | undefined): AuditLogDto[] {
   return rows
@@ -171,11 +189,11 @@ export const adminHandlers = {
     const hospitalId = req.params.hospitalId;
     requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
     const q = req.query as AuditQuery | undefined;
-    return paginate(filterLogs(ctx.db.auditLogs.filter((r) => r.hospitalId === hospitalId), q), q);
+    return withNames(ctx.db, paginate(filterLogs(ctx.db.auditLogs.filter((r) => r.hospitalId === hospitalId), q), q));
   }),
   'admin.platformAuditLog': defineHandler((ctx, req) => {
     const q = req.query as PlatformAuditQuery | undefined;
-    return paginate(filterLogs(ctx.db.auditLogs, q), q);
+    return withNames(ctx.db, paginate(filterLogs(ctx.db.auditLogs, q), q));
   }),
   'admin.notifications': defineHandler((ctx, req) => {
     const q = req.query as NotificationQuery | undefined;

@@ -14,11 +14,11 @@ export default function AuditTable({ rows, hospitalName }: { rows: AuditLogDto[]
           {rows.map((r) => (
             <tr key={r.id}>
               <td>{when(r.at)}</td>
-              <td>{r.userId || '—'}</td>
+              <td>{r.userName ?? (r.userId || '—')}{r.userName && <><br /><small className="muted">{r.userId}</small></>}</td>
               {hospitalName && <td>{r.hospitalId ? hospitalName(r.hospitalId) : '—'}</td>}
               <td><span className="badge b-outline">{r.action}</span></td>
               <td>{r.entity} <small className="muted">{r.entityId}</small></td>
-              <td>{r.patientId ?? '—'}</td>
+              <td>{r.patientName ?? r.patientId ?? '—'}</td>
               <td>{r.deviceId ? <code>{r.deviceId}</code> : '—'}</td>
             </tr>
           ))}
