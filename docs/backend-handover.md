@@ -25,6 +25,7 @@ Build-time variables (`NEXT_PUBLIC_*` is inlined into the bundle: rebuild after 
 |---|---|---|
 | `NEXT_PUBLIC_API_MODE` | `mock` (default) or `http` | `http` sends every call with `fetch` to the backend. |
 | `NEXT_PUBLIC_API_URL` | e.g. `https://api.karuna.example` (default `http://localhost:8080`) | Base URL **without** `/api/v1`. Requests go to `{NEXT_PUBLIC_API_URL}/api/v1{path}`. |
+| `GITHUB_PAGES` | `true` only in the GitHub Pages workflow | Static export (`output: 'export'`) under the repo path (`PAGES_BASE_PATH`, default `/Karuna-frontend`), trailing slashes on. Pages addresses with an id are answered by the 404 page, which opens the right page. Workflow: `.github/workflows/pages.yml`. |
 
 Code: `src/api/client.ts` (transport choice), `src/api/http.ts` (URL, headers, error mapping).
 
