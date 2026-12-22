@@ -27,6 +27,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # The admin.<domain> split needs a server. Left in, it makes every link ask for _next/data files that a static site
+      # does not have, which breaks the pages with an id in their address.
+      - name: Leave out the proxy (static hosting has no server)
+        run: rm src/proxy.ts
       - name: Build the static site
         run: npm run build
         env:

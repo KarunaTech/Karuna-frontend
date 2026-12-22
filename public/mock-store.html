@@ -7,7 +7,7 @@
   // both sites see the same bookings, partner requests and staff accounts. It loads this page in a hidden iframe and
   // asks for the two keys below by postMessage. Only pages on a subdomain of this host, on the same port, may ask.
   (function () {
-    var KEYS = ['karun_db_v2', 'karun_device_id'];
+    var KEYS = ['karuna_db_v3', 'karun_device_id'];
     function allowed(origin) {
       try {
         var u = new URL(origin);

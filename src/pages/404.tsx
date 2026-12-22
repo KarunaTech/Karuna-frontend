@@ -5,7 +5,7 @@ import { useEffect } from 'react';
  * Pages whose address holds an id (a doctor, a hospital, a visit). On static hosting such as GitHub Pages there is no file
  * for `/hospitals/hos-ktm`, so the host serves this 404 page; it then opens the right page in the browser.
  */
-const DYNAMIC = [/^\/doctors\/[^/]+\/?$/, /^\/hospitals\/[^/]+\/?$/, /^\/platform\/doctors\/[^/]+\/?$/, /^\/doctor\/patients\/[^/]+\/?$/, /^\/doctor\/visit\/[^/]+\/?$/];
+const DYNAMIC = [/^\/doctors\/[^/]+\/?$/, /^\/hospitals\/[^/]+\/?$/, /^\/platform\/doctors\/[^/]+\/?$/, /^\/platform\/plans\/[^/]+\/?$/, /^\/platform\/hospitals\/[^/]+\/?$/, /^\/platform\/hospitals\/[^/]+\/patients\/[^/]+\/?$/, /^\/doctor\/patients\/[^/]+\/?$/, /^\/doctor\/visit\/[^/]+\/?$/];
 
 /** Unknown addresses fall back to the home page, like the original app. */
 export default function NotFound() {
