@@ -1,5 +1,5 @@
 // In-browser database of the mock backend: one array per entity, persisted as JSON in localStorage
-// (`karun_db_v2`). Node (Vitest) falls back to memory. `withDb` re-reads the store on every call, so two
+// (key `MOCK_DB_KEY`). Node (Vitest) falls back to memory. `withDb` re-reads the store on every call, so two
 // tabs stay consistent; every read hands out a fresh copy, so a failed handler never leaves partial writes.
 import type {
   ContactChannel,
@@ -323,9 +323,23 @@ export function loadDb(): MockDb {
       // corrupt: reseed below
     }
   }
+  dropLegacyDbs();
   const db = buildSeed(mockNow(), getDeviceId());
   saveDb(db);
   return JSON.parse(JSON.stringify(db)) as MockDb;
+}
+
+/** Databases stored under older keys (older data shapes); removed so they do not fill the browser's storage. */
+const LEGACY_DB_KEYS = ['karun_db_v1', 'karun_db_v2'];
+
+function dropLegacyDbs(): void {
+  for (const key of LEGACY_DB_KEYS) {
+    try {
+      storage().removeItem(key);
+    } catch {
+      // nothing to clean
+    }
+  }
 }
 
 export function saveDb(db: MockDb): void {

@@ -30,11 +30,17 @@ async function shots(page, name) {
 function watch(page) {
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
+    // On static hosting (SMOKE_STATIC=1, e.g. the GitHub Pages build) an address with an id is first answered by the
+    // 404 page, which then opens the right page: the browser logs that 404, which is expected there.
+    if (process.env.SMOKE_STATIC && /status of 404/.test(m.text())) return;
     if (m.type() === 'error') problems.push(`console.error: ${m.text()}`);
   });
 }
 
 /** `who` is an email, or a seed handle such as `ktm.admin` (= ktm.admin@karuna.test). */
+// A URL glob such as "any path ending in /reception" that also matches the trailing-slash form of the static GitHub Pages build.
+const at = (glob) => new RegExp(`^${glob.split('**').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}/?(\\?.*)?$`);
+
 async function staffLogin(page, who) {
   await page.goto(`${BASE}/login`);
   await page.fill('input[name=email]', who.includes('@') ? who : `${who}@karuna.test`);
@@ -51,12 +57,12 @@ try {
 
   // 1. Staff login lands on the reception home.
   await staffLogin(page, 'ktm.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   console.log('ok: ktm.desk1 -> /reception');
 
   // 2. Same context (same mock DB), device id lost: the device is no longer registered.
   await page.click('#logout');
-  await page.waitForURL('**/login');
+  await page.waitForURL(at('**/login'));
   await page.evaluate(() => localStorage.removeItem('karun_device_id'));
   await page.reload();
   await staffLogin(page, 'ktm.desk1');
@@ -69,7 +75,7 @@ try {
   await page.click('#otp-request button[type=submit]');
   await page.fill('input[name=otp]', '123456');
   await page.click('#otp-verify button[type=submit]');
-  await page.waitForURL('**/patient', { timeout: 30000 });
+  await page.waitForURL(at('**/patient'), { timeout: 30000 });
   console.log('ok: patient -> /patient');
 
   // 3b. A wrong code gets its own message; a brand new number then completes the profile step and continues.
@@ -85,7 +91,7 @@ try {
   await page.locator('#patient-profile').waitFor({ timeout: 15000 });
   await page.fill('#patient-profile input[name=name]', 'Smoke Newcomer');
   await page.click('#patient-profile button[type=submit]');
-  await page.waitForURL('**/patient/records', { timeout: 30000 });
+  await page.waitForURL(at('**/patient/records'), { timeout: 30000 });
   await page.getByText('Smoke Newcomer').first().waitFor({ timeout: 15000 });
   console.log('ok: new patient completes the profile step and returns to next');
 
@@ -95,7 +101,7 @@ try {
   await page.click('#reset-demo');
   await page.waitForLoadState('load');
   await staffLogin(page, 'ktm.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   console.log('ok: reset demo data re-registers device');
   // 5. The public pages load without page or console errors.
   await page.click('#logout');
@@ -131,12 +137,12 @@ try {
   await page.locator('#doc-list .doc-card:not([disabled])').first().click();
   await page.locator('#picker .slot:not([disabled])').first().click();
   await page.click('#to-details');
-  await page.waitForURL('**/patient/login**', { timeout: 15000 });
+  await page.waitForURL(at('**/patient/login**'), { timeout: 15000 });
   await page.fill('input[name=phone]', '9841100001');
   await page.click('#otp-request button[type=submit]');
   await page.fill('input[name=otp]', '123456');
   await page.click('#otp-verify button[type=submit]');
-  await page.waitForURL('**/book**', { timeout: 30000 });
+  await page.waitForURL(at('**/book**'), { timeout: 30000 });
   await page.locator('#picker .slot.selected').waitFor({ timeout: 15000 });
   await shots(page, 'booking-slot');
   await page.click('#to-details');
@@ -199,14 +205,14 @@ try {
   // 11. The PKR client admin approves the seeded pending doctor; Reject needs a note; the doctor then appears in patient search.
     await freshDemo(page);
   await staffLogin(page, 'platform');
-  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.waitForURL(at('**/platform'), { timeout: 30000 });
   // 11-. The platform admin lists every doctor, opens one profile and edits it (a specialty change needs no re-approval).
-  await page.click('a[href="/platform/doctors"]');
+  await page.click('a[href$="/platform/doctors"], a[href$="/platform/doctors/"]');
   await page.fill('#doctor-search', '7421');
   const shrestha = page.locator('[data-doctor-row="dp-shrestha"]');
   await shrestha.waitFor({ timeout: 15000 });
   await shrestha.locator('td').nth(3).click();
-  await page.waitForURL('**/platform/doctors/dp-shrestha', { timeout: 15000 });
+  await page.waitForURL(at('**/platform/doctors/dp-shrestha'), { timeout: 15000 });
   await page.locator('#doctor-profile [data-license]', { hasText: '7421' }).waitFor({ timeout: 15000 });
   await page.locator('#doctor-approvals').getByText('Bagmati Valley Hospital').waitFor({ timeout: 15000 });
   await page.locator('#doctor-assignments').getByText('Cardiology').waitFor({ timeout: 15000 });
@@ -216,7 +222,7 @@ try {
   await page.locator('#doctor-profile').getByText('Heart specialist').first().waitFor({ timeout: 15000 });
   await shots(page, 'platform-doctor');
   console.log('ok: platform lists doctors, opens a full profile and edits it');
-  await page.click('a[href="/platform"]');
+  await page.click('a[href$="/platform"], a[href$="/platform/"]');
   // 11a. The new-hospital form asks for a full address, two contacts and the client admin's email; a blank email is refused.
   await page.click('#new-hospital');
   const hf = (name, value) => page.fill(`#hospital-form input[name="${name}"]`, value);
@@ -293,7 +299,7 @@ try {
   console.log('ok: platform creates a hospital (profile, registrations, full address, primary and secondary contact, admin email), inactive until verified, and edits it');
   await page.click('#logout');
   await staffLogin(page, 'pkr.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/doctors`);
   const pending = page.locator('[data-doctor="dp-khadka"]');
   await pending.waitFor({ timeout: 15000 });
@@ -316,7 +322,7 @@ try {
 
   // 11b. The client admin can now give the approved doctor a login (the profile has an assignment at that hospital).
   await staffLogin(page, 'pkr.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/staff`);
   await page.click('#new-staff');
   await page.fill('#staff-form input[name=name]', 'Dr. Binod Khadka');
@@ -335,7 +341,7 @@ try {
   const ownDevice = await page.evaluate(() => localStorage.getItem('karun_device_id'));
   const useDevice = async (id) => { await page.evaluate((v) => localStorage.setItem('karun_device_id', v), id); };
   await staffLogin(page, 'platform');
-  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.waitForURL(at('**/platform'), { timeout: 30000 });
   await page.goto(`${BASE}/platform/devices`);
   await page.click('#register-device');
   await page.fill('#register-form input[name=deviceId]', 'smoke-dev-2');
@@ -355,21 +361,21 @@ try {
   await page.getByText(en['errors.DEVICE_BLOCKED']).waitFor({ timeout: 15000 });
   await useDevice(ownDevice);
   await staffLogin(page, 'platform'); // the platform admin keeps working on its own device
-  await page.waitForURL('**/platform', { timeout: 30000 });
+  await page.waitForURL(at('**/platform'), { timeout: 30000 });
   await page.goto(`${BASE}/platform/devices`);
   await page.locator('[data-device="hos-ktm:smoke-dev-2"] [data-unblock]').click();
   await page.locator('[data-device="hos-ktm:smoke-dev-2"]').getByText(en['device.ACTIVE']).waitFor({ timeout: 15000 });
   await page.click('#logout');
   await useDevice('smoke-dev-2');
   await staffLogin(page, 'ktm.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   await useDevice(ownDevice);
   console.log('ok: blocked device refuses staff, platform keeps working, unblock restores');
 
   // 13. Client admin creates a brand-new login, adds it to the KTM device, appoints it head; that login lands on /department.
   await freshDemo(page);
   await staffLogin(page, 'ktm.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/staff`);
   await page.click('#new-staff');
   await page.fill('#staff-form input[name=name]', 'Smoke Head');
@@ -395,7 +401,7 @@ try {
   await staffLogin(page, 'ktm.smokehead@smoke.test');
   await page.locator('#position-picker').waitFor({ timeout: 15000 });
   await page.locator('#position-picker').getByRole('button', { name: en['position.DEPT_HEAD'] }).click();
-  await page.waitForURL('**/department', { timeout: 30000 });
+  await page.waitForURL(at('**/department'), { timeout: 30000 });
   const positionLabel = await page.locator('.sb-user small').innerText();
   if (positionLabel !== en['position.DEPT_HEAD']) throw new Error(`sidebar should show the chosen position, saw ${positionLabel}`);
   console.log('ok: new head lands on /department with the chosen position shown');
@@ -403,7 +409,7 @@ try {
   // 14. Changing refundPercent changes the patient's cancel preview.
   await freshDemo(page);
   await staffLogin(page, 'ktm.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/settings`);
   await page.waitForFunction(() => document.querySelector('input[name=refundPercent]')?.value === '80', null, { timeout: 15000 }); // saved values loaded
   await page.fill('input[name=refundPercent]', '55');
@@ -419,7 +425,7 @@ try {
   await page.click('#otp-request button[type=submit]');
   await page.fill('input[name=otp]', '123456');
   await page.click('#otp-verify button[type=submit]');
-  await page.waitForURL('**/patient', { timeout: 30000 });
+  await page.waitForURL(at('**/patient'), { timeout: 30000 });
   await page.goto(`${BASE}/book`);
   await page.locator('#h-list .card-click', { hasText: 'Bagmati' }).first().click();
   await page.locator('#doc-list .doc-card:not([disabled])').first().click();
@@ -438,7 +444,7 @@ try {
   await page.evaluate(() => sessionStorage.clear());
   await page.evaluate(() => localStorage.removeItem('karun_patient_token'));
   await staffLogin(page, 'ktm.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/desks`);
   await page.locator('[data-desk="desk-ktm-1"] input[name=dept]').first().waitFor({ timeout: 15000 }); // links are editable here
   await shots(page, 'hospital-desks');
@@ -449,14 +455,14 @@ try {
   await page.goto(`${BASE}/hospital/reports`);
   await page.locator('#report-result').waitFor({ timeout: 15000 });
   await page.goto(`${BASE}/platform`);
-  await page.waitForURL('**/hospital', { timeout: 15000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 15000 });
   console.log('ok: client admin pages load and platform pages are closed to them');
 
   // ---- Task 12: department head and reception portals. A fixed Monday noon keeps Dr. Rai's ENT session open. ----
   await context.addInitScript(() => { globalThis.__karunNow = () => new Date('2026-12-07T07:00:00.000Z'); });
   const signOut = async (pg) => {
     await pg.click('#logout');
-    await pg.waitForURL('**/login', { timeout: 15000 });
+    await pg.waitForURL(at('**/login'), { timeout: 15000 });
   };
   // Receptionist books a walk-in for Ramesh Koirala with Dr. Rai (ENT) and pays `method`; ends on the slip.
   const bookWalkIn = async (pg, method) => {
@@ -477,7 +483,7 @@ try {
   // The head of that department sees the doctor but cannot change anything.
   await freshDemo(page);
   await staffLogin(page, 'pkr.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/doctors`);
   await page.selectOption('#doctor-dept', 'dep-pkr-gm');
   await page.click('#new-doctor');
@@ -499,7 +505,7 @@ try {
   await mine.locator('[data-approval="APPROVED"]').waitFor({ timeout: 15000 });
   await signOut(page);
   await staffLogin(page, 'pkr.head.gm');
-  await page.waitForURL('**/department', { timeout: 30000 });
+  await page.waitForURL(at('**/department'), { timeout: 30000 });
   await page.locator('#overview-today [data-kpi="today-total"]').waitFor({ timeout: 15000 });
   await shots(page, 'department');
   await page.goto(`${BASE}/department/doctors`);
@@ -516,7 +522,7 @@ try {
   // 17 + 18. A desk books a walk-in with cash and the invoice is PAID; the client admin then unlinks ENT from desk A and that desk's receptionist no longer sees ENT.
   await freshDemo(page);
   await staffLogin(page, 'pkr.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   await bookWalkIn(page, 'CASH');
   if (!(await page.locator('.slip').innerText()).includes(en['invoice.PAID'])) throw new Error('cash walk-in slip should show a paid invoice');
   await page.goto(`${BASE}/reception/billing`);
@@ -526,7 +532,7 @@ try {
   await page.locator('[data-appt]', { hasText: 'Dr. Nirmala Rai' }).first().waitFor({ timeout: 15000 });
   await signOut(page);
   await staffLogin(page, 'pkr.admin');
-  await page.waitForURL('**/hospital', { timeout: 30000 });
+  await page.waitForURL(at('**/hospital'), { timeout: 30000 });
   await page.goto(`${BASE}/hospital/desks`);
   const deskA = page.locator('[data-desk="desk-pkr-1"]');
   await deskA.waitFor({ timeout: 15000 });
@@ -535,7 +541,7 @@ try {
   await page.getByText(en['deskLinks.saved']).first().waitFor({ timeout: 15000 });
   await signOut(page);
   await staffLogin(page, 'pkr.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   await page.locator('[data-appt]').first().waitFor({ timeout: 15000 }); // General Medicine and Pediatrics stay
   for (const ent of ['Dr. Nirmala Rai', 'Dr. Smriti Gautam']) if (await page.locator('[data-appt]', { hasText: ent }).count()) throw new Error('desk 1 still lists ENT appointments');
   console.log('ok: unlinking ENT hides its appointments from the desk-1 receptionist');
@@ -543,7 +549,7 @@ try {
   // 19. Check-in, then call next moves the patient to "with doctor" on the live queue.
   await freshDemo(page);
   await staffLogin(page, 'pkr.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   await bookWalkIn(page, 'CASH');
   await page.goto(`${BASE}/reception`);
   await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-checkin]').click({ timeout: 15000 });
@@ -566,17 +572,17 @@ try {
   // 20. Doctor starts a checked-in visit, saves a note twice (two versions), prescribes, orders a lab, closes; the lab result still goes in.
   await freshDemo(page);
   await staffLogin(page, 'pkr.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   await bookWalkIn(page, 'CASH');
   await page.goto(`${BASE}/reception`);
   await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-checkin]').click({ timeout: 15000 });
   await page.locator('[data-appt]', { hasText: 'Ramesh Koirala' }).getByText(en['status.CHECKED_IN']).waitFor({ timeout: 15000 });
   await signOut(page);
   await staffLogin(page, 'dr.rai');
-  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.waitForURL(at('**/doctor'), { timeout: 30000 });
   const mineToday = page.locator('[data-hospital-group="hos-pkr"] [data-appt]', { hasText: 'Ramesh Koirala' });
   await mineToday.locator('[data-open-visit]').click({ timeout: 15000 });
-  await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
+  await page.waitForURL(at('**/doctor/visit/**'), { timeout: 15000 });
   await page.fill('#vitals-form input[name=pulse]', '78');
   await page.fill('#vitals-form input[name=bpSys]', '120');
   await page.fill('#vitals-form input[name=bpDia]', '80');
@@ -632,7 +638,7 @@ try {
   // 21. Pharmacist dispenses the order: stock drops, the allocation is shown and the appointment invoice gains medicine lines.
   await signOut(page);
   await staffLogin(page, 'pkr.pharma');
-  await page.waitForURL('**/pharmacy', { timeout: 30000 });
+  await page.waitForURL(at('**/pharmacy'), { timeout: 30000 });
   const stockOf = async () => {
     await page.goto(`${BASE}/pharmacy/stock`);
     await page.locator('[data-batch-med="med-pkr-2"]').first().waitFor({ timeout: 15000 });
@@ -666,7 +672,7 @@ try {
   //     "Pain in knee" visit) at both his hospitals, without consent. Dr. Joshi at Lalitpur has none, so he gets the No consent notice.
   await signOut(page);
   await staffLogin(page, 'dr.adhikari');
-  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.waitForURL(at('**/doctor'), { timeout: 30000 });
   await page.goto(`${BASE}/doctor/patients/pt-4`);
   await page.locator('#treating-access').waitFor({ timeout: 15000 });
   await page.locator('#history-visits').getByText('Pain in knee').waitFor({ timeout: 15000 });
@@ -677,7 +683,7 @@ try {
   if ((await page.locator('#no-consent').count()) !== 0) throw new Error('the treating doctor needs no consent at his other hospital either');
   await signOut(page);
   await staffLogin(page, 'dr.joshi');
-  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.waitForURL(at('**/doctor'), { timeout: 30000 });
   await page.goto(`${BASE}/doctor/patients/pt-4`);
   await page.locator('#no-consent').waitFor({ timeout: 15000 });
   await page.getByText(en['history.noConsent']).first().waitFor({ timeout: 15000 });
@@ -687,7 +693,7 @@ try {
   // 24. Close & call next closes the visit and brings the next waiting patient in.
   await freshDemo(page);
   await staffLogin(page, 'pkr.desk1');
-  await page.waitForURL('**/reception', { timeout: 30000 });
+  await page.waitForURL(at('**/reception'), { timeout: 30000 });
   await bookWalkIn(page, 'CASH');
   await bookWalkIn(page, 'CASH');
   await page.goto(`${BASE}/reception`);
@@ -698,9 +704,9 @@ try {
   await page.locator('[data-appt]').getByText(en['status.CHECKED_IN']).nth(1).waitFor({ timeout: 15000 });
   await signOut(page);
   await staffLogin(page, 'dr.rai');
-  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.waitForURL(at('**/doctor'), { timeout: 30000 });
   await page.locator('[data-hospital-group="hos-pkr"] [data-appt]', { hasText: 'Ramesh Koirala' }).locator('[data-open-visit]').first().click({ timeout: 15000 });
-  await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
+  await page.waitForURL(at('**/doctor/visit/**'), { timeout: 15000 });
   await page.click('#close-call-next');
   await page.locator('#visit-closed').waitFor({ timeout: 15000 });
   // Demo data may have other patients waiting, so the next one called is not necessarily ours.
@@ -714,7 +720,7 @@ try {
   await freshDemo(page);
   const walkInAt = async (user, dept, assignment, hall) => {
     await staffLogin(page, user);
-    await page.waitForURL('**/reception', { timeout: 30000 });
+    await page.waitForURL(at('**/reception'), { timeout: 30000 });
     await page.goto(`${BASE}/reception/book`);
     await page.fill('#patient-search input[name=query]', '9841100001');
     await page.click('#patient-find');
@@ -734,13 +740,13 @@ try {
   await walkInAt('ktm.desk1', 'dep-ktm-gm', 'as-adhikari-1');
   await walkInAt('ltp.desk1', 'dep-ltp-gm', 'as-adhikari-2');
   await staffLogin(page, 'dr.adhikari');
-  await page.waitForURL('**/doctor', { timeout: 30000 });
+  await page.waitForURL(at('**/doctor'), { timeout: 30000 });
   await page.locator('[data-hospital-group="hos-ktm"]').waitFor({ timeout: 15000 });
   await page.locator('[data-hospital-group="hos-ltp"]').waitFor({ timeout: 15000 });
   if ((await page.locator('[data-hospital-group]').count()) !== 2) throw new Error('the doctor home should show two hospital groups');
   if ((await page.locator('#hosp-switch').inputValue()) !== 'hos-ktm') throw new Error('Dr. Adhikari should start at KTM');
   await page.locator('[data-hospital-group="hos-ltp"] [data-open-visit]').click({ timeout: 15000 });
-  await page.waitForURL('**/doctor/visit/**', { timeout: 15000 });
+  await page.waitForURL(at('**/doctor/visit/**'), { timeout: 15000 });
   await page.locator('#note-text').waitFor({ timeout: 15000 });
   if ((await page.locator('#hosp-switch').inputValue()) !== 'hos-ltp') throw new Error('opening an LTP visit should switch the session to LTP');
   console.log('ok: a multi-hospital doctor sees both hospital groups and opens a visit at the other hospital');
