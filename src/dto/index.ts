@@ -7,3 +7,6 @@ export * from './billing';
 export * from './clinical';
 export * from './pharmacy';
 export * from './admin';
+export * from './partner';
+export * from './country';
+export * from './subscription';

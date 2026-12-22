@@ -98,12 +98,8 @@ export default function Home() {
 
       <HowItWorks />
 
-      <section className="container section">
-        <div className="cta-band reveal">
-          <div><h2>{t('home.staffTitle')}</h2><p>{t('home.staffText')}</p></div>
-          <Link className="btn btn-light btn-lg" href="/login"><Roll>{t('nav.staffLogin')}</Roll></Link>
-        </div>
-      </section>
+      <PartnerTeaser />
+
     </>
   );
 }
@@ -194,6 +190,32 @@ function HowItWorks() {
             ))}
           </ol>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- for hospitals: partner onboarding teaser ---------------- */
+const PARTNER_STEPS = [1, 2, 3, 4] as const;
+
+function PartnerTeaser() {
+  return (
+    <section className="container section" aria-labelledby="home-partner-title">
+      <div className="home-partner reveal" id="home-partner">
+        <div>
+          <span className="kicker">{t('home.partnerKicker')}</span>
+          <h2 id="home-partner-title">{t('home.partnerTitleA')} <em className="serif">{t('home.partnerTitleB')}</em></h2>
+          <p>{t('home.partnerText')}</p>
+          <div className="hero-actions">
+            <Link className="btn btn-primary btn-lg" href="/partner#apply" id="home-partner-cta"><Roll>{t('home.partnerCta')}</Roll></Link>
+            <Link className="btn btn-outline btn-lg" href="/partner#steps">{t('home.partnerHow')}</Link>
+          </div>
+        </div>
+        <ol aria-label={t('partner.steps.kicker')}>
+          {PARTNER_STEPS.map((n) => (
+            <li key={n}><span className="hiw-no">0{n}</span><div>{t(`partner.step${n}.title`)}<small>{t(`partner.step${n}.text`)}</small></div></li>
+          ))}
+        </ol>
       </div>
     </section>
   );

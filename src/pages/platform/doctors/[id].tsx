@@ -11,12 +11,16 @@ import { useModal } from '@/components/Modal';
 import { t } from '@/i18n';
 import { formatNpr } from '@/lib/money';
 import { scheduleText } from '@/lib/patient';
+import { formatDateBoth } from '@/lib/time';
 
 export default function PlatformDoctor() {
   const router = useRouter();
   const modal = useModal();
   const id = typeof router.query.id === 'string' ? router.query.id : '';
   const doc = useQuery({ queryKey: ['platform', 'doctors', 'overview', id], queryFn: () => api.doctor.overview({ doctorProfileId: id }), enabled: !!id });
+  const leaves = useQuery({ queryKey: ['platform', 'doctors', 'leaves', id], queryFn: () => api.doctor.listLeaves({ doctorProfileId: id }), enabled: !!id });
+  // Set when opened from a hospital's page, to go back there.
+  const from = typeof router.query.hospital === 'string' ? router.query.hospital : '';
   const hospitals = useQuery({ queryKey: ['platform', 'hospitals'], queryFn: () => api.hospital.list() });
   const hospitalIds = [...new Set((doc.data?.assignments ?? []).map((a) => a.hospitalId))];
   const depts = useQueries({
@@ -32,10 +36,10 @@ export default function PlatformDoctor() {
   return (
     <AdminPage position="PLATFORM_ADMIN" title={p?.name ?? t('platform.nav.doctors')}>
       <div className="toolbar">
-        <Link className="btn btn-ghost btn-sm" href="/platform/doctors">← {t('platform.nav.doctors')}</Link>
+        <Link className="btn btn-ghost btn-sm" href={from ? `/platform/hospitals/${encodeURIComponent(from)}?tab=doctors` : '/platform/doctors'}>← {from ? hospitalName(from) : t('platform.nav.doctors')}</Link>
         {p && <button className="btn btn-primary" id="edit-doctor" onClick={() => modal.open((close) => <ProfileDialog profile={p} status={anyApproved ? 'APPROVED' : 'DRAFT'} onClose={close} />)}>{t('pdoctors.edit')}</button>}
       </div>
-      <ErrorText error={doc.error} />
+      <ErrorText error={doc.error ?? leaves.error} />
       {p && data && (
         <>
           <div className="panel" id="doctor-profile">
@@ -85,6 +89,19 @@ export default function PlatformDoctor() {
                     </tr>
                   ))}
                   {data.assignments.length === 0 && <tr><td colSpan={5} className="muted">{t('pdoctors.noHospitals')}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <h3 className="list-title">{t('phospital.leave')}</h3>
+          <div className="panel">
+            <div className="table-wrap">
+              <table className="table" id="doctor-leaves">
+                <thead><tr><th>{t('slip.date')}</th><th>{t('pdoctors.hospital')}</th><th>{t('phospital.reason')}</th></tr></thead>
+                <tbody>
+                  {[...(leaves.data ?? [])].sort((a, b) => b.date.localeCompare(a.date)).map((l) => <tr key={l.id}><td>{formatDateBoth(l.date)}</td><td>{hospitalName(l.hospitalId)}</td><td>{l.reason || '—'}</td></tr>)}
+                  {leaves.isSuccess && leaves.data.length === 0 && <tr><td colSpan={3} className="muted">{t('phospital.noLeave')}</td></tr>}
                 </tbody>
               </table>
             </div>

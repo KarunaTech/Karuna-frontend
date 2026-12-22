@@ -23,7 +23,7 @@ import type {
   VitalsDto,
 } from '../../dto';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requireHospital, requirePositionIn, requireSession } from '../ctx';
+import { defineHandler, fail, invalid, positionsOf, requireHospital, requirePositionIn, requireSession } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import type { MockDb } from '../db';
@@ -233,7 +233,7 @@ function savePrescription(ctx: MockCtx, visitId: string, body: SavePrescriptionR
 }
 
 function listLabTests(ctx: MockCtx, hospitalId: string): LabTestDto[] {
-  requirePositionIn(ctx, hospitalId, 'DOCTOR');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'DOCTOR');
   return ctx.db.labTests.filter((t) => t.hospitalId === hospitalId).map(({ hospitalId: _h, ...t }) => t);
 }
 
@@ -329,12 +329,14 @@ function isTreatingDoctor(ctx: MockCtx, patientId: string): boolean {
  * 1. TREATING_DOCTOR — the caller has an appointment with this patient: the full record from every hospital, no consent needed.
  * 2. CONSENT — the patient has an active consent for this hospital: every hospital's visits.
  * 3. HOSPITAL — the patient is known at this hospital: this hospital's visits only.
+ * The platform admin always gets rule 3, whatever the consents.
  * Otherwise NOT_FOUND. Every call is audited.
  */
 function patientHistory(ctx: MockCtx, hospitalId: string, patientId: string): PatientHistoryDto {
-  requirePositionIn(ctx, hospitalId, 'DOCTOR');
-  const treating = isTreatingDoctor(ctx, patientId);
-  const shared = ctx.db.consents.some((c) => c.patientId === patientId && c.grantedToHospitalId === hospitalId && c.active);
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'DOCTOR');
+  const platform = positionsOf(ctx).has('PLATFORM_ADMIN');
+  const treating = !platform && isTreatingDoctor(ctx, patientId);
+  const shared = !platform && ctx.db.consents.some((c) => c.patientId === patientId && c.grantedToHospitalId === hospitalId && c.active);
   if (!treating && !shared && !knownHere(ctx, hospitalId).has(patientId)) fail(404, 'NOT_FOUND', 'Patient not found');
   const all = treating || shared;
   const sharedFrom = all ? ctx.db.hospitals.filter((h) => h.id !== hospitalId).map((h) => h.id) : [];

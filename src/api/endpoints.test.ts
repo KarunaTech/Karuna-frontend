@@ -37,6 +37,7 @@ const EXPECTED_IDS: Record<string, string[]> = {
   hospital: [
     'create', 'list', 'get', 'updateSettings', 'listDepartments', 'createDepartment', 'appointHead',
     'listDesks', 'createDesk', 'updateDesk', 'setDeskDepartments', 'listStaff', 'createStaff', 'assignDesks',
+    'sendContactCode', 'verifyContact',
   ],
   doctor: [
     'createProfile', 'getProfile', 'findByLicense', 'linkExisting', 'updateProfile', 'review', 'listProfiles', 'overview',
@@ -60,6 +61,8 @@ const EXPECTED_IDS: Record<string, string[]> = {
   ],
   admin: ['auditLog', 'notifications', 'report', 'resetDemo'],
   patients: ['search', 'create', 'get'],
+  partners: ['submit', 'list', 'get', 'setStatus', 'approve'],
+  countries: ['list', 'save', 'remove'],
 };
 
 const defs = Object.entries(ENDPOINTS);
@@ -169,7 +172,7 @@ describe('registry coverage', () => {
       import('../mock/handlers/admin'), import('../mock/handlers/auth'), import('../mock/handlers/billing'),
       import('../mock/handlers/booking'), import('../mock/handlers/clinical'), import('../mock/handlers/devices'),
       import('../mock/handlers/doctor'), import('../mock/handlers/hospital'), import('../mock/handlers/patients'),
-      import('../mock/handlers/pharmacy'),
+      import('../mock/handlers/pharmacy'), import('../mock/handlers/partners'), import('../mock/handlers/countries'), import('../mock/handlers/plans'),
     ]);
     const handled = new Set(mods.flatMap((m) => Object.values(m).flatMap((v) => (v && typeof v === 'object' ? Object.keys(v) : []))));
     const missing = Object.keys(ENDPOINTS).filter((id) => !handled.has(id) && !CONTRACT_ONLY.includes(id));

@@ -32,6 +32,8 @@ export interface InvoiceDto {
   createdAt: IsoInstant;
   /** Appointment the invoice belongs to. */
   appointmentId?: string;
+  /** Patient name, for display (filled in when reading). */
+  patientName?: string;
 }
 
 /** One charged item. */

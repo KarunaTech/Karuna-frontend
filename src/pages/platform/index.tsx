@@ -1,19 +1,23 @@
-/* Platform admin: hospitals, plus the demo reset. */
+/* Platform admin: the hospital list (a short summary per hospital; a row opens its detail page), plus the demo reset. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isMockMode } from '@/api';
 import AdminPage from '@/components/admin/AdminPage';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { HospitalStatusBadge, SubscriptionDays, SubscriptionNote } from '@/components/admin/HospitalBits';
+import { contactName, fullMobile } from '@/lib/contact';
 import ConfirmAction from '@/components/admin/ConfirmAction';
 import HospitalDialog from '@/components/admin/HospitalDialog';
 import ErrorText from '@/components/ErrorText';
 import { useModal } from '@/components/Modal';
 import { useToast } from '@/components/Toast';
 import { t } from '@/i18n';
-import { formatAddress } from '@/lib/address';
 
 export default function PlatformHospitals() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const modal = useModal();
+  const router = useRouter();
   const list = useQuery({ queryKey: ['platform', 'hospitals'], queryFn: () => api.hospital.list() });
   const reset = useMutation({
     mutationFn: () => api.admin.resetDemo(),
@@ -43,28 +47,26 @@ export default function PlatformHospitals() {
         <div className="table-wrap">
           <table className="table" id="hospitals-table">
             <thead><tr>
-              <th>{t('platform.f.code')}</th><th>{t('platform.f.name')}</th><th>{t('platform.f.type')}</th><th>{t('platform.f.address')}</th><th>{t('platform.f.phone')}</th><th>{t('platform.f.contacts')}</th>
-              <th>{t('platform.f.policy')}</th><th>{t('consents.status')}</th><th />
+              <th>{t('platform.f.name')}</th><th>{t('platform.f.type')}</th><th>{t('platform.col.country')}</th><th>{t('platform.col.city')}</th>
+              <th>{t('platform.col.contact')}</th><th>{t('platform.col.contactPhone')}</th><th>{t('platform.col.subscription')}</th><th>{t('consents.status')}</th>
             </tr></thead>
             <tbody>
-              {hospitals.map((h) => (
-                <tr key={h.id} data-hospital={h.id}>
-                  <td><b>{h.code}</b></td>
-                  <td>{h.name}</td>
-                  <td>{t(`hospitalType.${h.type}`)}</td>
-                  <td>{formatAddress(h.address)}</td>
-                  <td>{h.phone}</td>
-                  <td data-contacts>
-                    {[h.primaryContact, h.secondaryContact].filter((c) => !!c).map((c, i) => (
-                      <div key={i}><b>{c!.name}</b> <small className="muted">({t(i === 0 ? 'platform.contact.primary' : 'platform.contact.secondary')})</small><br /><small>{c!.phone} · {c!.email}</small></div>
-                    ))}
-                  </td>
-                  <td>{t('platform.policyValue', { percent: h.settings.refundPercent, hours: h.settings.cancelBeforeHours })}</td>
-                  <td><span className={`badge ${h.active ? 'b-green' : 'b-gray'}`}>{h.active ? t('common.active') : t('common.inactive')}</span></td>
-                  <td className="right"><button className="btn btn-ghost btn-sm" data-edit-hospital onClick={() => modal.open((close) => <HospitalDialog hospital={h} onClose={close} />)}>{t('platform.edit')}</button></td>
-                </tr>
-              ))}
-              {list.isSuccess && hospitals.length === 0 && <tr><td colSpan={9} className="muted">{t('platform.noHospitals')}</td></tr>}
+              {hospitals.map((h) => {
+                const href = `/platform/hospitals/${encodeURIComponent(h.id)}`;
+                return (
+                  <tr key={h.id} data-hospital={h.id} className="row-link" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) router.push(href); }}>
+                    <td><Link href={href} data-open-hospital><b>{h.name}</b></Link><br /><small className="muted">{h.code}</small></td>
+                    <td>{t(`hospitalType.${h.type}`)}</td>
+                    <td>{h.address.country}</td>
+                    <td>{h.address.city}</td>
+                    <td data-contact>{contactName(h.primaryContact)}</td>
+                    <td className="nowrap">{fullMobile(h.primaryContact)}</td>
+                    <td><SubscriptionDays endsOn={h.subscription?.endsOn} /><br /><SubscriptionNote sub={h.subscription} /></td>
+                    <td><HospitalStatusBadge h={h} /></td>
+                  </tr>
+                );
+              })}
+              {list.isSuccess && hospitals.length === 0 && <tr><td colSpan={8} className="muted">{t('platform.noHospitals')}</td></tr>}
             </tbody>
           </table>
         </div>

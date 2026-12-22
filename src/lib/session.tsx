@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, api, getAuthToken, setAuthToken } from '@/api';
+import { prepareSharedStore, usesSharedStore } from '@/api/sharedStore';
 import type { PatientOtpVerifyRequest, Position, SessionDto, StaffLoginRequest, StaffMembershipDto } from '@/dto';
 import { POSITIONS } from '@/dto/common';
 import { getDeviceId } from './device';
@@ -84,12 +85,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setChosenHospital(read('sessionStorage', HOSPITAL_KEY));
     const storedPosition = read('sessionStorage', POSITION_KEY);
     setChosenPosition(POSITIONS.find((r) => r === storedPosition) ?? null);
+    // Staff site in demo mode: share the public site's demo data and device id first.
+    const shared = usesSharedStore() ? prepareSharedStore().catch(() => undefined) : Promise.resolve();
     if (!token) {
-      setReady(true);
-      return;
+      shared.then(() => alive && setReady(true));
+      return () => {
+        alive = false;
+      };
     }
     setAuthToken(token);
-    api.auth.me().then(
+    shared.then(() => api.auth.me()).then(
       (s) => {
         if (!alive) return;
         setSession(s);

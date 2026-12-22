@@ -2,6 +2,10 @@
 // (`karun_db_v2`). Node (Vitest) falls back to memory. `withDb` re-reads the store on every call, so two
 // tabs stay consistent; every read hands out a fresh copy, so a failed handler never leaves partial writes.
 import type {
+  ContactChannel,
+  ContactLanguage,
+  ContactRole,
+  CountryConfigDto,
   AddressDto,
   AppointmentDto,
   AuditLogDto,
@@ -23,6 +27,7 @@ import type {
   MedicineDto,
   MedicineOrderDto,
   NotificationDto,
+  PartnerRequestDto,
   PatientDto,
   PaymentDto,
   PrescriptionDto,
@@ -40,6 +45,13 @@ import type {
 import { getDeviceId } from '../lib/device';
 import { MOCK_DB_KEY } from '../api/reset';
 import { buildSeed } from './seed';
+import { buildCountryConfigs } from './seed/countries';
+import { seedDistrictOf, seedPrimaryContact, seedSecondaryContact } from './seed/org';
+import { PLAN_MODULES } from '../dto';
+import { buildPlans, seedSubscription, type MockPlan } from './seed/plans';
+import { buildPartnerRequests } from './seed/partners';
+import { contactName, phoneDigits, splitName, splitPhone } from '../lib/contact';
+import { GENERIC_ADDRESS, findCountry, prefillRegistrations } from '../lib/orgRules';
 
 declare global {
   // Tests and the smoke script control mock time by setting this (rule R2).
@@ -63,6 +75,9 @@ export interface MockUser {
   /** Plain text on purpose: this is a demo backend. */
   password?: string;
   phone?: string;
+  /** Role in the organization (client admins created with the full admin details). */
+  designation?: string;
+  preferredLanguage?: ContactLanguage;
   /** Staff login (lower case, unique among staff); optional for patients. */
   email?: string;
   /** Staff home address. */
@@ -99,6 +114,19 @@ export interface MockHold extends SlotHoldDto {
   createdBy: string;
 }
 
+/** A verification code sent to a hospital's primary contact. */
+export interface MockContactCode {
+  hospitalId: string;
+  /** Which contact; absent in codes stored before secondary contacts were verified (= PRIMARY). */
+  contact?: ContactRole;
+  channel: ContactChannel;
+  /** Where it was sent; a code is void once the email or mobile changes. */
+  sentTo: string;
+  code: string;
+  expiresAt: IsoInstant;
+  attempts: number;
+}
+
 export interface MockOtp {
   phone: string;
   code: string;
@@ -112,6 +140,8 @@ export interface MockLabTest extends LabTestDto {
 /** Stored without the display names; handlers add them on the way out. */
 export type MockDevice = Omit<DeviceDto, 'users'>;
 export type MockDeviceChange = Omit<DeviceChangeRequestDto, 'userName'>;
+/** Stored without the reviewer's display name; handlers add it on the way out. */
+export type MockPartnerRequest = Omit<PartnerRequestDto, 'reviewedByName'>;
 
 export interface MockDb {
   hospitals: HospitalDto[];
@@ -145,6 +175,14 @@ export interface MockDb {
   auditLogs: AuditLogDto[];
   devices: MockDevice[];
   deviceChangeRequests: MockDeviceChange[];
+  /** Onboarding requests of hospitals and clinics that want to join. */
+  partnerRequests: MockPartnerRequest[];
+  /** Registration rules per country (`DEFAULT` for the rest), kept by the platform admin. */
+  countryConfigs: CountryConfigDto[];
+  /** Subscription plans the platform admin offers. */
+  subscriptionPlans: MockPlan[];
+  /** Open verification codes of hospital contacts. */
+  contactCodes: MockContactCode[];
   sessions: MockSession[];
   holds: MockHold[];
   otps: MockOtp[];
@@ -183,12 +221,104 @@ export function newToken(): string {
   return Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join('');
 }
 
+/** Adds collections introduced after a browser's database was seeded, so stored demo data keeps working. */
+function upgrade(db: MockDb): MockDb {
+  db.partnerRequests ??= buildPartnerRequests(mockNow(), db.users.find((u) => u.globalPositions.includes('PLATFORM_ADMIN'))?.id);
+  db.countryConfigs ??= buildCountryConfigs(mockNow());
+  db.subscriptionPlans ??= buildPlans(mockNow());
+  // Plans saved before setting, modules, limits and trials: the demo plan's values, else both settings and every module.
+  const demoPlans = buildPlans(mockNow());
+  for (const p of db.subscriptionPlans) {
+    // Saved before the partner page setting: the demo plans were on that page, others were not.
+    p.showOnPartnerPage ??= demoPlans.some((d) => d.id === p.id);
+    if (p.careSetting) continue;
+    const demo = demoPlans.find((d) => d.id === p.id);
+    Object.assign(p, demo
+      ? { careSetting: demo.careSetting, modules: demo.modules, facilityLimit: demo.facilityLimit, providerLimit: demo.providerLimit, trialDays: demo.trialDays }
+      : { careSetting: 'BOTH', modules: [...PLAN_MODULES] });
+    for (const k of ['facilityLimit', 'providerLimit', 'trialDays'] as const) if (p[k] === undefined) delete p[k];
+  }
+  db.contactCodes ??= [];
+  // Country configurations saved before dialing codes and languages: take the seed's, else none / English.
+  const seeded = buildCountryConfigs(mockNow());
+  for (const c of db.countryConfigs) {
+    const s = seeded.find((x) => x.code === c.code);
+    c.dialCode ??= s?.dialCode ?? '';
+    c.defaultLanguage ??= s?.defaultLanguage ?? 'en';
+    // Saved before address rules and time zones: the seed's, else generic (state required if it was).
+    const old = c as typeof c & { stateRequired?: boolean };
+    if (!c.address) c.address = s?.address ?? { ...GENERIC_ADDRESS, state: old.stateRequired ? 'REQUIRED' : 'OPTIONAL' };
+    c.timeZones ??= s?.timeZones ?? [];
+    delete old.stateRequired;
+  }
+  // Hospitals saved before the organization profile existed: legal name = display name, ownership private. Their
+  // earlier fixed identifiers move to the country's fields of the same kind.
+  for (const h of db.hospitals) {
+    // Saved before subscription plans: the demo plan and spread for demo hospitals, otherwise Standard for a year.
+    h.subscription ??= seedSubscription(h.code, db.subscriptionPlans, mockNow());
+    // Saved before trial and paid subscriptions were separate: a paid period (an old trial prefix is dropped).
+    if (h.subscription.trial === undefined) {
+      h.subscription.trial = false;
+      delete (h.subscription as { trialEndsOn?: string }).trialEndsOn;
+    }
+    // Saved before billing frequency: monthly.
+    if (!h.subscription.trial) h.subscription.billingFrequency ??= 'MONTHLY';
+    delete (h as { subscriptionEndsOn?: string }).subscriptionEndsOn;
+    h.legalName ??= h.name;
+    h.ownershipType ??= 'PRIVATE';
+    if (!h.registrations) {
+      const old = h as typeof h & { registrationNumber?: string; licenseNumber?: string; taxId?: string };
+      h.registrations = prefillRegistrations(findCountry(db.countryConfigs, h.address.country), {
+        LEGAL_ENTITY: old.registrationNumber, TAX: old.taxId, HEALTHCARE_LICENSE: old.licenseNumber,
+      });
+      delete old.registrationNumber;
+      delete old.licenseNumber;
+      delete old.taxId;
+    }
+    // A primary contact saved as { name, phone, email }: name split, phone as mobile, nothing verified yet.
+    const pc = h.primaryContact as typeof h.primaryContact & { name?: string; phone?: string };
+    if (pc.name !== undefined && pc.firstName === undefined) {
+      const country = findCountry(db.countryConfigs, h.address.country);
+      const { name, phone, ...rest } = pc;
+      h.primaryContact = seedPrimaryContact(h.code, name, rest.email) ?? {
+        ...rest, ...splitName(name), designation: '', ...splitPhone(phone ?? '', country.dialCode),
+        preferredLanguage: country.defaultLanguage,
+        verification: { email: { status: 'UNVERIFIED' }, mobile: { status: 'UNVERIFIED' } },
+      };
+    }
+    // A demo hospital converted without a designation gets its seed designation, mobile and verification (keeping name and email).
+    if (!h.primaryContact.designation) {
+      const seededContact = seedPrimaryContact(h.code, contactName(h.primaryContact), h.primaryContact.email);
+      if (seededContact) h.primaryContact = seededContact;
+    }
+    if (h.active && !h.activatedAt) h.activatedAt = mockNow().toISOString();
+    // Saved before time zones and districts: the country's first zone (else Kathmandu); demo cities get their district.
+    h.timeZone ??= findCountry(db.countryConfigs, h.address.country).timeZones[0] ?? 'Asia/Kathmandu';
+    if (!h.address.district) {
+      const district = seedDistrictOf(h.address.city);
+      if (district) h.address.district = district;
+    }
+    // A secondary contact saved as { name, phone, email }: the demo one from the seed, others split and unverified.
+    const sc = h.secondaryContact as (typeof h.secondaryContact & { name?: string; phone?: string }) | undefined;
+    if (sc && sc.name !== undefined && sc.firstName === undefined) {
+      const country = findCountry(db.countryConfigs, h.address.country);
+      const { name, phone, ...rest } = sc;
+      h.secondaryContact = seedSecondaryContact(h.code, name, phoneDigits(phone ?? ''), rest.email) ?? {
+        ...rest, ...splitName(name), designation: '', ...splitPhone(phone ?? '', country.dialCode),
+        preferredLanguage: country.defaultLanguage,
+        verification: { email: { status: 'UNVERIFIED' }, mobile: { status: 'UNVERIFIED' } },
+      };
+    }
+  }
+  return db;
+}
+
 /** Reads the database (seeding it on first run). Always a fresh copy: mutate it freely, call `saveDb` to keep. */
 export function loadDb(): MockDb {
   const raw = storage().getItem(DB_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw) as MockDb;
+      return upgrade(JSON.parse(raw) as MockDb);
     } catch {
       // corrupt: reseed below
     }

@@ -10,7 +10,7 @@ import type { NotificationChannel, NotificationStatus } from '@/dto';
 import { t } from '@/i18n';
 
 const SIZE = 20;
-const CHANNELS: NotificationChannel[] = ['SMS', 'WHATSAPP'];
+const CHANNELS: NotificationChannel[] = ['SMS', 'WHATSAPP', 'EMAIL'];
 const STATUSES: NotificationStatus[] = ['QUEUED', 'SENT', 'FAILED'];
 
 export default function PlatformNotifications() {

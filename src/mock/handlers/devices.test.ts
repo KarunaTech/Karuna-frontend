@@ -3,7 +3,7 @@ import { api, setAuthToken, setDeviceIdProvider } from '../../api/client';
 import { getDeviceId, loadDb, withDb } from '../db';
 import { errorOf, loginAs, setupMock } from '../testing';
 
-const ADDR = { country: 'Nepal', state: 'Bagmati Province', city: 'Kathmandu', street: 'Ward 1' };
+const ADDR = { country: 'Nepal', state: 'Bagmati Province', district: 'Kathmandu', city: 'Kathmandu', street: 'Ward 1' };
 
 beforeEach(setupMock);
 

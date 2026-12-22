@@ -76,7 +76,7 @@ function saveMedicine(ctx: MockCtx, hospitalId: string, body: SaveMedicineReques
 }
 
 function listBatches(ctx: MockCtx, hospitalId: string, query?: BatchQuery): StockBatchDto[] {
-  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'PHARMACIST');
   const ids = new Set(ctx.db.medicines.filter((m) => m.hospitalId === hospitalId).map((m) => m.id));
   const withEmpty = (query?.includeEmpty as unknown) === true || (query?.includeEmpty as unknown) === 'true';
   return ctx.db.batches
@@ -119,7 +119,7 @@ function adjustStock(ctx: MockCtx, batchId: string, body: AdjustStockRequest): S
 }
 
 function movements(ctx: MockCtx, hospitalId: string, query?: MovementQuery) {
-  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'PHARMACIST');
   const meds = new Set(ctx.db.medicines.filter((m) => m.hospitalId === hospitalId).map((m) => m.id));
   const batchIds = new Set(ctx.db.batches.filter((b) => meds.has(b.medicineId) && (!query?.medicineId || b.medicineId === query.medicineId)).map((b) => b.id));
   const rows = ctx.db.movements
@@ -130,7 +130,7 @@ function movements(ctx: MockCtx, hospitalId: string, query?: MovementQuery) {
 }
 
 function orders(ctx: MockCtx, hospitalId: string, query?: MedicineOrderQuery): MedicineOrderDto[] {
-  requirePositionIn(ctx, hospitalId, 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'PHARMACIST');
   const status = query?.status ?? 'PENDING';
   return ctx.db.medicineOrders.filter((o) => o.hospitalId === hospitalId && o.status === status).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
@@ -268,7 +268,7 @@ function dispenseOverCounter(ctx: MockCtx, hospitalId: string, body: DispenseOve
 
 export const pharmacyHandlers = {
   'pharmacy.listMedicines': defineHandler((ctx, req) => {
-    requirePositionIn(ctx, req.params.hospitalId, 'PHARMACIST', 'DOCTOR');
+    requirePositionIn(ctx, req.params.hospitalId, 'PLATFORM_ADMIN', 'PHARMACIST', 'DOCTOR');
     return ctx.db.medicines.filter((m) => m.hospitalId === req.params.hospitalId).sort((a, b) => a.name.localeCompare(b.name));
   }),
   'pharmacy.saveMedicine': defineHandler((ctx, req) => saveMedicine(ctx, req.params.hospitalId, req.body as SaveMedicineRequest)),

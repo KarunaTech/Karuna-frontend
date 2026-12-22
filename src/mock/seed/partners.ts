@@ -1,0 +1,85 @@
+// Demo onboarding requests from hospitals and clinics that want to join, so the platform admin's review queue has work in it.
+import type { MockPartnerRequest } from '../db';
+
+const HOUR = 3600_000;
+
+/** Four requests in different states, dated relative to `now`. `reviewerId` is the platform admin who handled the reviewed ones. */
+export function buildPartnerRequests(now: Date, reviewerId: string | undefined): MockPartnerRequest[] {
+  const at = (hoursAgo: number) => new Date(now.getTime() - hoursAgo * HOUR).toISOString();
+  const reviewed = (hoursAgo: number) => (reviewerId ? { reviewedAt: at(hoursAgo), reviewedBy: reviewerId } : {});
+  return [
+    {
+      id: 'onb-1001',
+      reference: 'ONB-1001',
+      status: 'REJECTED',
+      submittedAt: at(24 * 12),
+      ...reviewed(24 * 10),
+      reviewNote: 'The registration number could not be matched with the health office records. Asked them to apply again with the renewed certificate.',
+      organizationName: 'Quick Care Polyclinic',
+      type: 'POLYCLINIC',
+      registrationNumber: 'KTM-PC-2077-118',
+      phone: '01-4471190',
+      address: { country: 'Nepal', state: 'Bagmati Province', district: 'Kathmandu', city: 'Kathmandu', street: 'Chabahil Chowk, Ward 7' },
+      doctorCount: 6,
+      primaryContact: { name: 'Suman Thapa', phone: '9841527730', email: 'suman.thapa@quickcare.example.com' },
+      plan: 'STARTER',
+    },
+    {
+      id: 'onb-1002',
+      reference: 'ONB-1002',
+      status: 'IN_REVIEW',
+      submittedAt: at(24 * 4 + 3),
+      ...reviewed(24 * 3),
+      reviewNote: 'Spoke with Dr. Rai. Registration certificate and PAN received by email; site visit planned.',
+      organizationName: 'Shanti Family Clinic',
+      type: 'CLINIC',
+      registrationNumber: 'KOSHI-CL-2079-0342',
+      panNumber: '609874512',
+      phone: '025-520418',
+      email: 'info@shanticlinic.example.com',
+      address: { country: 'Nepal', state: 'Koshi Province', district: 'Sunsari', city: 'Dharan', street: 'Putali Line, Ward 9' },
+      facilityCount: 1,
+      bedCount: 0,
+      doctorCount: 4,
+      primaryContact: { name: 'Dr. Pramila Rai', phone: '9842056113', email: 'pramila.rai@shanticlinic.example.com' },
+      plan: 'STARTER',
+      preferredStartDate: new Date(now.getTime() + 24 * HOUR * 21).toISOString().slice(0, 10),
+    },
+    {
+      id: 'onb-1003',
+      reference: 'ONB-1003',
+      status: 'SUBMITTED',
+      submittedAt: at(26),
+      organizationName: 'Phewa Eye Hospital',
+      type: 'SPECIALTY',
+      registrationNumber: 'GDK-HS-2076-0087',
+      panNumber: '301245786',
+      phone: '061-463020',
+      email: 'contact@phewaeye.example.com',
+      website: 'www.phewaeye.example.com',
+      address: { country: 'Nepal', state: 'Gandaki Province', district: 'Kaski', city: 'Pokhara', street: 'Lakeside Road, Ward 6' },
+      facilityCount: 2,
+      bedCount: 40,
+      doctorCount: 14,
+      primaryContact: { name: 'Kiran Gurung', phone: '9856031247', email: 'kiran.gurung@phewaeye.example.com' },
+      secondaryContact: { name: 'Dr. Asha Paudel', phone: '9846120558', email: 'asha.paudel@phewaeye.example.com' },
+      plan: 'STANDARD',
+      message: 'We run a main hospital and a vision centre and would like both on the platform. Most of our patients book by phone today.',
+    },
+    {
+      id: 'onb-1004',
+      reference: 'ONB-1004',
+      status: 'SUBMITTED',
+      submittedAt: at(5),
+      organizationName: 'Mithila Women and Children Hospital',
+      type: 'SPECIALTY',
+      registrationNumber: 'MDS-HS-2078-0219',
+      phone: '041-527716',
+      address: { country: 'Nepal', state: 'Madhesh Province', district: 'Dhanusha', city: 'Janakpur', street: 'Station Road, Ward 4' },
+      bedCount: 60,
+      doctorCount: 18,
+      primaryContact: { name: 'Rajesh Yadav', phone: '9804811920', email: 'rajesh.yadav@mithilawch.example.com' },
+      plan: 'UNDECIDED',
+    },
+  ];
+}

@@ -1,9 +1,10 @@
-/* Client admin: cancellation window and refund percent. */
+/* Client admin: cancellation window and refund percent; registration and licensing details. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/api';
 import AdminPage from '@/components/admin/AdminPage';
 import { bad } from '@/components/admin/form';
+import RegistrationSettings from '@/components/admin/RegistrationSettings';
 import ErrorText from '@/components/ErrorText';
 import { useToast } from '@/components/Toast';
 import { t } from '@/i18n';
@@ -56,6 +57,8 @@ export default function HospitalSettings() {
         <ErrorText error={save.error} />
         <div><button className="btn btn-primary" id="settings-save" type="submit" disabled={save.isPending || !settings}>{t('common.save')}</button></div>
       </form>
+      <p className="muted" style={{ margin: '28px 0 10px', maxWidth: 760 }}>{t('settings.registrationsIntro')}</p>
+      {hospital.data && <RegistrationSettings key={hospital.data.id} hospital={hospital.data} />}
     </AdminPage>
   );
 }

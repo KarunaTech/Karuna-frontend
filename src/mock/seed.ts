@@ -1,10 +1,13 @@
 // Seed data of the mock backend: Nepal hospitals, staff, doctors, pharmacy and patients, plus (in the full demo
 // volume) generated patients and three weeks of activity. Built on first run and again after "Reset demo data".
+import { buildPlans, seedSubscription } from './seed/plans';
 import type { MockDb } from './db';
 import { buildDoctors } from './seed/doctors';
 import { buildActivity } from './seed/activity';
 import { DEMO_PASSWORD, buildOrg, hospitalCodes } from './seed/org';
 import type { DemoAccount } from './seed/org';
+import { buildCountryConfigs } from './seed/countries';
+import { buildPartnerRequests } from './seed/partners';
 import { buildPatients, PATIENT_ACCOUNTS } from './seed/patients';
 import { buildPharmacy } from './seed/pharmacy';
 import { seedVolume } from './seed/volume';
@@ -32,6 +35,8 @@ export { DEMO_PASSWORD };
  */
 export function buildSeed(now: Date, browserDeviceId: string): MockDb {
   const org = buildOrg();
+  const plans = buildPlans(now);
+  for (const h of org.hospitals) h.subscription = seedSubscription(h.code, plans, now);
   const doctors = buildDoctors(now);
   const pharmacy = buildPharmacy(now, hospitalCodes());
   const patients = buildPatients(now, {
@@ -100,9 +105,13 @@ export function buildSeed(now: Date, browserDeviceId: string): MockDb {
     auditLogs: more('auditLogs'),
     devices,
     deviceChangeRequests: [],
+    partnerRequests: buildPartnerRequests(now, platformIds[0]),
+    countryConfigs: buildCountryConfigs(now),
+    subscriptionPlans: plans,
     sessions: [],
     holds: [],
     otps: [],
+    contactCodes: [],
   };
 }
 

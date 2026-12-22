@@ -1,6 +1,17 @@
 // Mock handlers: hospital setup (platform admin), departments, desks and staff (client admin), desk links (department head).
-import { HOSPITAL_TYPES } from '../../dto';
-import type {
+import { CONTACT_LANGUAGES, HOSPITAL_TYPES, OWNERSHIP_TYPES } from '../../dto';
+import type { ChooseSubscriptionRequest, UpdateRegistrationsRequest, ConfirmPasswordRequest,
+  ContactChannel,
+  ContactRole,
+  ContactCodeSentDto,
+  ContactLanguage,
+  CountryConfigDto,
+  OrganizationContactDto,
+  OrganizationContactRequest,
+  SendContactCodeRequest,
+  VerifyContactRequest,
+  OrganizationProfileDto,
+  OwnershipType,
   HospitalType,
   UpdateHospitalRequest,
   AppointHeadRequest,
@@ -21,12 +32,19 @@ import type {
   UpdateHospitalSettingsRequest,
   UpdateStaffRequest,
 } from '../../dto';
-import { checkAddress, checkContact, checkEmail, isBlank } from '../address';
+import { DIAL_CODE, contactName, fullMobile, phoneDigits } from '../../lib/contact';
+import { checkRegistrations, findCountry } from '../../lib/orgRules';
+import { checkAddress, checkEmail } from '../address';
+import { canonicalTimeZone } from '../../lib/timezones';
+import { confirmPassword } from '../confirm';
+import { checkSubscription } from './plans';
 import { approvedAt } from '../approval';
 import { audit } from '../audit';
 import { defineHandler, fail, invalid, requireHospital, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
-import { uid } from '../db';
+import { ApiError } from '../../api/errors';
+import { CommitThenThrow, uid } from '../db';
+import { queueNotification } from '../notify';
 import { membershipActive } from '../db';
 import type { MockDb, MockMembership, MockUser } from '../db';
 
@@ -76,6 +94,8 @@ function toStaffDto(m: MockMembership, user: MockUser): StaffDto {
     email: user.email ?? '',
   };
   if (user.phone) dto.phone = user.phone;
+  if (user.designation) dto.designation = user.designation;
+  if (user.preferredLanguage) dto.preferredLanguage = user.preferredLanguage;
   if (user.address) dto.address = { ...user.address };
   if (m.doctorProfileId) dto.doctorProfileId = m.doctorProfileId;
   return dto;
@@ -104,24 +124,160 @@ function emailTaken(db: MockDb, email: string, exceptUserId?: string): boolean {
 }
 
 /** Checks the details shared by create and update: name, type, address, phone and contacts. */
-function checkDetails(body: UpdateHospitalRequest | CreateHospitalRequest | undefined, errors: Record<string, string>) {
-  for (const f of ['name', 'phone'] as const) if (!body?.[f]?.trim()) errors[f] = 'This field is required';
-  if (!HOSPITAL_TYPES.includes(body?.type as HospitalType)) errors.type = 'Choose the type of hospital';
-  const address = checkAddress(body?.address, 'address', errors);
-  const primaryContact = checkContact(body?.primaryContact, 'primaryContact', errors);
-  const secondaryContact = isBlank(body?.secondaryContact) ? undefined : checkContact(body?.secondaryContact, 'secondaryContact', errors);
-  return { name: body?.name?.trim() ?? '', type: body?.type as HospitalType, phone: body?.phone?.trim() ?? '', address, primaryContact, secondaryContact };
+const WEBSITE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+([/?#].*)?$/i;
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/**
+ * Checks the organization profile. Legal name and ownership are required; registration and licensing values are
+ * checked against the address country's configuration (`checkRegistrations`): which fields exist, which are required
+ * for this ownership and type, and their format.
+ */
+/**
+ * Checks the organization profile. Registrations, website and year established belong to the client admin
+ * (hospital.updateRegistrations): here they are optional, only their format is checked, and when left out the
+ * `previous` values stay.
+ */
+function checkProfile(
+  db: MockDb, body: OrganizationProfileDto | undefined, country: string, type: HospitalType, now: Date, errors: Record<string, string>, previous?: OrganizationProfileDto,
+): OrganizationProfileDto {
+  const legalName = text(body?.legalName);
+  if (!legalName) errors.legalName = 'Enter the legal organization name';
+  const ownershipType = body?.ownershipType as OwnershipType;
+  if (!OWNERSHIP_TYPES.includes(ownershipType)) errors.ownershipType = 'Choose the ownership type';
+  const ownershipOther = text(body?.ownershipOther);
+  if (ownershipType === 'OTHER' && !ownershipOther) errors.ownershipOther = 'Describe the ownership';
+  const config = findCountry(db.countryConfigs, country);
+  const registrations = body?.registrations !== undefined
+    ? checkRegistrations(config, ownershipType, type, body.registrations, errors, false)
+    // Kept, less any key the country no longer defines.
+    : Object.fromEntries(Object.entries(previous?.registrations ?? {}).filter(([k]) => config.registrationFields.some((f) => f.key === k)));
+  const extra = checkWebsiteAndYear(body?.website !== undefined ? body.website : previous?.website, body?.yearEstablished !== undefined ? body.yearEstablished : previous?.yearEstablished, now, errors);
+
+  const profile: OrganizationProfileDto = { legalName, ownershipType, registrations, ...extra };
+  if (ownershipType === 'OTHER') profile.ownershipOther = ownershipOther;
+  return profile;
 }
 
-function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResultDto {
+/** Website and year established: both optional; the format and range are checked. */
+function checkWebsiteAndYear(rawWebsite: unknown, year: number | null | undefined, now: Date, errors: Record<string, string>): Pick<OrganizationProfileDto, 'website' | 'yearEstablished'> {
+  const out: Pick<OrganizationProfileDto, 'website' | 'yearEstablished'> = {};
+  const website = text(rawWebsite);
+  if (website && !WEBSITE.test(website)) errors.website = 'Enter a web address such as www.example.com';
+  else if (website) out.website = website;
+  const thisYear = now.getUTCFullYear();
+  if (year !== undefined && year !== null && (!Number.isInteger(year) || year < 1800 || year > thisYear)) errors.yearEstablished = `Enter a year from 1800 to ${thisYear}`;
+  else if (typeof year === 'number') out.yearEstablished = year;
+  return out;
+}
+
+/**
+ * The client admin's registration and licensing details: the country's fields (required ones enforced, following the
+ * ownership and organization type), website and year established. Replaces all three.
+ */
+function updateRegistrations(ctx: MockCtx, hospitalId: string, body: UpdateRegistrationsRequest): HospitalDto {
+  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'PLATFORM_ADMIN');
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  const errors: Record<string, string> = {};
+  const registrations = checkRegistrations(findCountry(ctx.db.countryConfigs, h.address.country), h.ownershipType, h.type, body?.registrations, errors);
+  const extra = checkWebsiteAndYear(body?.website, body?.yearEstablished, ctx.now(), errors);
+  if (Object.keys(errors).length) invalid(errors);
+  h.registrations = registrations;
+  delete h.website;
+  delete h.yearEstablished;
+  Object.assign(h, extra);
+  audit(ctx, 'UPDATE_REGISTRATIONS', 'Hospital', h.id, undefined, { hospitalId });
+  return h;
+}
+
+
+const PROFILE_KEYS = ['legalName', 'ownershipType', 'ownershipOther', 'registrations', 'website', 'yearEstablished'] as const;
+
+const NAME_MAX = 60;
+const UNVERIFIED = { status: 'UNVERIFIED' as const };
+
+/** True when nothing of a contact was filled in (an optional secondary contact left empty). */
+function contactBlank(v: OrganizationContactRequest | null | undefined): boolean {
+  return !v || ![v.firstName, v.middleName, v.lastName, v.designation, v.email, v.mobile].some((x) => text(x));
+}
+
+/**
+ * Checks a contact person (primary or secondary, errors under `primaryContact.*` / `secondaryContact.*`): first and
+ * last name, designation, email and mobile required; the dialing code and language default from the country. A
+ * channel keeps its verification while its email / full mobile is unchanged.
+ */
+function checkContactPerson(
+  value: OrganizationContactRequest | undefined, k: string, country: CountryConfigDto, previous: OrganizationContactDto | undefined, errors: Record<string, string>,
+): OrganizationContactDto {
+  const firstName = text(value?.firstName);
+  const middleName = text(value?.middleName);
+  const lastName = text(value?.lastName);
+  if (!firstName) errors[`${k}.firstName`] = 'Enter the first name';
+  if (!lastName) errors[`${k}.lastName`] = 'Enter the last name';
+  for (const [f, v] of [['firstName', firstName], ['middleName', middleName], ['lastName', lastName]] as const) {
+    if (v.length > NAME_MAX) errors[`${k}.${f}`] = `Use at most ${NAME_MAX} characters`;
+  }
+  const designation = text(value?.designation);
+  if (!designation) errors[`${k}.designation`] = 'Enter the designation, e.g. Hospital director';
+  const email = checkEmail(value?.email, `${k}.email`, errors);
+  const dialCode = phoneDigits(value?.dialCode) || country.dialCode;
+  if (!DIAL_CODE.test(dialCode)) errors[`${k}.dialCode`] = 'Enter the dialing code, e.g. +977';
+  const mobile = phoneDigits(value?.mobile);
+  if (!mobile) errors[`${k}.mobile`] = 'Enter the mobile number';
+  else if (!/^\d{4,14}$/.test(mobile)) errors[`${k}.mobile`] = 'Enter digits only, without the dialing code';
+  else if (dialCode.length - 1 + mobile.length > 15) errors[`${k}.mobile`] = 'This number is too long';
+  const preferredLanguage = (value?.preferredLanguage || country.defaultLanguage) as ContactLanguage;
+  if (!CONTACT_LANGUAGES.includes(preferredLanguage)) errors[`${k}.preferredLanguage`] = 'Choose a language';
+
+  const same = (a: string | undefined, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
+  const contact: OrganizationContactDto = {
+    firstName, lastName, designation, email, dialCode, mobile, preferredLanguage,
+    verification: {
+      email: previous && same(previous.email, email) ? previous.verification.email : UNVERIFIED,
+      mobile: previous && same(fullMobile(previous), `${dialCode} ${mobile}`) ? previous.verification.mobile : UNVERIFIED,
+    },
+  };
+  if (middleName) contact.middleName = middleName;
+  return contact;
+}
+
+function checkDetails(ctx: MockCtx, body: UpdateHospitalRequest | CreateHospitalRequest | undefined, errors: Record<string, string>, previous?: HospitalDto) {
+  if (!body?.name?.trim()) errors.name = 'Enter the display name';
+  if (!body?.phone?.trim()) errors.phone = 'Enter the business phone';
+  else if (!/^[0-9+()\-\s]{6,20}$/.test(body.phone.trim())) errors.phone = 'Enter a valid phone number';
+  const businessEmail = text(body?.businessEmail) ? checkEmail(body?.businessEmail, 'businessEmail', errors) : undefined;
+  if (!HOSPITAL_TYPES.includes(body?.type as HospitalType)) errors.type = 'Choose the organization type';
+  const address = checkAddress(body?.address, 'address', errors, ctx.db.countryConfigs);
+  const country = findCountry(ctx.db.countryConfigs, address.country);
+  const timeZone = canonicalTimeZone(body?.timeZone);
+  if (!text(body?.timeZone)) errors.timeZone = 'Choose the time zone';
+  else if (!timeZone) errors.timeZone = 'Use a time-zone identifier such as Asia/Kathmandu';
+  const profile = checkProfile(ctx.db, body, address.country, body?.type as HospitalType, ctx.now(), errors, previous);
+  const primaryContact = checkContactPerson(body?.primaryContact, 'primaryContact', country, previous?.primaryContact, errors);
+  const secondaryContact = contactBlank(body?.secondaryContact)
+    ? undefined
+    : checkContactPerson(body?.secondaryContact, 'secondaryContact', country, previous?.secondaryContact, errors);
+  return {
+    name: body?.name?.trim() ?? '', type: body?.type as HospitalType, phone: body?.phone?.trim() ?? '', businessEmail, timeZone: timeZone ?? '',
+    address, profile, primaryContact, secondaryContact,
+  };
+}
+
+/** Creates a hospital and its first client admin (also used when a partner request is approved). */
+export function createHospital(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResultDto {
   const errors: Record<string, string> = {};
   const code = body?.code?.trim().toUpperCase() ?? '';
   if (!code) errors.code = 'Code is required';
   else if (ctx.db.hospitals.some((h) => h.code.toUpperCase() === code)) errors.code = 'This hospital code is already used';
-  const { name, type, phone, address, primaryContact, secondaryContact } = checkDetails(body, errors);
-  if (!body?.adminName?.trim()) errors.adminName = 'This field is required';
-  const adminEmail = checkEmail(body?.adminEmail, 'adminEmail', errors);
-  if (!errors.adminEmail && emailTaken(ctx.db, adminEmail)) errors.adminEmail = 'This email is already used';
+  const { name, type, phone, businessEmail, timeZone, address, profile, primaryContact, secondaryContact } = checkDetails(ctx, body, errors);
+  // The client admin: the same fields as a contact (errors under `admin.*`), or just a name and email.
+  const country = findCountry(ctx.db.countryConfigs, address.country);
+  const admin = body?.admin ? checkContactPerson(body.admin, 'admin', country, undefined, errors) : undefined;
+  const adminName = admin ? [admin.firstName, admin.middleName, admin.lastName].filter(Boolean).join(' ') : text(body?.adminName);
+  if (!admin && !adminName) errors.adminName = 'This field is required';
+  const emailKey = admin ? 'admin.email' : 'adminEmail';
+  const adminEmail = admin ? admin.email : checkEmail(body?.adminEmail, 'adminEmail', errors);
+  if (!errors[emailKey] && emailTaken(ctx.db, adminEmail)) errors[emailKey] = 'This email is already used';
+  const subscription = checkSubscription(ctx, body?.subscription, errors);
   const settings = { ...DEFAULT_SETTINGS, ...(body?.settings ?? {}) };
   if (body?.settings) {
     try {
@@ -137,16 +293,22 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
     code,
     name,
     type,
+    ...profile,
     address,
     phone,
+    timeZone,
     primaryContact,
-    active: true,
+    // Not live until the primary contact's email is verified (verifyContact activates it).
+    active: false,
+    subscription: subscription!,
     settings,
   };
+  if (businessEmail) hospital.businessEmail = businessEmail;
   if (secondaryContact) hospital.secondaryContact = secondaryContact;
   ctx.db.hospitals.push(hospital);
   const initialPassword = randomPassword();
-  const user: MockUser = { id: uid('usr'), name: body.adminName.trim(), password: initialPassword, email: adminEmail, kind: 'STAFF', globalPositions: [], active: true };
+  const user: MockUser = { id: uid('usr'), name: adminName, password: initialPassword, email: adminEmail, kind: 'STAFF', globalPositions: [], active: true };
+  if (admin) Object.assign(user, { phone: `${admin.dialCode} ${admin.mobile}`, designation: admin.designation, preferredLanguage: admin.preferredLanguage });
   ctx.db.users.push(user);
   const membership: MockMembership = { userId: user.id, hospitalId: hospital.id, positions: ['CLIENT_ADMIN'], deskIds: [], headOfDepartmentIds: [] };
   ctx.db.memberships.push(membership);
@@ -157,13 +319,89 @@ function create(ctx: MockCtx, body: CreateHospitalRequest): CreateHospitalResult
 function update(ctx: MockCtx, hospitalId: string, body: UpdateHospitalRequest): HospitalDto {
   const h = hospitalOrThrow(ctx.db, hospitalId);
   const errors: Record<string, string> = {};
-  const d = checkDetails(body, errors);
-  if (typeof body?.active !== 'boolean') errors.active = 'Active is required';
+  const d = checkDetails(ctx, body, errors, h);
   if (Object.keys(errors).length > 0) invalid(errors);
-  Object.assign(h, { name: d.name, type: d.type, phone: d.phone, address: d.address, primaryContact: d.primaryContact, active: body.active });
+  for (const k of PROFILE_KEYS) delete h[k];
+  Object.assign(h, {
+    name: d.name, type: d.type, ...d.profile, phone: d.phone, timeZone: d.timeZone, address: d.address, primaryContact: d.primaryContact,
+  });
+  if (d.businessEmail) h.businessEmail = d.businessEmail;
+  else delete h.businessEmail;
   if (d.secondaryContact) h.secondaryContact = d.secondaryContact;
   else delete h.secondaryContact;
+  // Codes sent to an address or number that changed (or a removed contact) are void.
+  ctx.db.contactCodes = ctx.db.contactCodes.filter((c) => {
+    if (c.hospitalId !== h.id) return true;
+    const person = contactOf(h, c.contact ?? 'PRIMARY');
+    return !!person && c.sentTo === sentToOf(person, c.channel);
+  });
   audit(ctx, 'UPDATE', 'Hospital', h.id, undefined, { hospitalId });
+  return h;
+}
+
+const CODE_MINUTES = 10;
+const CODE_TRIES = 5;
+const CHANNELS: ContactChannel[] = ['EMAIL', 'MOBILE'];
+
+const ROLES: ContactRole[] = ['PRIMARY', 'SECONDARY'];
+
+const channelKey = (c: ContactChannel) => (c === 'EMAIL' ? 'email' : 'mobile');
+const contactOf = (h: HospitalDto, role: ContactRole) => (role === 'PRIMARY' ? h.primaryContact : h.secondaryContact);
+const sentToOf = (p: OrganizationContactDto, channel: ContactChannel) => (channel === 'EMAIL' ? p.email : fullMobile(p));
+
+/** The contact and channel a code request names; 422 when the hospital has no such contact. */
+function codeTarget(h: HospitalDto, body: SendContactCodeRequest | VerifyContactRequest | undefined) {
+  const role = body?.contact ?? 'PRIMARY';
+  const channel = body?.channel;
+  if (!ROLES.includes(role)) invalid({ contact: 'Choose PRIMARY or SECONDARY' });
+  if (!CHANNELS.includes(channel as ContactChannel)) invalid({ channel: 'Choose EMAIL or MOBILE' });
+  const person = contactOf(h, role);
+  if (!person) invalid({ contact: 'This hospital has no secondary contact' });
+  return { role, channel: channel as ContactChannel, person: person as OrganizationContactDto };
+}
+
+/** Sends a 6-digit code to a contact's email or mobile; the channel becomes PENDING. */
+function sendContactCode(ctx: MockCtx, hospitalId: string, body: SendContactCodeRequest): ContactCodeSentDto {
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  const { role, channel, person } = codeTarget(h, body);
+  if (person.verification[channelKey(channel)].status === 'VERIFIED') invalid({ channel: 'This is already verified' });
+  const now = ctx.now();
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const sentTo = sentToOf(person, channel);
+  const expiresAt = new Date(now.getTime() + CODE_MINUTES * 60_000).toISOString();
+  ctx.db.contactCodes = ctx.db.contactCodes.filter((c) => !(c.hospitalId === h.id && (c.contact ?? 'PRIMARY') === role && c.channel === channel));
+  ctx.db.contactCodes.push({ hospitalId: h.id, contact: role, channel, sentTo, code, expiresAt, attempts: 0 });
+  person.verification[channelKey(channel)] = { status: 'PENDING', sentAt: now.toISOString() };
+  queueNotification(ctx.db, channel === 'EMAIL' ? 'EMAIL' : 'SMS', sentTo, 'CONTACT_CODE', {
+    code, name: contactName(person), role: role === 'PRIMARY' ? 'primary' : 'secondary', org: h.name, minutes: String(CODE_MINUTES), hospitalId: h.id,
+  });
+  audit(ctx, 'SEND_CODE', 'Hospital', h.id, undefined, { hospitalId: h.id });
+  return { contact: role, channel, sentTo, expiresAt };
+}
+
+/**
+ * Confirms a code; the channel becomes VERIFIED. A verified primary email activates a hospital that has never been
+ * live; the secondary contact's verification is recorded only.
+ */
+function verifyContact(ctx: MockCtx, hospitalId: string, body: VerifyContactRequest): HospitalDto {
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  const { role, channel, person } = codeTarget(h, body);
+  const row = ctx.db.contactCodes.find((c) => c.hospitalId === h.id && (c.contact ?? 'PRIMARY') === role && c.channel === channel);
+  const now = ctx.now();
+  if (!row || row.expiresAt < now.toISOString() || row.attempts >= CODE_TRIES) invalid({ code: 'This code has expired; send a new one' });
+  if (text(body?.code) !== row.code) {
+    row.attempts += 1;
+    throw new CommitThenThrow(new ApiError(422, 'VALIDATION', 'Validation failed', { code: row.attempts >= CODE_TRIES ? 'Too many wrong codes; send a new one' : 'Wrong code' }));
+  }
+  ctx.db.contactCodes = ctx.db.contactCodes.filter((c) => c !== row);
+  person.verification[channelKey(channel)] = {
+    status: 'VERIFIED', sentAt: person.verification[channelKey(channel)].sentAt, verifiedAt: now.toISOString(), verifiedBy: ctx.session!.user.id,
+  };
+  if (role === 'PRIMARY' && channel === 'EMAIL' && !h.activatedAt) {
+    h.active = true;
+    h.activatedAt = now.toISOString();
+  }
+  audit(ctx, 'VERIFY_CONTACT', 'Hospital', h.id, undefined, { hospitalId: h.id });
   return h;
 }
 
@@ -293,7 +531,7 @@ function createStaff(ctx: MockCtx, hospitalId: string, body: CreateStaffRequest)
   if (!body?.password || body.password.length < 6) errors.password = 'Password must be at least 6 characters';
   const email = checkEmail(body?.email, 'email', errors);
   if (!errors.email && emailTaken(ctx.db, email)) errors.email = 'This email is already used';
-  const address = checkAddress(body?.address, 'address', errors);
+  const address = checkAddress(body?.address, 'address', errors, ctx.db.countryConfigs);
   const deskIds = body?.deskIds ?? [];
   const deskError = validateDesks(ctx.db, hospitalId, deskIds);
   if (deskError) errors.deskIds = deskError;
@@ -329,7 +567,7 @@ function updateStaff(ctx: MockCtx, hospitalId: string, userId: string, body: Upd
   if (body?.name !== undefined && !body.name.trim()) errors.name = 'Name is required';
   const email = body?.email !== undefined ? checkEmail(body.email, 'email', errors) : undefined;
   if (email && !errors.email && emailTaken(ctx.db, email, user.id)) errors.email = 'This email is already used';
-  const address = body?.address !== undefined ? checkAddress(body.address, 'address', errors) : undefined;
+  const address = body?.address !== undefined ? checkAddress(body.address, 'address', errors, ctx.db.countryConfigs) : undefined;
   if (Object.keys(errors).length > 0) invalid(errors);
   if (positions?.includes('DOCTOR') && !membership.doctorProfileId) invalid({ positions: 'A doctor needs a doctor profile; create the login with one' });
   if (positions) {
@@ -359,14 +597,57 @@ function assignDesks(ctx: MockCtx, hospitalId: string, userId: string, body: Ass
   return toStaffDto(membership, user);
 }
 
+/** Replaces the hospital's subscription (e.g. a paid one after the free trial, a renewal or another plan); audited. */
+function changeSubscription(ctx: MockCtx, hospitalId: string, body: ChooseSubscriptionRequest): HospitalDto {
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  const errors: Record<string, string> = {};
+  const subscription = checkSubscription(ctx, body, errors, h.subscription);
+  if (Object.keys(errors).length) invalid(errors);
+  h.subscription = subscription!;
+  audit(ctx, 'CHANGE_SUBSCRIPTION', 'Hospital', h.id, undefined, { hospitalId: h.id });
+  return h;
+}
+
+/** Switches a hospital on; one that has never been live needs its primary contact's email verified first. */
+function activate(ctx: MockCtx, hospitalId: string): HospitalDto {
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  if (h.active) invalid({ active: 'The hospital is already active' });
+  if (!h.activatedAt && h.primaryContact.verification.email.status !== 'VERIFIED') invalid({ active: "Verify the primary contact's email before activating the hospital" });
+  h.active = true;
+  h.activatedAt ??= ctx.now().toISOString();
+  delete h.deactivatedAt;
+  delete h.deactivationReason;
+  audit(ctx, 'ACTIVATE', 'Hospital', h.id, undefined, { hospitalId: h.id });
+  return h;
+}
+
+/** Switches a hospital off after the platform admin re-enters their password: hidden from patients, no new bookings. */
+function deactivate(ctx: MockCtx, hospitalId: string, body: ConfirmPasswordRequest): HospitalDto {
+  const h = hospitalOrThrow(ctx.db, hospitalId);
+  if (!h.active) invalid({ active: 'The hospital is already inactive' });
+  const reason = confirmPassword(ctx, body);
+  h.active = false;
+  h.deactivatedAt = ctx.now().toISOString();
+  if (reason) h.deactivationReason = reason;
+  else delete h.deactivationReason;
+  audit(ctx, 'DEACTIVATE', 'Hospital', h.id, undefined, { hospitalId: h.id });
+  return h;
+}
+
 export const hospitalHandlers = {
-  'hospital.create': defineHandler((ctx, req) => create(ctx, req.body as CreateHospitalRequest)),
+  'hospital.changeSubscription': defineHandler((ctx, req) => changeSubscription(ctx, req.params.hospitalId, req.body as ChooseSubscriptionRequest)),
+  'hospital.activate': defineHandler((ctx, req) => activate(ctx, req.params.hospitalId)),
+  'hospital.deactivate': defineHandler((ctx, req) => deactivate(ctx, req.params.hospitalId, req.body as ConfirmPasswordRequest)),
+  'hospital.create': defineHandler((ctx, req) => createHospital(ctx, req.body as CreateHospitalRequest)),
   'hospital.update': defineHandler((ctx, req) => update(ctx, req.params.hospitalId, req.body as UpdateHospitalRequest)),
+  'hospital.sendContactCode': defineHandler((ctx, req) => sendContactCode(ctx, req.params.hospitalId, req.body as SendContactCodeRequest)),
+  'hospital.verifyContact': defineHandler((ctx, req) => verifyContact(ctx, req.params.hospitalId, req.body as VerifyContactRequest)),
   'hospital.list': defineHandler((ctx) => ctx.db.hospitals),
   'hospital.get': defineHandler((ctx, req) => {
     requireHospital(ctx, req.params.hospitalId);
     return hospitalOrThrow(ctx.db, req.params.hospitalId);
   }),
+  'hospital.updateRegistrations': defineHandler((ctx, req) => updateRegistrations(ctx, req.params.hospitalId, req.body as UpdateRegistrationsRequest)),
   'hospital.updateSettings': defineHandler((ctx, req) => updateSettings(ctx, req.params.hospitalId, req.body as UpdateHospitalSettingsRequest)),
   'hospital.listDepartments': defineHandler((ctx, req) => {
     requireHospital(ctx, req.params.hospitalId);

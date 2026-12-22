@@ -2,6 +2,7 @@
 import { getDeviceId } from '../lib/device';
 import { ENDPOINTS } from './endpoints';
 import { httpTransport } from './http';
+import { usesSharedStore, withSharedStore } from './sharedStore';
 import type { Transport } from './transport';
 import type {
   DepartmentOverviewDto,
@@ -11,6 +12,7 @@ import type {
   AppointHeadRequest,
   AppointmentDto,
   AppointmentQuery,
+  HospitalAppointmentsQuery,
   AssignDesksRequest,
   AuditLogDto,
   AuditQuery,
@@ -115,6 +117,24 @@ import type {
   VisitDetailDto,
   VisitDto,
   VitalsDto,
+  ApprovePartnerRequest,
+  ContactCodeSentDto,
+  SendContactCodeRequest,
+  VerifyContactRequest,
+  CountryConfigDto,
+  SaveCountryConfigRequest,
+  PublicPlanDto,
+  SaveSubscriptionPlanRequest,
+  ConfirmPasswordRequest,
+  ChooseSubscriptionRequest,
+  UpdateRegistrationsRequest,
+  SubscriptionPlanDto,
+  ApprovePartnerResultDto,
+  PartnerRequestDto,
+  PartnerRequestQuery,
+  PartnerSubmittedDto,
+  SetPartnerStatusRequest,
+  SubmitPartnerRequest,
 } from '../dto';
 
 /** Typed surface of `api`: one function per registry endpoint (id `<module>.<operation>`). */
@@ -141,6 +161,12 @@ export interface ApiMap {
   hospital: {
     create(body: CreateHospitalRequest): Promise<CreateHospitalResultDto>;
     update(params: { hospitalId: string }, body: UpdateHospitalRequest): Promise<HospitalDto>;
+    sendContactCode(params: { hospitalId: string }, body: SendContactCodeRequest): Promise<ContactCodeSentDto>;
+    verifyContact(params: { hospitalId: string }, body: VerifyContactRequest): Promise<HospitalDto>;
+    activate(params: { hospitalId: string }): Promise<HospitalDto>;
+    changeSubscription(params: { hospitalId: string }, body: ChooseSubscriptionRequest): Promise<HospitalDto>;
+    updateRegistrations(params: { hospitalId: string }, body: UpdateRegistrationsRequest): Promise<HospitalDto>;
+    deactivate(params: { hospitalId: string }, body: ConfirmPasswordRequest): Promise<HospitalDto>;
     list(): Promise<HospitalDto[]>;
     get(params: { hospitalId: string }): Promise<HospitalDto>;
     updateSettings(params: { hospitalId: string }, body: UpdateHospitalSettingsRequest): Promise<HospitalDto>;
@@ -191,6 +217,7 @@ export interface ApiMap {
     setStatus(params: { appointmentId: string }, body: SetStatusRequest): Promise<AppointmentDto>;
     myAppointments(query?: MyAppointmentsQuery): Promise<PageResponse<AppointmentDto>>;
     deskAppointments(params: { hospitalId: string }, query?: DeskAppointmentsQuery): Promise<PageResponse<AppointmentDto>>;
+    hospitalAppointments(params: { hospitalId: string }, query?: HospitalAppointmentsQuery): Promise<PageResponse<AppointmentDto>>;
     departmentAppointments(params: { departmentId: string }, query?: AppointmentQuery): Promise<PageResponse<AppointmentDto>>;
     doctorAppointments(params: { doctorProfileId: string }, query?: AppointmentQuery): Promise<PageResponse<AppointmentDto>>;
     queue(params: { assignmentId: string }): Promise<QueueStateDto>;
@@ -246,6 +273,27 @@ export interface ApiMap {
     me(): Promise<PatientDto>;
     updateMe(body: UpdatePatientRequest): Promise<PatientDto>;
   };
+  partners: {
+    submit(body: SubmitPartnerRequest): Promise<PartnerSubmittedDto>;
+    list(query?: PartnerRequestQuery): Promise<PartnerRequestDto[]>;
+    get(params: { requestId: string }): Promise<PartnerRequestDto>;
+    setStatus(params: { requestId: string }, body: SetPartnerStatusRequest): Promise<PartnerRequestDto>;
+    approve(params: { requestId: string }, body: ApprovePartnerRequest): Promise<ApprovePartnerResultDto>;
+  };
+  countries: {
+    list(): Promise<CountryConfigDto[]>;
+    save(params: { code: string }, body: SaveCountryConfigRequest): Promise<CountryConfigDto>;
+    remove(params: { code: string }): Promise<OkDto>;
+  };
+  plans: {
+    list(): Promise<SubscriptionPlanDto[]>;
+    listPublic(): Promise<PublicPlanDto[]>;
+    create(body: SaveSubscriptionPlanRequest): Promise<SubscriptionPlanDto>;
+    update(params: { planId: string }, body: SaveSubscriptionPlanRequest): Promise<SubscriptionPlanDto>;
+    remove(params: { planId: string }): Promise<OkDto>;
+    activate(params: { planId: string }): Promise<SubscriptionPlanDto>;
+    deactivate(params: { planId: string }, body: ConfirmPasswordRequest): Promise<SubscriptionPlanDto>;
+  };
 }
 
 
@@ -275,7 +323,10 @@ function defaultTransport(): Transport {
   if (process.env.NEXT_PUBLIC_API_MODE === 'http') return httpTransport(API_URL, getAuthToken, () => deviceIdProvider());
   return async (req) => {
     mockLoaded ??= import('../mock').then((m) => m.mockTransport);
-    return (await mockLoaded)(req);
+    const mock = await mockLoaded;
+    if (!usesSharedStore()) return mock(req);
+    // Staff site: work on the public site's demo data, with the device id it knows.
+    return withSharedStore(() => mock({ ...req, deviceId: deviceIdProvider() }));
   };
 }
 

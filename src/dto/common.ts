@@ -12,14 +12,20 @@ export type LocalTime = string;
 
 /** A full postal address. */
 export interface AddressDto {
-  /** Country, e.g. Nepal. */
-  country: string;
-  /** State or province, e.g. Bagmati Province. */
-  state: string;
+  /** Address line 1: street address, e.g. "Maharajgunj Road, Ward 3" or "123 Main St". */
+  street: string;
+  /** Address line 2: apartment, suite, unit, building or floor, when given. */
+  line2?: string;
   /** City or municipality, e.g. Kathmandu. */
   city: string;
-  /** Street, tole and ward, e.g. "Maharajgunj Road, Ward 3". */
-  street: string;
+  /** District (county), where the country uses one, e.g. Kailali. */
+  district?: string;
+  /** State or province, e.g. Bagmati Province; empty where the country has none. */
+  state: string;
+  /** ZIP / postal / PIN code, where the country uses one; format per country (`CountryConfigDto.address`). */
+  postalCode?: string;
+  /** Country, e.g. Nepal. */
+  country: string;
 }
 
 /** A person to contact about a hospital (administrative contact). */
@@ -100,6 +106,14 @@ export interface ApiErrorDto {
   message: string;
   /** Per-field validation messages, keyed by request field name (only for `VALIDATION`). */
   fieldErrors?: Record<string, string>;
+}
+
+/** The caller's own password, asked again before a serious action such as deactivating a hospital. */
+export interface ConfirmPasswordRequest {
+  /** The signed-in user's password; wrong or missing → 422 VALIDATION on `password`. */
+  password: string;
+  /** Why, kept with the change (optional, at most 300 characters). */
+  reason?: string;
 }
 
 /** Empty success body for commands with nothing to return. */

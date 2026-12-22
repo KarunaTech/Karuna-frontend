@@ -61,15 +61,21 @@
 
 | Id | Method | Path | Positions | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `hospital.create` | POST | `/hospitals` | PLATFORM_ADMIN | [CreateHospitalRequest](#createhospitalrequest) | [CreateHospitalResultDto](#createhospitalresultdto) | Creates a hospital and its first CLIENT_ADMIN user. |
-| `hospital.update` | PUT | `/hospitals/{hospitalId}` | PLATFORM_ADMIN | [UpdateHospitalRequest](#updatehospitalrequest) | [HospitalDto](#hospitaldto) | Platform admin edits a hospital: name, type, address, phone, contacts and active flag (the code is fixed). |
+| `hospital.create` | POST | `/hospitals` | PLATFORM_ADMIN | [CreateHospitalRequest](#createhospitalrequest) | [CreateHospitalResultDto](#createhospitalresultdto) | Creates a hospital and its first CLIENT_ADMIN user (`admin`, with the same fields as a contact; or `adminName` + `adminEmail`). The hospital starts inactive until its primary contact's email is verified (hospital.verifyContact). |
+| `hospital.update` | PUT | `/hospitals/{hospitalId}` | PLATFORM_ADMIN | [UpdateHospitalRequest](#updatehospitalrequest) | [HospitalDto](#hospitaldto) | Platform admin edits a hospital: name, type, address, time zone, business phone and email, and contacts (the code is fixed; the subscription changes with hospital.changeSubscription). Changing a contact's email or mobile resets that verification. The active flag is not changed here: use hospital.activate / hospital.deactivate. |
+| `hospital.sendContactCode` | POST | `/hospitals/{hospitalId}/contacts/codes` | PLATFORM_ADMIN | [SendContactCodeRequest](#sendcontactcoderequest) | [ContactCodeSentDto](#contactcodesentdto) | Sends a 6-digit code to the primary (default) or secondary contact by email (EMAIL) or SMS (MOBILE), valid 10 minutes; the channel becomes PENDING (audited). Already verified, or no secondary contact → 422 VALIDATION. |
+| `hospital.changeSubscription` | PUT | `/hospitals/{hospitalId}/subscription` | PLATFORM_ADMIN | [ChooseSubscriptionRequest](#choosesubscriptionrequest) | [HospitalDto](#hospitaldto) | Replaces the hospital's subscription: a paid period after its free trial, a renewal or another plan (audited). A free trial only for a hospital's first subscription; same checks as hospital.create → 422 VALIDATION under `subscription.*`. |
+| `hospital.activate` | POST | `/hospitals/{hospitalId}/activate` | PLATFORM_ADMIN | — | [HospitalDto](#hospitaldto) | Switches an inactive hospital on (audited). One that has never been live needs a verified primary-contact email; already active → 422 VALIDATION on `active`. |
+| `hospital.deactivate` | POST | `/hospitals/{hospitalId}/deactivate` | PLATFORM_ADMIN | [ConfirmPasswordRequest](#confirmpasswordrequest) | [HospitalDto](#hospitaldto) | Switches a hospital off after the caller re-enters their password (audited, with the optional reason): hidden from patients, no new bookings. Wrong password → 422 VALIDATION on `password`; already inactive → 422 on `active`. |
+| `hospital.verifyContact` | POST | `/hospitals/{hospitalId}/contacts/verify` | PLATFORM_ADMIN | [VerifyContactRequest](#verifycontactrequest) | [HospitalDto](#hospitaldto) | Confirms a code; the channel becomes VERIFIED with time and verifying user (audited). Verifying the primary contact's email activates a hospital that has never been active; the secondary contact's is recorded only. Wrong code → 422 (5 tries), expired → 422. |
 | `hospital.list` | GET | `/hospitals` | PLATFORM_ADMIN | — | [HospitalDto](#hospitaldto)[] | Lists all hospitals, active or not. |
 | `hospital.get` | GET | `/hospitals/{hospitalId}` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [HospitalDto](#hospitaldto) | Gets a hospital. Staff: own hospitals only (403 TENANT_FORBIDDEN). |
+| `hospital.updateRegistrations` | PUT | `/hospitals/{hospitalId}/registrations` | PLATFORM_ADMIN, CLIENT_ADMIN | [UpdateRegistrationsRequest](#updateregistrationsrequest) | [HospitalDto](#hospitaldto) | The client admin enters the hospital's registration and licensing numbers (the address country's fields; required ones enforced after ownership and type exemptions), website and year established (audited). Missing or badly formatted → 422 VALIDATION under `registrations.<key>`. |
 | `hospital.updateSettings` | PUT | `/hospitals/{hospitalId}/settings` | PLATFORM_ADMIN, CLIENT_ADMIN | [UpdateHospitalSettingsRequest](#updatehospitalsettingsrequest) | [HospitalDto](#hospitaldto) | Changes cancellation window and refund percent. |
 | `hospital.listDepartments` | GET | `/hospitals/{hospitalId}/departments` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST, DOCTOR, PHARMACIST | — | [DepartmentDto](#departmentdto)[] | Lists the departments of a hospital. |
 | `hospital.createDepartment` | POST | `/hospitals/{hospitalId}/departments` | CLIENT_ADMIN | [CreateDepartmentRequest](#createdepartmentrequest) | [DepartmentDto](#departmentdto) | Creates a department. |
 | `hospital.appointHead` | PUT | `/hospitals/{hospitalId}/departments/{departmentId}/head` | CLIENT_ADMIN | [AppointHeadRequest](#appointheadrequest) | [DepartmentDto](#departmentdto) | Appoints or changes the department head; grants DEPT_HEAD to the new head and removes it from the old one if they head nothing else. |
-| `hospital.listDesks` | GET | `/hospitals/{hospitalId}/desks` | CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [ReceptionDeskDto](#receptiondeskdto)[] | Lists reception desks with the departments they serve. |
+| `hospital.listDesks` | GET | `/hospitals/{hospitalId}/desks` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, RECEPTIONIST | — | [ReceptionDeskDto](#receptiondeskdto)[] | Lists reception desks with the departments they serve. |
 | `hospital.createDesk` | POST | `/hospitals/{hospitalId}/desks` | CLIENT_ADMIN | [CreateDeskRequest](#createdeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Creates a reception desk with no department links (department heads add them). |
 | `hospital.updateDesk` | PUT | `/hospitals/{hospitalId}/desks/{deskId}` | CLIENT_ADMIN | [UpdateDeskRequest](#updatedeskrequest) | [ReceptionDeskDto](#receptiondeskdto) | Renames a reception desk. |
 | `hospital.setDeskDepartments` | PUT | `/hospitals/{hospitalId}/desks/{deskId}/departments` | CLIENT_ADMIN | [SetDeskDepartmentsRequest](#setdeskdepartmentsrequest) | [ReceptionDeskDto](#receptiondeskdto) | Client admin sets which departments a desk serves (full list). |
@@ -91,10 +97,10 @@
 | `doctor.listProfiles` | GET | `/doctor-profiles` | PLATFORM_ADMIN | [DoctorProfileQuery](#doctorprofilequery) | [PageResponse](#pageresponse)&lt;[DoctorOverviewDto](#doctoroverviewdto)&gt; | Platform admin lists every doctor (any approval status) by name, with approvals and assignments; `q` matches name, license number or specialty. |
 | `doctor.overview` | GET | `/doctor-profiles/{doctorProfileId}/overview` | PLATFORM_ADMIN | — | [DoctorOverviewDto](#doctoroverviewdto) | Platform admin reads one doctor's complete profile: approvals and assignments at every hospital. |
 | `doctor.updateProfile` | PUT | `/doctor-profiles/{doctorProfileId}` | CLIENT_ADMIN, PLATFORM_ADMIN | [UpdateDoctorProfileRequest](#updatedoctorprofilerequest) | [DoctorProfileDto](#doctorprofiledto) | Edits a profile (client admin of a hospital the doctor works at, or the platform admin). Changing name, license number, qualifications or photo sends the other hospitals' APPROVED approvals back to PENDING (all of them when the platform admin edits). |
-| `doctor.hospitalDoctors` | GET | `/hospitals/{hospitalId}/doctors` | CLIENT_ADMIN | [HospitalDoctorQuery](#hospitaldoctorquery) | [HospitalDoctorDto](#hospitaldoctordto)[] | Client admin lists the doctors assigned to this hospital with their approval here; PENDING ones oldest first, the rest by name. |
+| `doctor.hospitalDoctors` | GET | `/hospitals/{hospitalId}/doctors` | PLATFORM_ADMIN, CLIENT_ADMIN | [HospitalDoctorQuery](#hospitaldoctorquery) | [HospitalDoctorDto](#hospitaldoctordto)[] | Client admin (or the platform admin) lists the doctors assigned to this hospital with their approval here; PENDING ones oldest first, the rest by name. |
 | `doctor.review` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/review` | CLIENT_ADMIN | [ReviewDoctorRequest](#reviewdoctorrequest) | [DoctorApprovalDto](#doctorapprovaldto) | Client admin approves a doctor that is not approved yet (or reinstates a suspended one), rejects a draft or pending one, or suspends an approved one; this hospital only. |
 | `doctor.listAssignments` | GET | `/doctor-profiles/{doctorProfileId}/assignments` | CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorAssignmentDto](#doctorassignmentdto)[] | All assignments of a doctor. A doctor sees all own hospitals; others see only their hospital. |
-| `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
+| `doctor.listLeaves` | GET | `/doctor-profiles/{doctorProfileId}/leaves` | PLATFORM_ADMIN, CLIENT_ADMIN, DEPT_HEAD, DOCTOR | — | [DoctorLeaveDto](#doctorleavedto)[] | Leave days of a doctor. |
 | `doctor.addLeave` | POST | `/hospitals/{hospitalId}/doctor-profiles/{doctorProfileId}/leaves` | CLIENT_ADMIN | [AddLeaveRequest](#addleaverequest) | [DoctorLeaveDto](#doctorleavedto) | Client admin adds a leave day at the hospital in the path; slots on that day become unavailable. |
 | `doctor.removeLeave` | DELETE | `/doctor-leaves/{leaveId}` | CLIENT_ADMIN | — | [OkDto](#okdto) | Removes a leave day. |
 
@@ -119,6 +125,7 @@
 | `booking.setStatus` | PUT | `/appointments/{appointmentId}/status` | RECEPTIONIST, DOCTOR | [SetStatusRequest](#setstatusrequest) | [AppointmentDto](#appointmentdto) | Sets the status, e.g. NO_SHOW. |
 | `booking.myAppointments` | GET | `/me/appointments` | PATIENT | [MyAppointmentsQuery](#myappointmentsquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | The patient's own appointments across hospitals. |
 | `booking.deskAppointments` | GET | `/hospitals/{hospitalId}/desk-appointments` | RECEPTIONIST | [DeskAppointmentsQuery](#deskappointmentsquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | A day's appointments for the departments served by the receptionist's desks only. |
+| `booking.hospitalAppointments` | GET | `/hospitals/{hospitalId}/appointments` | PLATFORM_ADMIN, CLIENT_ADMIN | [HospitalAppointmentsQuery](#hospitalappointmentsquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | Appointments of a whole hospital, newest first, by department, doctor, patient, status or period. |
 | `booking.departmentAppointments` | GET | `/departments/{departmentId}/appointments` | CLIENT_ADMIN, DEPT_HEAD | [AppointmentQuery](#appointmentquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | Appointments of a department. |
 | `booking.doctorAppointments` | GET | `/doctor-profiles/{doctorProfileId}/appointments` | DOCTOR, DEPT_HEAD | [AppointmentQuery](#appointmentquery) | [PageResponse](#pageresponse)&lt;[AppointmentDto](#appointmentdto)&gt; | A doctor's appointments; the doctor sees all own hospitals. |
 | `booking.queue` | GET | `/assignments/{assignmentId}/queue` | RECEPTIONIST, DOCTOR | — | [QueueStateDto](#queuestatedto) | Today's live queue of an assignment. |
@@ -128,8 +135,8 @@
 
 | Id | Method | Path | Positions | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `billing.getInvoice` | GET | `/invoices/{invoiceId}` | PATIENT, CLIENT_ADMIN, RECEPTIONIST, PHARMACIST | — | [InvoiceDetailDto](#invoicedetaildto) | Invoice with payments and refunds (patients: own only). |
-| `billing.listInvoices` | GET | `/hospitals/{hospitalId}/invoices` | CLIENT_ADMIN, RECEPTIONIST, PHARMACIST | [InvoiceQuery](#invoicequery) | [PageResponse](#pageresponse)&lt;[InvoiceDto](#invoicedto)&gt; | Invoices of a hospital. |
+| `billing.getInvoice` | GET | `/invoices/{invoiceId}` | PLATFORM_ADMIN, PATIENT, CLIENT_ADMIN, RECEPTIONIST, PHARMACIST | — | [InvoiceDetailDto](#invoicedetaildto) | Invoice with payments and refunds (patients: own only). |
+| `billing.listInvoices` | GET | `/hospitals/{hospitalId}/invoices` | PLATFORM_ADMIN, CLIENT_ADMIN, RECEPTIONIST, PHARMACIST | [InvoiceQuery](#invoicequery) | [PageResponse](#pageresponse)&lt;[InvoiceDto](#invoicedto)&gt; | Invoices of a hospital. |
 | `billing.recordPayment` | POST | `/invoices/{invoiceId}/payments` | RECEPTIONIST, PHARMACIST | [RecordPaymentRequest](#recordpaymentrequest) | [InvoiceDetailDto](#invoicedetaildto) | Records a desk or counter payment, usually CASH. |
 | `billing.refund` | POST | `/invoices/{invoiceId}/refunds` | CLIENT_ADMIN, RECEPTIONIST | [RefundRequest](#refundrequest) | [InvoiceDetailDto](#invoicedetaildto) | Refunds part or all of a payment. |
 
@@ -147,8 +154,8 @@
 | `clinical.orderLabs` | POST | `/visits/{visitId}/lab-orders` | DOCTOR | [OrderLabsRequest](#orderlabsrequest) | [LabOrderDto](#laborderdto) | Orders lab tests and adds LAB lines to the visit invoice. |
 | `clinical.resultLab` | POST | `/lab-orders/{labOrderId}/result` | DOCTOR | [ResultLabRequest](#resultlabrequest) | [LabOrderDto](#laborderdto) | Enters the result of a lab order (→ RESULTED). |
 | `clinical.closeVisit` | POST | `/visits/{visitId}/close` | DOCTOR | — | [VisitDto](#visitdto) | Closes the visit; the appointment becomes COMPLETED. |
-| `clinical.listLabTests` | GET | `/hospitals/{hospitalId}/lab-tests` | DOCTOR | — | [LabTestDto](#labtestdto)[] | Lab tests the hospital offers, with prices. |
-| `clinical.patientHistory` | GET | `/hospitals/{hospitalId}/patients/{patientId}/history` | DOCTOR | — | [PatientHistoryDto](#patienthistorydto) | A patient's history. A treating doctor (a non-cancelled appointment with the patient, at any hospital) gets every hospital's visits without consent; otherwise the asking hospital's visits, plus other hospitals only with an active consent granted to it. `access` says which rule applied. Audited. |
+| `clinical.listLabTests` | GET | `/hospitals/{hospitalId}/lab-tests` | PLATFORM_ADMIN, DOCTOR | — | [LabTestDto](#labtestdto)[] | Lab tests the hospital offers, with prices. |
+| `clinical.patientHistory` | GET | `/hospitals/{hospitalId}/patients/{patientId}/history` | PLATFORM_ADMIN, DOCTOR | — | [PatientHistoryDto](#patienthistorydto) | A patient's history. A treating doctor (a non-cancelled appointment with the patient, at any hospital) gets every hospital's visits without consent; otherwise the asking hospital's visits, plus other hospitals only with an active consent granted to it. The platform admin gets that hospital's visits only. `access` says which rule applied. Audited. |
 | `clinical.myRecords` | GET | `/me/records` | PATIENT | — | [PatientHistoryDto](#patienthistorydto) | The patient's own records across all hospitals. |
 | `clinical.listConsents` | GET | `/me/consents` | PATIENT | — | [ConsentDto](#consentdto)[] | The patient's consents. |
 | `clinical.grantConsent` | POST | `/me/consents` | PATIENT | [GrantConsentRequest](#grantconsentrequest) | [ConsentDto](#consentdto) | Lets a hospital read the patient's records from other hospitals. |
@@ -158,13 +165,13 @@
 
 | Id | Method | Path | Positions | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `pharmacy.listMedicines` | GET | `/hospitals/{hospitalId}/medicines` | PHARMACIST, DOCTOR | — | [MedicineDto](#medicinedto)[] | The hospital's medicine catalogue. |
+| `pharmacy.listMedicines` | GET | `/hospitals/{hospitalId}/medicines` | PLATFORM_ADMIN, PHARMACIST, DOCTOR | — | [MedicineDto](#medicinedto)[] | The hospital's medicine catalogue. |
 | `pharmacy.saveMedicine` | POST | `/hospitals/{hospitalId}/medicines` | PHARMACIST | [SaveMedicineRequest](#savemedicinerequest) | [MedicineDto](#medicinedto) | Creates a medicine, or updates it when id is set. |
-| `pharmacy.listBatches` | GET | `/hospitals/{hospitalId}/stock-batches` | PHARMACIST | [BatchQuery](#batchquery) | [StockBatchDto](#stockbatchdto)[] | Stock batches, earliest expiry first. |
+| `pharmacy.listBatches` | GET | `/hospitals/{hospitalId}/stock-batches` | PLATFORM_ADMIN, PHARMACIST | [BatchQuery](#batchquery) | [StockBatchDto](#stockbatchdto)[] | Stock batches, earliest expiry first. |
 | `pharmacy.receiveBatch` | POST | `/hospitals/{hospitalId}/stock-batches` | PHARMACIST | [ReceiveBatchRequest](#receivebatchrequest) | [StockBatchDto](#stockbatchdto) | Receives a batch (RECEIVE movement). |
 | `pharmacy.adjustStock` | POST | `/stock-batches/{batchId}/adjustments` | PHARMACIST | [AdjustStockRequest](#adjuststockrequest) | [StockBatchDto](#stockbatchdto) | Corrects stock or writes off expired units (ADJUST / EXPIRE movement); stock never goes below 0. |
-| `pharmacy.movements` | GET | `/hospitals/{hospitalId}/stock-movements` | PHARMACIST | [MovementQuery](#movementquery) | [PageResponse](#pageresponse)&lt;[StockMovementDto](#stockmovementdto)&gt; | Stock movements, newest first. |
-| `pharmacy.orders` | GET | `/hospitals/{hospitalId}/medicine-orders` | PHARMACIST | [MedicineOrderQuery](#medicineorderquery) | [MedicineOrderDto](#medicineorderdto)[] | Dispense queue (PENDING orders by default). |
+| `pharmacy.movements` | GET | `/hospitals/{hospitalId}/stock-movements` | PLATFORM_ADMIN, PHARMACIST | [MovementQuery](#movementquery) | [PageResponse](#pageresponse)&lt;[StockMovementDto](#stockmovementdto)&gt; | Stock movements, newest first. |
+| `pharmacy.orders` | GET | `/hospitals/{hospitalId}/medicine-orders` | PLATFORM_ADMIN, PHARMACIST | [MedicineOrderQuery](#medicineorderquery) | [MedicineOrderDto](#medicineorderdto)[] | Dispense queue (PENDING orders by default). |
 | `pharmacy.dispense` | POST | `/medicine-orders/{orderId}/dispense` | PHARMACIST | — | [DispenseResultDto](#dispenseresultdto) | Dispenses an order first-expiry-first-out and creates a MEDICINE invoice. |
 | `pharmacy.dispenseOverCounter` | POST | `/hospitals/{hospitalId}/dispenses` | PHARMACIST | [DispenseOverCounterRequest](#dispenseovercounterrequest) | [DispenseResultDto](#dispenseresultdto) | Over-the-counter sale. A prescriptionRequired medicine without a covering prescription line → 422 PRESCRIPTION_REQUIRED. |
 
@@ -183,11 +190,41 @@
 
 | Id | Method | Path | Positions | Request | Response | Summary |
 |---|---|---|---|---|---|---|
-| `patients.search` | GET | `/hospitals/{hospitalId}/patients` | RECEPTIONIST, DOCTOR, PHARMACIST | [PatientSearchQuery](#patientsearchquery) | [PageResponse](#pageresponse)&lt;[PatientDto](#patientdto)&gt; | Staff look-up of patients by phone or name from a hospital (audited). Patient accounts are global; the path names the asking hospital. |
+| `patients.search` | GET | `/hospitals/{hospitalId}/patients` | PLATFORM_ADMIN, RECEPTIONIST, DOCTOR, PHARMACIST | [PatientSearchQuery](#patientsearchquery) | [PageResponse](#pageresponse)&lt;[PatientDto](#patientdto)&gt; | Staff look-up of patients by phone or name from a hospital (audited). Patient accounts are global; the path names the asking hospital. The platform admin gets only patients known at that hospital, and all of them when no phone or name is given. |
 | `patients.create` | POST | `/hospitals/{hospitalId}/patients` | RECEPTIONIST | [CreatePatientRequest](#createpatientrequest) | [PatientDto](#patientdto) | Registers a patient at a hospital desk. Phone already registered → 422 VALIDATION. |
-| `patients.get` | GET | `/hospitals/{hospitalId}/patients/{patientId}` | RECEPTIONIST, DOCTOR, PHARMACIST | — | [PatientDto](#patientdto) | Gets a patient from a hospital (audited). Only patients with an appointment, visit, invoice or medicine order at that hospital are returned; anyone else is 404 NOT_FOUND. |
+| `patients.get` | GET | `/hospitals/{hospitalId}/patients/{patientId}` | PLATFORM_ADMIN, RECEPTIONIST, DOCTOR, PHARMACIST | — | [PatientDto](#patientdto) | Gets a patient from a hospital (audited). Only patients with an appointment, visit, invoice or medicine order at that hospital are returned; anyone else is 404 NOT_FOUND. |
 | `patients.me` | GET | `/me/patient` | PATIENT | — | [PatientDto](#patientdto) | The logged-in patient's own details. |
 | `patients.updateMe` | PUT | `/me/patient` | PATIENT | [UpdatePatientRequest](#updatepatientrequest) | [PatientDto](#patientdto) | The patient edits name, date of birth and gender. |
+
+### Partner onboarding (`partners`)
+
+| Id | Method | Path | Positions | Request | Response | Summary |
+|---|---|---|---|---|---|---|
+| `partners.submit` | POST | `/public/partner-requests` | PUBLIC | [SubmitPartnerRequest](#submitpartnerrequest) | [PartnerSubmittedDto](#partnersubmitteddto) | A hospital or clinic asks to join: organization details, address (line 1, country, state, city), contacts and plan. Returns a reference. An open (not rejected) request with the same registration number → 422 VALIDATION. |
+| `partners.list` | GET | `/partner-requests` | PLATFORM_ADMIN | [PartnerRequestQuery](#partnerrequestquery) | [PartnerRequestDto](#partnerrequestdto)[] | Platform admin review queue of onboarding requests, newest first. |
+| `partners.get` | GET | `/partner-requests/{requestId}` | PLATFORM_ADMIN | — | [PartnerRequestDto](#partnerrequestdto) | One onboarding request. |
+| `partners.setStatus` | POST | `/partner-requests/{requestId}/status` | PLATFORM_ADMIN | [SetPartnerStatusRequest](#setpartnerstatusrequest) | [PartnerRequestDto](#partnerrequestdto) | Moves a new request to IN_REVIEW, or rejects an open one (note required). Closed requests → 422 VALIDATION. |
+| `partners.approve` | POST | `/partner-requests/{requestId}/approve` | PLATFORM_ADMIN | [ApprovePartnerRequest](#approvepartnerrequest) | [ApprovePartnerResultDto](#approvepartnerresultdto) | Approves an open request: creates the hospital from its details, completed by the approver (address, profile, contacts, time zone), plus the first CLIENT_ADMIN (same rules as hospital.create) and links it to the request. |
+
+### Country configuration (`countries`)
+
+| Id | Method | Path | Positions | Request | Response | Summary |
+|---|---|---|---|---|---|---|
+| `countries.list` | GET | `/public/countries` | PUBLIC | — | [CountryConfigDto](#countryconfigdto)[] | Country configurations: registration and licensing fields organizations fill in, and whether addresses need a state. `DEFAULT` applies to every country without its own entry. Public, so forms can show the right fields. |
+| `countries.save` | PUT | `/countries/{code}` | PLATFORM_ADMIN | [SaveCountryConfigRequest](#savecountryconfigrequest) | [CountryConfigDto](#countryconfigdto) | Creates or replaces a country configuration (audited). Invalid code, a name or alias used by another country, duplicate field keys or a bad pattern → 422 VALIDATION. Hospitals keep their values; fields a country no longer has are dropped on their next edit. |
+| `countries.remove` | DELETE | `/countries/{code}` | PLATFORM_ADMIN | — | [OkDto](#okdto) | Removes a country configuration; that country then uses `DEFAULT` (audited). `DEFAULT` cannot be removed → 422 VALIDATION. |
+
+### Subscription plans (`plans`)
+
+| Id | Method | Path | Positions | Request | Response | Summary |
+|---|---|---|---|---|---|---|
+| `plans.list` | GET | `/subscription-plans` | PLATFORM_ADMIN | — | [SubscriptionPlanDto](#subscriptionplandto)[] | Subscription plans: active first, then by monthly price. Each carries the lengths it can be chosen for and how many hospitals hold it. |
+| `plans.listPublic` | GET | `/public/subscription-plans` | PUBLIC | — | [PublicPlanDto](#publicplandto)[] | Plans for the public partner pages: active ones with `showOnPartnerPage`, by monthly price (unpriced last). The partner page shows the first three. |
+| `plans.create` | POST | `/subscription-plans` | PLATFORM_ADMIN | [SaveSubscriptionPlanRequest](#savesubscriptionplanrequest) | [SubscriptionPlanDto](#subscriptionplandto) | Creates a plan (audited). Missing or duplicate name, no length, or a length outside 1, 3, 6, 12, 24, 36 months → 422 VALIDATION. |
+| `plans.update` | PUT | `/subscription-plans/{planId}` | PLATFORM_ADMIN | [SaveSubscriptionPlanRequest](#savesubscriptionplanrequest) | [SubscriptionPlanDto](#subscriptionplandto) | Replaces a plan's name, description, price and lengths (audited); its active flag stays. Hospitals keep the subscription they hold; the change applies to new choices. |
+| `plans.remove` | DELETE | `/subscription-plans/{planId}` | PLATFORM_ADMIN | — | [OkDto](#okdto) | Deletes a plan no hospital holds (audited); one in use → 422 VALIDATION (deactivate it instead). |
+| `plans.activate` | POST | `/subscription-plans/{planId}/activate` | PLATFORM_ADMIN | — | [SubscriptionPlanDto](#subscriptionplandto) | Makes an inactive plan choosable again (audited). Already active → 422 VALIDATION. |
+| `plans.deactivate` | POST | `/subscription-plans/{planId}/deactivate` | PLATFORM_ADMIN | [ConfirmPasswordRequest](#confirmpasswordrequest) | [SubscriptionPlanDto](#subscriptionplandto) | Stops a plan from being chosen after the caller re-enters their password (audited). Hospitals that hold it keep it. Wrong password → 422 VALIDATION on `password`. |
 
 ## DTOs
 
@@ -208,10 +245,13 @@ A full postal address.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `country` | string | required | Country, e.g. Nepal. |
-| `state` | string | required | State or province, e.g. Bagmati Province. |
+| `street` | string | required | Address line 1: street address, e.g. "Maharajgunj Road, Ward 3" or "123 Main St". |
+| `line2` | string | optional | Address line 2: apartment, suite, unit, building or floor, when given. |
 | `city` | string | required | City or municipality, e.g. Kathmandu. |
-| `street` | string | required | Street, tole and ward, e.g. "Maharajgunj Road, Ward 3". |
+| `district` | string | optional | District (county), where the country uses one, e.g. Kailali. |
+| `state` | string | required | State or province, e.g. Bagmati Province; empty where the country has none. |
+| `postalCode` | string | optional | ZIP / postal / PIN code, where the country uses one; format per country (`CountryConfigDto.address`). |
+| `country` | string | required | Country, e.g. Nepal. |
 
 #### ContactPersonDto
 
@@ -256,6 +296,15 @@ Error body returned with every non-2xx response.
 | `code` | [ErrorCode](#errorcode) | required | Machine-readable code (spec §3). |
 | `message` | string | required | Human-readable English message. |
 | `fieldErrors` | Record&lt;string, string&gt; | optional | Per-field validation messages, keyed by request field name (only for `VALIDATION`). |
+
+#### ConfirmPasswordRequest
+
+The caller's own password, asked again before a serious action such as deactivating a hospital.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `password` | string | required | The signed-in user's password; wrong or missing → 422 VALIDATION on `password`. |
+| `reason` | string | optional | Why, kept with the change (optional, at most 300 characters). |
 
 #### OkDto
 
@@ -447,7 +496,101 @@ Filters for the device change requests of one hospital.
 
 | Type | Definition | Description |
 |---|---|---|
-| <a id="hospitaltype"></a>`HospitalType` | `'GENERAL' \| 'SPECIALTY' \| 'SUPER_SPECIALTY' \| 'CLINIC' \| 'POLYCLINIC' \| 'NURSING_HOME'` | Kind of facility, by service level. |
+| <a id="hospitaltype"></a>`HospitalType` | `'CLINIC' \| 'GENERAL' \| 'PRIVATE_PRACTICE' \| 'OUTPATIENT_CENTER' \| 'SPECIALTY_CENTER' \| 'SPECIALTY' \| 'SUPER_SPECIALTY' \| 'POLYCLINIC' \| 'NURSING_HOME' \| 'OTHER'` | Organization type: the kind of care setting. |
+| <a id="ownershiptype"></a>`OwnershipType` | `'PRIVATE' \| 'GOVERNMENT' \| 'NONPROFIT' \| 'PARTNERSHIP' \| 'INDIVIDUAL' \| 'OTHER'` | Who owns the organization. `OTHER` needs `ownershipOther`. |
+| <a id="contactlanguage"></a>`ContactLanguage` | `(typeof CONTACT_LANGUAGES)[number]` |  |
+| <a id="contactchannel"></a>`ContactChannel` | `'EMAIL' \| 'MOBILE'` | A way of reaching the primary contact that can be verified. |
+| <a id="contactverificationstatus"></a>`ContactVerificationStatus` | `'UNVERIFIED' \| 'PENDING' \| 'VERIFIED'` | `UNVERIFIED` (nothing sent) → `PENDING` (a code was sent) → `VERIFIED`. Changing the email or mobile starts over. |
+| <a id="contactrole"></a>`ContactRole` | `'PRIMARY' \| 'SECONDARY'` | Which contact person of the organization. |
+
+#### OrganizationProfileDto
+
+The organization profile of a hospital (tenant). Registration and licensing identifiers are not fixed fields: each country's configuration (`CountryConfigDto`, found by `address.country`) lists the fields that apply there and which are required for the ownership and organization type; the values go in `registrations`.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `legalName` | string | required | Official registered or legal name, e.g. `ABC Medical Center Pvt. Ltd.`. |
+| `ownershipType` | [OwnershipType](#ownershiptype) | required | Ownership type. |
+| `ownershipOther` | string | optional | What the ownership is, when `ownershipType` is `OTHER`, e.g. "Cooperative". |
+| `registrations` | Record&lt;string, string&gt; | optional | Registration and licensing values keyed by the country's `RegistrationFieldDto.key`, e.g. `{ companyRegistration: '48215/064/065', panNumber: '301456782' }`. Keys the country does not define are dropped. Entered by the client admin (hospital.updateRegistrations). In hospital.create / update they are optional (format checked only), and left out they stay as they are; the same holds for `website` and `yearEstablished`. |
+| `website` | string | optional | Organization website, e.g. `www.example.com`. |
+| `yearEstablished` | number | optional | Year the organization began operations (1800 to this year). |
+
+#### UpdateRegistrationsRequest
+
+The client admin's registration and licensing details (Settings); replaces all three.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `registrations` | Record&lt;string, string&gt; | required | Values of the address country's registration fields, by key; required ones (after ownership and type exemptions) must be given. |
+| `website` | string | optional | Organization website (optional). |
+| `yearEstablished` | number | optional | Year the organization began operations (optional, 1800 to this year). |
+
+#### ContactVerificationDto
+
+Verification of one channel of the primary contact.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `status` | [ContactVerificationStatus](#contactverificationstatus) | required |  |
+| `sentAt` | [IsoInstant](#isoinstant) | optional | When the last code was sent. |
+| `verifiedAt` | [IsoInstant](#isoinstant) | optional | When the code was confirmed. |
+| `verifiedBy` | string | optional | User (platform admin) who recorded the verification. |
+
+#### OrganizationContactRequest
+
+A contact person of the organization (primary or secondary), as entered by the platform admin.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `firstName` | string | required |  |
+| `middleName` | string | optional |  |
+| `lastName` | string | required |  |
+| `designation` | string | required | Role in the organization, e.g. Owner, Hospital director, Medical director, Practice manager, IT administrator. |
+| `email` | string | required | Email address; the primary contact's must be verified before the hospital is activated. |
+| `dialCode` | string | optional | Country dialing code, stored apart from the number, e.g. `+977`. Defaults to the address country's code. |
+| `mobile` | string | required | Mobile number without the dialing code, digits only, e.g. `9851012345`. |
+| `preferredLanguage` | [ContactLanguage](#contactlanguage) | optional | Preferred communication language; defaults to the address country's `defaultLanguage`. |
+
+#### OrganizationContactDto
+
+A contact as stored, with dialing code and language filled in and the verification record.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dialCode` | string | required |  |
+| `preferredLanguage` | [ContactLanguage](#contactlanguage) | required |  |
+| `verification` | { email: [ContactVerificationDto](#contactverificationdto); mobile: [ContactVerificationDto](#contactverificationdto) } | required |  |
+
+#### SendContactCodeRequest
+
+Sends a verification code to a contact by email or SMS.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `contact` | [ContactRole](#contactrole) | optional | Default `PRIMARY`. |
+| `channel` | [ContactChannel](#contactchannel) | required |  |
+
+#### ContactCodeSentDto
+
+A code was sent; it is valid until `expiresAt` and allows 5 tries.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `contact` | [ContactRole](#contactrole) | required |  |
+| `channel` | [ContactChannel](#contactchannel) | required |  |
+| `sentTo` | string | required | Where it went: the email address or the full mobile number. |
+| `expiresAt` | [IsoInstant](#isoinstant) | required |  |
+
+#### VerifyContactRequest
+
+Confirms a code a contact received.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `contact` | [ContactRole](#contactrole) | optional | Default `PRIMARY`. |
+| `channel` | [ContactChannel](#contactchannel) | required |  |
+| `code` | string | required | The 6-digit code. |
 
 #### HospitalDto
 
@@ -457,13 +600,19 @@ A hospital (tenant).
 |---|---|---|---|
 | `id` | string | required | Hospital id. |
 | `code` | string | required | Short unique code, e.g. `BIR`; used in appointment refs. |
-| `name` | string | required | Hospital name. |
-| `type` | [HospitalType](#hospitaltype) | required | Kind of facility. |
+| `name` | string | required | Display name: the name shown in the Karuna user interface. |
+| `type` | [HospitalType](#hospitaltype) | required | Organization type. |
 | `address` | [AddressDto](#addressdto) | required | Full address; `address.city` is what patients filter by. |
-| `phone` | string | required | Main phone. |
-| `primaryContact` | [ContactPersonDto](#contactpersondto) | required | Main administrative contact person. |
-| `secondaryContact` | [ContactPersonDto](#contactpersondto) | optional | Second administrative contact person, when given. |
-| `active` | boolean | required | Inactive hospitals are hidden from patients and cannot take bookings. |
+| `phone` | string | required | Business phone, e.g. `01-4412345`. |
+| `businessEmail` | string | optional | Business email, when given. |
+| `timeZone` | string | required | IANA time-zone identifier, e.g. `Asia/Kathmandu`. |
+| `primaryContact` | [OrganizationContactDto](#organizationcontactdto) | required | Primary contact of the organization, with verification status. |
+| `secondaryContact` | [OrganizationContactDto](#organizationcontactdto) | optional | Secondary contact, when given; same details and verification as the primary. |
+| `active` | boolean | required | Inactive hospitals are hidden from patients and cannot take bookings. New hospitals start inactive. |
+| `deactivatedAt` | [IsoInstant](#isoinstant) | optional | When it was last deactivated (cleared on activation). |
+| `deactivationReason` | string | optional | The reason given when it was deactivated, if any. |
+| `activatedAt` | [IsoInstant](#isoinstant) | optional | When the hospital first went live: on the primary contact's email verification, or when first set active. |
+| `subscription` | [HospitalSubscriptionDto](#hospitalsubscriptiondto) | optional | Current subscription: a free trial or a paid period of a plan. The days left are counted from today to `endsOn`. |
 | `settings` | [HospitalSettingsDto](#hospitalsettingsdto) | required | Booking, cancellation and refund settings. |
 
 #### HospitalSettingsDto
@@ -483,29 +632,34 @@ Creates a hospital together with its first client admin user.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `code` | string | required | Short unique code. |
-| `name` | string | required | Hospital name. |
-| `type` | [HospitalType](#hospitaltype) | required | Kind of facility. |
-| `address` | [AddressDto](#addressdto) | required | Full address; every part is required. |
-| `phone` | string | required | Main phone. |
-| `primaryContact` | [ContactPersonDto](#contactpersondto) | required | Main administrative contact person (name, phone and email required). |
-| `secondaryContact` | [ContactPersonDto](#contactpersondto) | optional | Second administrative contact person; optional, but when given name, phone and email are required. |
+| `name` | string | required | Display name: the name shown in the Karuna user interface. |
+| `type` | [HospitalType](#hospitaltype) | required | Organization type. |
+| `address` | [AddressDto](#addressdto) | required | Address; which of state, district and postal code are required follows the country's `address` rules. |
+| `phone` | string | required | Business phone (required). |
+| `businessEmail` | string | optional | Business email (optional). |
+| `timeZone` | string | required | IANA time-zone identifier (required), e.g. `Asia/Kathmandu`, `America/Chicago`. |
+| `primaryContact` | [OrganizationContactRequest](#organizationcontactrequest) | required | Primary contact: first and last name, designation, email, mobile required; dialing code and language default from the country. |
+| `secondaryContact` | [OrganizationContactRequest](#organizationcontactrequest) | optional | Secondary contact; optional, but when given the same fields as the primary are required. |
 | `settings` | [UpdateHospitalSettingsRequest](#updatehospitalsettingsrequest) | optional | Initial settings; defaults are 24 h, 100 %, 5 min. |
-| `adminName` | string | required | Name of the client admin user to create. |
-| `adminEmail` | string | required | Email of the client admin user to create; it is their login and must not be used yet. |
+| `subscription` | [ChooseSubscriptionRequest](#choosesubscriptionrequest) | required | The first subscription: the plan's free trial or a paid period, from the chosen start date. |
+| `admin` | [OrganizationContactRequest](#organizationcontactrequest) | optional | The client admin user to create, with the same fields as the primary contact (all required as there): the full name becomes the user's name, the email their login (must not be used yet), dialing code and mobile their phone. Send this or `adminName` and `adminEmail`. |
+| `adminName` | string | optional | Name of the client admin user to create; ignored when `admin` is sent. |
+| `adminEmail` | string | optional | Email of the client admin user to create; it is their login and must not be used yet. Ignored when `admin` is sent. |
 
 #### UpdateHospitalRequest
 
-Platform admin edits a hospital's details. The code cannot change. Omitting `secondaryContact` removes it.
+Platform admin edits a hospital's details. The code cannot change. Omitting `secondaryContact` (or an optional profile field) removes it.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `name` | string | required | Hospital name. |
-| `type` | [HospitalType](#hospitaltype) | required | Kind of facility. |
-| `address` | [AddressDto](#addressdto) | required | Full address; every part is required. |
-| `phone` | string | required | Main phone. |
-| `primaryContact` | [ContactPersonDto](#contactpersondto) | required | Main administrative contact person (name, phone and email required). |
-| `secondaryContact` | [ContactPersonDto](#contactpersondto) | optional | Second administrative contact person; when given, name, phone and email are required. |
-| `active` | boolean | required | Inactive hospitals are hidden from patients and cannot take bookings. |
+| `name` | string | required | Display name: the name shown in the Karuna user interface. |
+| `type` | [HospitalType](#hospitaltype) | required | Organization type. |
+| `address` | [AddressDto](#addressdto) | required | Address; which of state, district and postal code are required follows the country's `address` rules. |
+| `phone` | string | required | Business phone (required). |
+| `businessEmail` | string | optional | Business email (optional). |
+| `timeZone` | string | required | IANA time-zone identifier (required), e.g. `Asia/Kathmandu`, `America/Chicago`. |
+| `primaryContact` | [OrganizationContactRequest](#organizationcontactrequest) | required | Primary contact: first and last name, designation, email, mobile required; dialing code and language default from the country. |
+| `secondaryContact` | [OrganizationContactRequest](#organizationcontactrequest) | optional | Secondary contact; when given, the same fields as the primary are required. A changed email or mobile is verified again. |
 
 #### CreateHospitalResultDto
 
@@ -602,6 +756,8 @@ A staff member of one hospital.
 | `active` | boolean | required | Inactive staff cannot log in. |
 | `email` | string | required | Email address; the staff member signs in with it. |
 | `phone` | string | optional | Mobile number. |
+| `designation` | string | optional | Role in the organization, when known, e.g. Hospital director (set for a client admin created with `admin`). |
+| `preferredLanguage` | [ContactLanguage](#contactlanguage) | optional | Preferred communication language, when known. |
 | `address` | [AddressDto](#addressdto) | optional | Home address. |
 | `doctorProfileId` | string | optional | Doctor profile, for users with the `DOCTOR` position. |
 
@@ -858,7 +1014,7 @@ Adds a leave day at the hospital in the path.
 | <a id="appointmentstatus"></a>`AppointmentStatus` | `'BOOKED' \| 'CHECKED_IN' \| 'IN_CONSULTATION' \| 'COMPLETED' \| 'CANCELLED' \| 'NO_SHOW'` | Appointment lifecycle. |
 | <a id="appointmentsource"></a>`AppointmentSource` | `'ONLINE' \| 'WALK_IN' \| 'PHONE'` | Where a booking came from. |
 | <a id="appointmentperiod"></a>`AppointmentPeriod` | `'UPCOMING' \| 'PAST'` | Upcoming or past appointments. |
-| <a id="notificationchannel"></a>`NotificationChannel` | `'SMS' \| 'WHATSAPP'` | Notification channel. |
+| <a id="notificationchannel"></a>`NotificationChannel` | `'SMS' \| 'WHATSAPP' \| 'EMAIL'` | Notification channel. |
 | <a id="notificationstatus"></a>`NotificationStatus` | `'QUEUED' \| 'SENT' \| 'FAILED'` | Delivery state of a notification. |
 
 #### DoctorSearchQuery
@@ -1061,6 +1217,21 @@ Filters for department or doctor appointment lists.
 | `page` | number | optional | Zero-based page index. |
 | `size` | number | optional | Page size. |
 
+#### HospitalAppointmentsQuery
+
+Filters for the appointments of a whole hospital.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `from` | [IsoDate](#isodate) | optional | First Nepal local date (inclusive). |
+| `to` | [IsoDate](#isodate) | optional | Last Nepal local date (inclusive). |
+| `status` | [AppointmentStatus](#appointmentstatus) | optional | Only this status. |
+| `departmentId` | string | optional | Only this department. |
+| `doctorProfileId` | string | optional | Only this doctor. |
+| `patientId` | string | optional | Only this patient. |
+| `page` | number | optional | Zero-based page index. |
+| `size` | number | optional | Page size. |
+
 #### SetStatusRequest
 
 Sets an appointment status, e.g. `NO_SHOW` or `COMPLETED`.
@@ -1120,6 +1291,7 @@ A patient invoice in one hospital.
 | `status` | [InvoiceStatus](#invoicestatus) | required | Payment state. |
 | `createdAt` | [IsoInstant](#isoinstant) | required | When the invoice was created (UTC instant). |
 | `appointmentId` | string | optional | Appointment the invoice belongs to. |
+| `patientName` | string | optional | Patient name, for display (filled in when reading). |
 
 #### InvoiceLineDto
 
@@ -1804,3 +1976,262 @@ Hospital report for a period.
 | `appointmentsByDoctor` | [ReportCountDto](#reportcountdto)[] | required | Appointments per doctor. |
 | `revenueByMethodPaisa` | Record&lt;[PaymentMethod](#paymentmethod), [MoneyPaisa](#moneypaisa)&gt; | required | Net revenue (payments minus refunds) per payment method, in paisa. |
 | `noShowRate` | number | required | No-shows ÷ appointments that should have happened, 0–1. |
+
+### Partner onboarding (`src/dto/partner.ts`)
+
+| Type | Definition | Description |
+|---|---|---|
+| <a id="partnerplan"></a>`PartnerPlan` | `'STARTER' \| 'STANDARD' \| 'ENTERPRISE' \| 'UNDECIDED'` | Subscription plan an organization asks for. |
+| <a id="partnerrequeststatus"></a>`PartnerRequestStatus` | `'SUBMITTED' \| 'IN_REVIEW' \| 'APPROVED' \| 'REJECTED'` | Where an onboarding request stands. `SUBMITTED` (new) → `IN_REVIEW` (the platform team is verifying it and talking to the contact) → `APPROVED` (hospital created) or `REJECTED`. |
+| <a id="partnercontactdto"></a>`PartnerContactDto` | `ContactPersonDto` | A contact person of an organization asking to join (name, phone and email). |
+
+#### SubmitPartnerRequest
+
+A healthcare organization (future tenant) asks to join the platform (public; no login).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `organizationName` | string | required | Legal or operating name of the organization (the tenant), e.g. `ABC Medical Center Pvt. Ltd.`. |
+| `type` | [HospitalType](#hospitaltype) | required | Kind of its main facility. |
+| `registrationNumber` | string | required | Registration or operating license number issued by the health authority. |
+| `panNumber` | string | optional | Tax ID (PAN / VAT), when given: 9 digits when the address country is Nepal, otherwise 4–20 letters, digits or dashes. The website form no longer asks for it. |
+| `phone` | string | optional | Main phone of the organization, when given. The website form no longer asks for it; the approver enters the business phone. |
+| `email` | string | optional | General email of the organization, when given. The website form no longer asks for it. |
+| `website` | string | optional | Website, when given, e.g. `www.example.com`. |
+| `address` | [AddressDto](#addressdto) | required | Address of the (main) facility: line 1, country, state and city, all required for every country. Line 2, district and postal code are not asked and are dropped; the approver adds them. |
+| `facilityCount` | number | optional | Number of facilities (physical or operational locations) to bring onto the platform (1 or more), when given. Not asked by the website form; likewise the bed and doctor counts. |
+| `bedCount` | number | optional | Number of inpatient beds (0 or more), when given. |
+| `doctorCount` | number | optional | Number of doctors (0 or more), when given. |
+| `primaryContact` | [PartnerContactDto](#partnercontactdto) | required | Main contact for onboarding (name, phone and email required). |
+| `secondaryContact` | [PartnerContactDto](#partnercontactdto) | optional | Second contact; optional, but when given every field is required. |
+| `plan` | [PartnerPlan](#partnerplan) | optional | Plan the organization is interested in, when known. Stored as `UNDECIDED` when left out. |
+| `preferredStartDate` | [IsoDate](#isodate) | optional | Date the organization would like to start taking bookings (today or later), when given. |
+| `message` | string | optional | Anything else the platform team should know (at most 1000 characters). |
+| `consent` | boolean | required | Must be true: the sender confirms the details and that they may act for the organization. |
+
+#### PartnerSubmittedDto
+
+What the public sender gets back: the reference to quote when they call.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `reference` | string | required | Human-readable reference, e.g. `ONB-1005`. |
+| `status` | [PartnerRequestStatus](#partnerrequeststatus) | required | Always `SUBMITTED`. |
+| `submittedAt` | [IsoInstant](#isoinstant) | required | When the request was received. |
+
+#### PartnerRequestDto
+
+An onboarding request as the platform admin sees it.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `plan` | [PartnerPlan](#partnerplan) | required | Plan the organization is interested in; `UNDECIDED` when it did not say. |
+| `id` | string | required | Request id. |
+| `reference` | string | required | Human-readable reference, e.g. `ONB-1005`. |
+| `status` | [PartnerRequestStatus](#partnerrequeststatus) | required | Where the request stands. |
+| `submittedAt` | [IsoInstant](#isoinstant) | required | When the request was received. |
+| `reviewedAt` | [IsoInstant](#isoinstant) | optional | When the platform admin last changed the status. |
+| `reviewedBy` | string | optional | Platform admin who last changed the status. |
+| `reviewedByName` | string | optional | Their display name (resolved at read time). |
+| `reviewNote` | string | optional | Note of the last status change (required for a rejection). |
+| `hospitalId` | string | optional | Hospital created from this request, once `APPROVED`. |
+
+#### PartnerRequestQuery
+
+Filters the review queue.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `status` | [PartnerRequestStatus](#partnerrequeststatus) | optional | Only requests in this status. |
+
+#### SetPartnerStatusRequest
+
+Platform admin moves a request to review or rejects it. Approval has its own endpoint.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `status` | 'IN_REVIEW' \| 'REJECTED' | required | `IN_REVIEW` (only from `SUBMITTED`) or `REJECTED` (from `SUBMITTED` or `IN_REVIEW`). |
+| `note` | string | optional | Note for the record; required when rejecting. |
+
+#### ApprovePartnerRequest
+
+Approves a request: creates the hospital and its client admin. The organization profile follows the same rules as `hospital.create`; left out, `legalName` defaults to the organization name, `website` to the request's website and `registrations` to the request's registration / license number and tax id, put in the country's first `HEALTHCARE_LICENSE` and `TAX` fields. `ownershipType` is always needed.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `legalName` | string | optional | Legal organization name; defaults to the request's organization name. |
+| `primaryContact` | [OrganizationContactRequest](#organizationcontactrequest) | optional | Primary contact of the new hospital. Left out, it is built from the request's primary contact (name split into first and last, phone as mobile) and fails without a designation, so send it. |
+| `secondaryContact` | [OrganizationContactRequest](#organizationcontactrequest) \| null | optional | Secondary contact of the new hospital; left out, the request's secondary contact (if any) is used like the primary, so send it. Send `null` to leave it out. |
+| `address` | [AddressDto](#addressdto) | optional | The hospital's full address; left out, the request's address (which has no district or postal code). |
+| `subscription` | [ChooseSubscriptionRequest](#choosesubscriptionrequest) | optional | Plan and length of the subscription, starting today; left out, the active plan named like the request's `plan` (else the first active plan), for 12 months where it is offered. |
+| `timeZone` | string | optional | Time zone; defaults to the country's first. |
+| `phone` | string | optional | Business phone (required); left out, the request's phone, if it has one. |
+| `businessEmail` | string | optional | Business email (optional); left out, the request's email. |
+| `code` | string | required | Short unique hospital code, e.g. `PKR`. |
+| `name` | string | optional | Display name of the new hospital; defaults to the request's organization name. |
+| `type` | [HospitalType](#hospitaltype) | optional | Organization type; defaults to the request's type. |
+| `adminName` | string | required | Name of the client admin user to create (usually the primary contact). |
+| `adminEmail` | string | required | Email of the client admin user to create; it is their login and must not be used yet. |
+| `note` | string | optional | Note for the record. |
+
+#### ApprovePartnerResultDto
+
+Result of approving a request: the new hospital and admin, plus the updated request.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `request` | [PartnerRequestDto](#partnerrequestdto) | required | The request, now `APPROVED` and linked to the hospital. |
+
+### Country configuration (`src/dto/country.ts`)
+
+| Type | Definition | Description |
+|---|---|---|
+| <a id="registrationcategory"></a>`RegistrationCategory` | `'LEGAL_ENTITY' \| 'TAX' \| 'HEALTHCARE_LICENSE' \| 'OTHER'` | What a registration field is about; used to group fields and to carry partner-request values over. |
+| <a id="registrationrequirement"></a>`RegistrationRequirement` | `'REQUIRED' \| 'OPTIONAL'` | Whether organizations in the country must fill a field in. |
+| <a id="addresspartuse"></a>`AddressPartUse` | `'REQUIRED' \| 'OPTIONAL' \| 'NOT_USED'` | Whether addresses in a country use a part: required, optional, or not used at all (hidden, never stored). |
+
+#### RegistrationFieldDto
+
+One registration or licensing field an organization in a country fills in, e.g. Nepal's PAN or a US state facility license. A `REQUIRED` field is optional for the ownership and organization types listed in `exemptOwnership` and `exemptTypes` (it does not apply to them).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `key` | string | required | Stable key, `camelCase` letters and digits, unique in the country, e.g. `panNumber`; hospitals store the value under it. |
+| `label` | string | required | Label, e.g. `PAN (Permanent Account Number)`. |
+| `hint` | string | optional | Help text under the input: who issues it, what it is. |
+| `category` | [RegistrationCategory](#registrationcategory) | required |  |
+| `requirement` | [RegistrationRequirement](#registrationrequirement) | required |  |
+| `exemptOwnership` | [OwnershipType](#ownershiptype)[] | optional | Ownership types the field is optional for, e.g. `GOVERNMENT` for a company registration number. |
+| `exemptTypes` | [HospitalType](#hospitaltype)[] | optional | Organization types the field is optional for, e.g. `PRIVATE_PRACTICE` for a facility license. |
+| `pattern` | string | optional | Regular expression the whole value must match (letters compared in upper case), e.g. `^\d{9}$`. |
+| `example` | string | optional | A valid value, shown as the placeholder and in the format message, e.g. `301456782`. |
+| `options` | string[] | optional | When given, the value is picked from these choices. |
+
+#### AddressRulesDto
+
+How addresses are written in a country: which of line 2, state, district and postal code it uses, what they are called and the postal code's format. Country, line 1 and city are always shown and required.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `line2` | 'OPTIONAL' \| 'NOT_USED' | optional | Line 2 (apartment, suite, landmark): optional or not shown; left out means `OPTIONAL`. |
+| `state` | [AddressPartUse](#addresspartuse) | required |  |
+| `stateLabel` | string | required | e.g. `Province`, `State`. |
+| `district` | [AddressPartUse](#addresspartuse) | required |  |
+| `districtLabel` | string | required | e.g. `District`, `County`. |
+| `cityLabel` | string | required | e.g. `City / Municipality`. |
+| `postalCode` | [AddressPartUse](#addresspartuse) | required |  |
+| `postalCodeLabel` | string | required | e.g. `ZIP code`, `PIN code`, `Postal code`. |
+| `postalCodePattern` | string | optional | Regular expression for the whole postal code, e.g. `^\d{5}(-\d{4})?$`. |
+| `postalCodeExample` | string | optional | e.g. `62701`. |
+
+#### CountryConfigDto
+
+Registration and address rules for one country, kept by the platform admin. The `DEFAULT` entry applies to every country without its own entry, so no identifier is universally mandatory unless the platform admin makes it so.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code` | string | required | ISO 3166-1 alpha-2 code, e.g. `NP`, or `DEFAULT` for every other country. |
+| `name` | string | required | Country name as addresses write it, e.g. `Nepal` (`Other countries` for `DEFAULT`). |
+| `aliases` | string[] | required | Other ways addresses write it, e.g. `USA`, `United States of America`; compared without case. |
+| `address` | [AddressRulesDto](#addressrulesdto) | required | How addresses are written here. |
+| `timeZones` | string[] | required | IANA time zones of the country, most used first, e.g. `["Asia/Kathmandu"]`; the first is the default. Empty: any zone, none preselected. |
+| `dialCode` | string | required | International dialing code, e.g. `+977`; empty for `DEFAULT` (then it must be entered). |
+| `defaultLanguage` | [ContactLanguage](#contactlanguage) | required | Default communication language for contacts in this country. |
+| `registrationFields` | [RegistrationFieldDto](#registrationfielddto)[] | required | Registration and licensing fields, in display order. |
+| `updatedAt` | [IsoInstant](#isoinstant) | optional | Last change. |
+
+#### SaveCountryConfigRequest
+
+Creates or replaces a country's configuration (`PUT /countries/{code}`).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | required | Country name; ignored for `DEFAULT`. Must not clash with another country's name or aliases. |
+| `aliases` | string[] | optional |  |
+| `address` | [AddressRulesDto](#addressrulesdto) | required |  |
+| `timeZones` | string[] | required | Valid IANA identifiers. |
+| `dialCode` | string | required | `+` and 1 to 4 digits, e.g. `+977`; may be empty only for `DEFAULT`. |
+| `defaultLanguage` | [ContactLanguage](#contactlanguage) | required |  |
+| `registrationFields` | [RegistrationFieldDto](#registrationfielddto)[] | required | At most 12 fields with unique keys; each `pattern` must be a valid regular expression and match its `example`. |
+
+### Subscription plans (`src/dto/subscription.ts`)
+
+| Type | Definition | Description |
+|---|---|---|
+| <a id="caresetting"></a>`CareSetting` | `'OUTPATIENT' \| 'INPATIENT' \| 'BOTH' \| 'OTHER'` | Where care is given: outpatient / ambulatory, inpatient hospital, both, or another setting described in words. |
+| <a id="planmodule"></a>`PlanModule` | `'APPOINTMENTS' \| 'FRONT_DESK' \| 'BILLING' \| 'CLINICAL_RECORDS' \| 'PHARMACY' \| 'LAB' \| 'REPORTS' \| 'REMINDERS'` | Parts of Karuna a plan can include. |
+| <a id="billingfrequency"></a>`BillingFrequency` | `'MONTHLY' \| 'QUARTERLY' \| 'HALF_YEARLY' \| 'YEARLY'` | How often a paid subscription is billed: every 1, 3, 6 or 12 months. |
+
+#### SubscriptionPlanDto
+
+A subscription type, e.g. Starter, with the lengths it can be bought for.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | required | Plan id. |
+| `name` | string | required | e.g. `Standard`; unique, case ignored. |
+| `description` | string | optional | What the plan includes, when given (at most 200 characters). |
+| `monthlyPricePaisa` | [MoneyPaisa](#moneypaisa) | optional | Price per month, in paisa, when set. |
+| `careSetting` | [CareSetting](#caresetting) | required | The healthcare setting the plan is for. |
+| `careSettingOther` | string | optional | What the setting is, when `careSetting` is `OTHER` (e.g. "Diagnostic centre"). |
+| `modules` | [PlanModule](#planmodule)[] | required | Modules included (at least one), in `PLAN_MODULES` order. |
+| `facilityLimit` | number | optional | Most facilities (locations) a hospital on this plan may run; absent = unlimited. |
+| `providerLimit` | number | optional | Most licensed providers (doctors and other licensed clinicians) it may have; absent = unlimited. |
+| `trialDays` | number | optional | Free trial before the paid period, in days (1 to `MAX_TRIAL_DAYS`); absent = no trial. |
+| `durations` | number[] | required | Lengths it can be chosen for, in months, ascending; each one of `PLAN_DURATIONS`. |
+| `active` | boolean | required | Inactive (deactivated) plans stay on the hospitals that hold them but cannot be chosen any more. |
+| `showOnPartnerPage` | boolean | required | Shown to the public on "Become our partner" and its plans page (only while the plan is active). |
+| `hospitalCount` | number | required | Hospitals whose current subscription is this plan. |
+| `updatedAt` | [IsoInstant](#isoinstant) | required | Last change. |
+
+#### PublicPlanDto
+
+A plan as the public partner pages show it.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+
+#### SaveSubscriptionPlanRequest
+
+Creates or edits a plan.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | required | Plan name (required, at most 60 characters, unique). |
+| `description` | string | optional | What the plan includes (optional). |
+| `monthlyPricePaisa` | [MoneyPaisa](#moneypaisa) | optional | Price per month in paisa, a whole number, 0 or more (optional). |
+| `careSetting` | [CareSetting](#caresetting) | required | Healthcare setting (required); `careSettingOther` describes `OTHER` (required then, at most 60 characters). |
+| `careSettingOther` | string | optional |  |
+| `modules` | [PlanModule](#planmodule)[] | required | Modules included (at least one). |
+| `facilityLimit` | number | optional | Facility limit, a whole number of 1 or more; left out = unlimited. |
+| `providerLimit` | number | optional | Licensed provider limit, a whole number of 1 or more; left out = unlimited. |
+| `trialDays` | number | optional | Free trial in days (1 to 90); left out = no trial. |
+| `durations` | number[] | required | Lengths it can be chosen for, in months (at least one, each one of `PLAN_DURATIONS`). |
+| `showOnPartnerPage` | boolean | optional | Show the plan on the public partner pages; left out, a new plan is hidden and an edited one keeps its setting. |
+
+#### ChooseSubscriptionRequest
+
+A hospital's subscription choice: either the plan's free trial (its length is the plan's `trialDays`; nothing paid follows on its own) or a paid subscription for one of the plan's lengths.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `planId` | string | required | An active plan. |
+| `trial` | boolean | optional | True: the plan's free trial (only when the plan offers one, and only for a hospital that has never had a subscription). |
+| `months` | number | optional | Paid only: one of the plan's `durations`. |
+| `billingFrequency` | [BillingFrequency](#billingfrequency) | optional | Paid only (required then): how often it is billed; must divide `months` evenly (e.g. 3 months: monthly or quarterly). |
+| `startsOn` | [IsoDate](#isodate) | optional | First day (Nepal date, `YYYY-MM-DD`), from a year ago to a year ahead; defaults to today. |
+
+#### HospitalSubscriptionDto
+
+A hospital's current subscription: a free trial or a paid period.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `planId` | string | required |  |
+| `planName` | string | required | The plan's name when it was chosen. |
+| `trial` | boolean | required | True for a free trial: no paid subscription follows on its own; the platform admin changes it to a paid one. |
+| `trialDays` | number | optional | Trial only: its length in days (the plan's `trialDays` when chosen). |
+| `months` | number | optional | Paid only: length in months. |
+| `billingFrequency` | [BillingFrequency](#billingfrequency) | optional | Paid only: how often it is billed. |
+| `startsOn` | [IsoDate](#isodate) | required | First day (Nepal date). |
+| `endsOn` | [IsoDate](#isodate) | required | Last day (Nepal date): a trial's `trialDays`-th day, or the day before the same date `months` later. |

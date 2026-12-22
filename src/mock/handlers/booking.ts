@@ -3,6 +3,7 @@
 import type {
   AppointmentDto,
   AppointmentQuery,
+  HospitalAppointmentsQuery,
   AppointmentStatus,
   AvailabilityDto,
   AvailabilityQuery,
@@ -640,6 +641,16 @@ function deskAppointments(ctx: MockCtx, hospitalId: string, query: DeskAppointme
   return paginate(rows, query);
 }
 
+/** Every appointment of a hospital, newest first (client admin and platform admin). */
+function hospitalAppointments(ctx: MockCtx, hospitalId: string, query: HospitalAppointmentsQuery | undefined) {
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'CLIENT_ADMIN');
+  const rows = ctx.db.appointments
+    .filter((a) => a.hospitalId === hospitalId && inRange(a, query))
+    .filter((a) => (!query?.departmentId || a.departmentId === query.departmentId) && (!query?.doctorProfileId || a.doctorProfileId === query.doctorProfileId) && (!query?.patientId || a.patientId === query.patientId))
+    .sort((a, b) => byStart(b, a));
+  return paginate(rows, query);
+}
+
 function departmentAppointments(ctx: MockCtx, departmentId: string, query: AppointmentQuery | undefined) {
   const dept = ctx.db.departments.find((d) => d.id === departmentId);
   if (!dept) fail(404, 'NOT_FOUND', 'Department not found');
@@ -698,6 +709,7 @@ export const bookingHandlers = {
   'booking.setStatus': defineHandler((ctx, req) => setStatus(ctx, req.params.appointmentId, req.body as SetStatusRequest)),
   'booking.myAppointments': defineHandler((ctx, req) => myAppointments(ctx, req.query as MyAppointmentsQuery | undefined)),
   'booking.deskAppointments': defineHandler((ctx, req) => deskAppointments(ctx, req.params.hospitalId, req.query as DeskAppointmentsQuery | undefined)),
+  'booking.hospitalAppointments': defineHandler((ctx, req) => hospitalAppointments(ctx, req.params.hospitalId, req.query as HospitalAppointmentsQuery | undefined)),
   'booking.departmentAppointments': defineHandler((ctx, req) => departmentAppointments(ctx, req.params.departmentId, req.query as AppointmentQuery | undefined)),
   'booking.doctorAppointments': defineHandler((ctx, req) => doctorAppointments(ctx, req.params.doctorProfileId, req.query as AppointmentQuery | undefined)),
   'booking.queue': defineHandler((ctx, req) => queueState(ctx, requireQueueStaff(ctx, req.params.assignmentId))),

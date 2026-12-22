@@ -9,6 +9,10 @@ const TEMPLATES: Record<string, string> = {
   BOOKING_CONFIRMED: '{brand}: booking {ref} confirmed with {doctor} at {hospital} on {when}.',
   BOOKING_RESCHEDULED: '{brand}: booking {ref} with {doctor} at {hospital} moved to {when}.',
   BOOKING_CANCELLED: '{brand}: booking {ref} with {doctor} at {hospital} on {when} is cancelled. Refund: {refund}.',
+  PARTNER_RECEIVED: '{brand}: we received onboarding request {ref} for {org}. Our partnerships team will call you to verify the details.',
+  PARTNER_APPROVED: '{brand}: {org} is approved (request {ref}). Your client admin login has been created; we will share the sign-in details with you securely.',
+  CONTACT_CODE: '{brand}: {code} is the code to confirm {name} as the {role} contact of {org}. It expires in {minutes} minutes.',
+  PARTNER_REJECTED: '{brand}: we could not approve onboarding request {ref} for {org}. Our team will contact you with the reason.',
 };
 
 function render(template: string, vars: Record<string, string>): string {

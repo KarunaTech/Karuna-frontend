@@ -39,9 +39,9 @@ export default function StaffLogin() {
     }
   };
 
-  const reset = () => {
+  const reset = async () => {
     clearStoredSession();
-    resetMockData();
+    await resetMockData();
     window.location.reload();
   };
 

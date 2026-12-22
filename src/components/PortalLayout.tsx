@@ -51,7 +51,7 @@ export default function PortalLayout({ title, nav, children }: { title: string; 
         ) : null}
         <nav className="sb-nav">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className={router.pathname === n.href ? 'active' : ''}><Icon name={n.icon} />{n.label}</Link>
+            <Link key={n.href} href={n.href} className={router.pathname === n.href || (n.href.split('/').length > 2 && router.pathname.startsWith(`${n.href}/`)) ? 'active' : ''}><Icon name={n.icon} />{n.label}</Link>
           ))}
         </nav>
         <button className="btn btn-ghost btn-sm sb-logout" id="logout" onClick={() => {

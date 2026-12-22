@@ -25,10 +25,16 @@ function requireInvoiceAccess(ctx: MockCtx, invoice: InvoiceDto, ...positions: P
   requirePositionIn(ctx, invoice.hospitalId, ...positions);
 }
 
+/** The patient's current name is joined when reading, never stored. */
+function withPatientName(db: MockDb, invoice: InvoiceDto): InvoiceDto {
+  const patientName = db.patients.find((p) => p.id === invoice.patientId)?.name;
+  return patientName ? { ...invoice, patientName } : invoice;
+}
+
 function detail(db: MockDb, invoice: InvoiceDto): InvoiceDetailDto {
   const payments = db.payments.filter((p) => p.invoiceId === invoice.id);
   const ids = new Set(payments.map((p) => p.id));
-  return { invoice, payments, refunds: db.refunds.filter((r) => ids.has(r.paymentId)) };
+  return { invoice: withPatientName(db, invoice), payments, refunds: db.refunds.filter((r) => ids.has(r.paymentId)) };
 }
 
 /** What is left to refund of a payment. */
@@ -93,7 +99,7 @@ function refund(ctx: MockCtx, invoiceId: string, body: RefundRequest): InvoiceDe
 }
 
 function listInvoices(ctx: MockCtx, hospitalId: string, query?: InvoiceQuery) {
-  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
   const rows = ctx.db.invoices
     .filter((i) => i.hospitalId === hospitalId)
     .filter((i) => !query?.status || i.status === query.status)
@@ -101,13 +107,14 @@ function listInvoices(ctx: MockCtx, hospitalId: string, query?: InvoiceQuery) {
     .filter((i) => !query?.from || nptDate(i.createdAt) >= query.from)
     .filter((i) => !query?.to || nptDate(i.createdAt) <= query.to)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return paginate(rows, query);
+  const page = paginate(rows, query);
+  return { ...page, items: page.items.map((i) => withPatientName(ctx.db, i)) };
 }
 
 export const billingHandlers = {
   'billing.getInvoice': defineHandler((ctx, req) => {
     const invoice = invoiceOrThrow(ctx.db, req.params.invoiceId);
-    requireInvoiceAccess(ctx, invoice, 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
+    requireInvoiceAccess(ctx, invoice, 'PLATFORM_ADMIN', 'CLIENT_ADMIN', 'RECEPTIONIST', 'PHARMACIST');
     return detail(ctx.db, invoice);
   }),
   'billing.listInvoices': defineHandler((ctx, req) => listInvoices(ctx, req.params.hospitalId, req.query as InvoiceQuery | undefined)),

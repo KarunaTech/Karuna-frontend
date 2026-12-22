@@ -179,7 +179,7 @@ export function buildActivity(now: Date, refs: ActivityRefs): Activity {
     const age = r.chance(0.2) ? r.int(1, 14) : r.int(18, 78);
     const dob = addDaysNpt(today, -(age * 365 + r.int(0, 364)));
     const home = r.pick(cities);
-    const p: PatientDto = { id, name, phone, dob, gender, address: { country: 'Nepal', state: home.state, city: home.city, street: r.pick(STREETS) } };
+    const p: PatientDto = { id, name, phone, dob, gender, address: { country: 'Nepal', state: home.state, district: home.district, city: home.city, street: r.pick(STREETS) } };
     out.patients.push(p);
     out.users.push({ id, name, phone, kind: 'PATIENT', globalPositions: ['PATIENT'], active: true });
   }

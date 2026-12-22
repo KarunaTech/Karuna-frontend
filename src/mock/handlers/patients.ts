@@ -2,7 +2,7 @@
 import type { CreatePatientRequest, PageResponse, PatientDto, PatientSearchQuery, UpdatePatientRequest } from '../../dto';
 import { checkAddress, isBlank } from '../address';
 import { audit } from '../audit';
-import { defineHandler, fail, invalid, requirePositionIn } from '../ctx';
+import { defineHandler, fail, invalid, positionsOf, requirePositionIn } from '../ctx';
 import type { MockCtx } from '../ctx';
 import { uid } from '../db';
 import { paginate } from '../paging';
@@ -26,15 +26,18 @@ export function knownHere(ctx: MockCtx, hospitalId: string): Set<string> {
 /**
  * An exact 10 digit phone number matches any patient (a walk-in may be new to this hospital). Name and partial phone
  * queries need at least 3 characters (VALIDATION otherwise) and return only patients seen at this hospital.
+ * The platform admin only ever gets patients seen at this hospital, and all of them when nothing is searched for.
  */
 function searchPatients(ctx: MockCtx, hospitalId: string, query: PatientSearchQuery | undefined): PageResponse<PatientDto> {
-  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
+  const platform = positionsOf(ctx).has('PLATFORM_ADMIN');
   const phone = (query?.phone ?? '').trim();
   const q = (query?.q ?? '').trim().toLowerCase();
-  if (!phone && !q) invalid({ q: 'Enter a phone number or a name' });
+  const all = platform && !phone && !q;
+  if (!phone && !q && !all) invalid({ q: 'Enter a phone number or a name' });
   const exact = PHONE.test(phone) && !q;
-  if (!exact && Math.max(phone.length, q.length) < MIN_QUERY) invalid({ q: 'Enter at least 3 characters, or the full 10 digit mobile number' });
-  const here = exact ? null : knownHere(ctx, hospitalId);
+  if (!exact && !all && Math.max(phone.length, q.length) < MIN_QUERY) invalid({ q: 'Enter at least 3 characters, or the full 10 digit mobile number' });
+  const here = exact && !platform ? null : knownHere(ctx, hospitalId);
   const rows = ctx.db.patients
     .filter((p) => (!here || here.has(p.id)) && (exact ? p.phone === phone : (!phone || p.phone.startsWith(phone)) && (!q || p.name.toLowerCase().includes(q))))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -52,7 +55,7 @@ function createPatient(ctx: MockCtx, hospitalId: string, body: CreatePatientRequ
   else if (ctx.db.patients.some((p) => p.phone === phone)) errors.phone = 'A patient with this phone number already exists';
   if (body?.dob && !DATE.test(body.dob)) errors.dob = 'Enter the date of birth as YYYY-MM-DD';
   if (body?.gender && !GENDERS.includes(body.gender)) errors.gender = 'Choose male, female or other';
-  const address = isBlank(body?.address) ? undefined : checkAddress(body?.address, 'address', errors);
+  const address = isBlank(body?.address) ? undefined : checkAddress(body?.address, 'address', errors, ctx.db.countryConfigs);
   if (Object.keys(errors).length > 0) invalid(errors);
 
   const patient: PatientDto = { id: uid('pt'), name, phone };
@@ -66,7 +69,7 @@ function createPatient(ctx: MockCtx, hospitalId: string, body: CreatePatientRequ
 }
 
 function getPatient(ctx: MockCtx, hospitalId: string, patientId: string): PatientDto {
-  requirePositionIn(ctx, hospitalId, 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PHARMACIST');
   // A patient is visible to a hospital only once they have an appointment or a visit there; anyone else is NOT_FOUND.
   const patient = knownHere(ctx, hospitalId).has(patientId) ? ctx.db.patients.find((p) => p.id === patientId) : undefined;
   if (!patient) fail(404, 'NOT_FOUND', 'Patient not found');
@@ -89,7 +92,7 @@ function updateMe(ctx: MockCtx, body: UpdatePatientRequest): PatientDto {
   if (!name) errors.name = 'Name is required';
   if (body?.dob && !DATE.test(body.dob)) errors.dob = 'Enter the date of birth as YYYY-MM-DD';
   if (body?.gender && !GENDERS.includes(body.gender)) errors.gender = 'Choose male, female or other';
-  const address = isBlank(body?.address) ? undefined : checkAddress(body?.address, 'address', errors);
+  const address = isBlank(body?.address) ? undefined : checkAddress(body?.address, 'address', errors, ctx.db.countryConfigs);
   if (Object.keys(errors).length > 0) invalid(errors);
   patient.name = name;
   if (address) patient.address = address;

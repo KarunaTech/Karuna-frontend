@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/i18n';
 import { BRAND } from '@/lib/brand';
 import { now } from '@/lib/clock';
+import { onAdminSite, publicOrigin } from '@/lib/hosts';
 import { POSITION_HOME, useSession } from '@/lib/session';
 import { formatDateBoth, nptToday } from '@/lib/time';
 import { useModal } from './Modal';
@@ -18,6 +19,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   // Pages render only after the app has mounted (session and data live in this browser).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // Staff site (admin.<domain>): no public navigation. Known only in the browser, so after mounting.
+  const adminSite = mounted && onAdminSite();
 
   // Dialogs belong to the page we left.
   useEffect(() => {
@@ -34,6 +37,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     ['/hospitals', t('nav.hospitals')],
     ['/book', t('nav.book')],
     ['/patient', t('nav.myAppointments')],
+    ['/partner', t('nav.partner')],
   ];
   const home = session && activePosition ? POSITION_HOME[activePosition] : '/';
 
@@ -48,19 +52,14 @@ export default function Layout({ children }: { children: ReactNode }) {
           <nav id="nav" aria-label={t('nav.main')}>
             {!mounted ? null : isStaff ? (
               <Link href={home} className="active">{t('nav.portal', { name: session.user.name })}</Link>
+            ) : adminSite ? (
+              <a href={publicOrigin()}>{t('nav.publicSite', { brand: BRAND })}</a>
             ) : (
               <>
                 {links.map(([href, label]) => (
                   <Link key={href} href={href} className={section === href.slice(1) ? 'active' : ''}>{label}</Link>
                 ))}
-                {session ? (
-                  <Link href="/patient" className={section === 'patient' ? 'active' : ''}>{session.user.name}</Link>
-                ) : (
-                  <>
-                    <Link href="/patient/login" className={router.pathname === '/patient/login' ? 'active' : ''}>{t('nav.patientLogin')}</Link>
-                    <Link href="/login" className={router.pathname === '/login' ? 'active' : ''}>{t('nav.staffLogin')}</Link>
-                  </>
-                )}
+                {session && <Link href="/patient" className={section === 'patient' ? 'active' : ''}>{session.user.name}</Link>}
               </>
             )}
           </nav>
@@ -70,7 +69,10 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main id="app" ref={main}>{mounted ? children : null}</main>
 
       <footer className="footer">
-        <div className="container">© {BRAND} · {mounted ? formatDateBoth(nptToday(now())) : ''} · {t('footer.demo')}</div>
+        <div className="container footer-inner">
+          <span>© {BRAND} · {mounted ? formatDateBoth(nptToday(now())) : ''} · {t('footer.demo')}</span>
+          {!isStaff && !adminSite && <Link href="/partner" className="footer-link">{t('footer.partner')}</Link>}
+        </div>
       </footer>
     </>
   );

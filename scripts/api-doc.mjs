@@ -18,6 +18,9 @@ const MODULES = [
   ['pharmacy', 'Pharmacy'],
   ['admin', 'Platform admin'],
   ['patients', 'Patients'],
+  ['partners', 'Partner onboarding'],
+  ['countries', 'Country configuration'],
+  ['plans', 'Subscription plans'],
 ];
 
 const DTO_FILES = [
@@ -30,6 +33,9 @@ const DTO_FILES = [
   ['clinical', 'Clinical records and patients'],
   ['pharmacy', 'Pharmacy'],
   ['admin', 'Platform admin'],
+  ['partner', 'Partner onboarding'],
+  ['country', 'Country configuration'],
+  ['subscription', 'Subscription plans'],
 ];
 
 const ERROR_CODES = [

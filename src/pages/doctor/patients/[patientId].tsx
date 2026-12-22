@@ -3,33 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import { api, ApiError } from '@/api';
 import DoctorPage from '@/components/clinical/DoctorPage';
+import VisitCard from '@/components/clinical/VisitCard';
 import ErrorText from '@/components/ErrorText';
-import type { VisitSummaryDto } from '@/dto';
 import { t, type MessageKey } from '@/i18n';
 import { useHospitalId } from '@/lib/hospital-data';
 import { formatAddress } from '@/lib/address';
-import { formatDateBoth, nptDate, nptTime } from '@/lib/time';
-
-function VisitCard({ v }: { v: VisitSummaryDto }) {
-  return (
-    <div className="panel" data-history-visit={v.visit.id}>
-      <div className="panel-head">
-        <div>
-          <h3 style={{ margin: 0 }}>{formatDateBoth(nptDate(v.visit.startedAt))} · {nptTime(v.visit.startedAt)}</h3>
-          <span className="muted">{v.hospitalName} · {t('history.doctor')}: {v.doctorName}</span>
-        </div>
-      </div>
-      {v.diagnoses.length > 0 && <p><b>{t('history.diagnoses')}:</b> {v.diagnoses.map((d) => (d.code ? `${d.text} (${d.code})` : d.text)).join('; ')}</p>}
-      {v.note && <p style={{ whiteSpace: 'pre-wrap' }}><b>{t('history.note')}:</b> {v.note.text}</p>}
-      {v.prescription && (
-        <p><b>{t('history.prescription')}:</b> {v.prescription.lines.map((l) => `${l.medicineName} ${l.strength} · ${l.dose} · ${l.frequency} · ${l.days}`).join('; ')}</p>
-      )}
-      {v.labOrders.length > 0 && (
-        <p><b>{t('history.labs')}:</b> {v.labOrders.map((l) => `${l.tests.join(', ')}${l.resultText ? ` — ${l.resultText}` : ''}`).join('; ')}</p>
-      )}
-    </div>
-  );
-}
+import { formatDateBoth } from '@/lib/time';
 
 function History({ patientId }: { patientId: string }) {
   const hospitalId = useHospitalId();

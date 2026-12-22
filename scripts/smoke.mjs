@@ -182,6 +182,7 @@ try {
   const fillStaffContact = async (pg, email) => {
     await pg.fill('#staff-form input[name=email]', email);
     await pg.fill('#staff-form input[name="address.state"]', 'Bagmati Province');
+    await pg.fill('#staff-form input[name="address.district"]', 'Kathmandu');
     await pg.fill('#staff-form input[name="address.city"]', 'Kathmandu');
     await pg.fill('#staff-form input[name="address.street"]', 'Ward 2');
   };
@@ -220,41 +221,76 @@ try {
   await page.click('#new-hospital');
   const hf = (name, value) => page.fill(`#hospital-form input[name="${name}"]`, value);
   await hf('code', 'DHN');
+  await hf('legalName', 'Dhangadhi Smoke Hospital Pvt. Ltd.');
   await hf('name', 'Dhangadhi Smoke Hospital');
   await hf('phone', '021-123456');
   await page.selectOption('#hospital-form select[name=type]', 'GENERAL');
+  await page.selectOption('#hospital-form select[name=ownershipType]', 'PRIVATE');
+  // Registration and licensing are left to the client admin (Settings).
+  if (await page.locator('#hospital-form [data-org=registration]').count()) throw new Error('registration fields should not be on the platform form');
   await hf('address.state', 'Sudurpashchim Province');
+  await hf('address.district', 'Kailali');
   await hf('address.city', 'Dhangadhi');
+  // Time zone preselected from Nepal's settings; business email optional.
+  if ((await page.inputValue('#hospital-form select[name=timeZone]')) !== 'Asia/Kathmandu') throw new Error('time zone should default to Asia/Kathmandu');
+  await hf('businessEmail', 'info@dhn.test');
   await hf('address.street', 'Main Road, Ward 7');
-  await hf('primaryContact.name', 'Gita Rai');
-  await hf('primaryContact.phone', '9852000001');
+  await hf('primaryContact.firstName', 'Gita');
+  await hf('primaryContact.lastName', 'Rai');
+  await hf('primaryContact.designation', 'Hospital director');
+  await hf('primaryContact.mobile', '9852000001');
   await hf('primaryContact.email', 'gita@brt.test');
   // The secondary contact fields appear only after "Add secondary contact".
-  if (await page.locator('#hospital-form input[name="secondaryContact.name"]').count()) throw new Error('secondary contact should start hidden');
+  if (await page.locator('#hospital-form input[name="secondaryContact.firstName"]').count()) throw new Error('secondary contact should start hidden');
   await page.click('#add-secondary');
-  await hf('secondaryContact.name', 'Hari Rai');
-  await hf('secondaryContact.phone', '9852000002');
+  await hf('secondaryContact.firstName', 'Hari');
+  await hf('secondaryContact.lastName', 'Rai');
+  await hf('secondaryContact.designation', 'IT administrator');
+  await hf('secondaryContact.mobile', '9852000002');
   await hf('secondaryContact.email', 'hari@brt.test');
-  await hf('adminName', 'Gita Rai');
+  // The subscription: Standard's free trial (its length is set by the plan), starting today.
+  await page.selectOption('#hospital-form select[name="subscription.planId"]', 'plan-standard');
+  await page.check('#hospital-form input[name="subscription.kind"][value=TRIAL]');
+  await page.locator('#hospital-form input[name="subscription.trialDays"]').waitFor({ timeout: 15000 });
+  await page.locator('#hospital-form [data-sub-runs]').waitFor({ timeout: 15000 });
+  // The client admin has the same fields as the primary contact; first a login email already in use.
+  for (const [k, v] of [['firstName', 'Gita'], ['lastName', 'Rai'], ['designation', 'Hospital director'], ['mobile', '9852000001'], ['email', 'ktm.admin@karuna.test']]) await hf(`admin.${k}`, v);
   await page.click('#hospital-create');
-  await page.locator('#hospital-form input[name=adminEmail][aria-invalid=true]').waitFor({ timeout: 15000 });
-  await hf('adminEmail', 'dhn.admin@dhn.test');
+  await page.locator('#hospital-form input[name="admin.email"][aria-invalid=true]').waitFor({ timeout: 15000 });
+  await hf('admin.email', 'dhn.admin@dhn.test');
   await page.click('#hospital-create');
   await page.locator('#initial-credentials').getByText('dhn.admin@dhn.test').waitFor({ timeout: 15000 });
+  // New hospitals wait for the primary contact's email to be verified.
+  await page.locator('#awaiting-verification').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: en['common.done'] }).click();
+  // The list shows a summary row; the full details are on the hospital's own page.
   const brt = page.locator('[data-hospital="hos-dhn"]');
-  for (const need of ['Main Road, Ward 7, Dhangadhi, Sudurpashchim Province, Nepal', 'Gita Rai', 'Hari Rai', 'hari@brt.test']) await brt.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
+  await brt.getByText(en['platform.awaiting']).waitFor({ timeout: 15000 });
+  for (const need of ['Dhangadhi', 'Gita Rai', '+977 9852000001']) await brt.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
+  await brt.locator('[data-days-left]').waitFor({ timeout: 15000 });
+  await brt.locator('[data-sub-trial]').waitFor({ timeout: 15000 });
+  await brt.locator('[data-open-hospital]').click();
+  const detail = page.locator('#hospital-detail');
+  for (const need of ['Main Road, Ward 7, Dhangadhi, Kailali, Sudurpashchim Province, Nepal', 'Gita Rai', 'Hari Rai', 'hari@brt.test']) await detail.getByText(need, { exact: false }).first().waitFor({ timeout: 15000 });
   await shots(page, 'platform-new-hospital');
+  // After the trial the hospital decides to pay: the platform admin starts the paid subscription here.
+  await detail.locator('[data-sub-type=TRIAL]').waitFor({ timeout: 15000 });
+  await page.click('#change-subscription');
+  if (await page.locator('#subscription-form input[name="subscription.kind"][value=TRIAL]').isEnabled()) throw new Error('a second free trial is offered');
+  await page.selectOption('#subscription-form select[name="subscription.months"]', '6');
+  await page.selectOption('#subscription-form select[name="subscription.billingFrequency"]', 'QUARTERLY');
+  await page.click('#subscription-save');
+  await detail.locator('[data-sub-type=PAID]').waitFor({ timeout: 15000 });
   // The platform admin edits the hospital: new type and name, secondary contact removed.
-  await brt.locator('[data-edit-hospital]').click();
+  await page.click('#edit-hospital');
   await page.fill('#hospital-form input[name=name]', 'Dhangadhi Smoke Clinic');
   await page.selectOption('#hospital-form select[name=type]', 'CLINIC');
-  await page.click('#remove-secondary');
+  await page.click('#hospital-form [data-contact=secondary] [data-remove-contact]');
   await page.click('#hospital-create');
-  await brt.getByText('Dhangadhi Smoke Clinic').waitFor({ timeout: 15000 });
-  await brt.getByText(en['hospitalType.CLINIC'], { exact: true }).waitFor({ timeout: 15000 });
-  if (await brt.getByText('Hari Rai').count()) throw new Error('removed secondary contact still shown');
-  console.log('ok: platform creates a hospital (type, full address, two contacts, admin email) and edits it');
+  await detail.getByText('Dhangadhi Smoke Clinic').first().waitFor({ timeout: 15000 });
+  await detail.getByText(en['hospitalType.CLINIC'], { exact: true }).waitFor({ timeout: 15000 });
+  if (await detail.getByText('Hari Rai').count()) throw new Error('removed secondary contact still shown');
+  console.log('ok: platform creates a hospital (profile, registrations, full address, primary and secondary contact, admin email), inactive until verified, and edits it');
   await page.click('#logout');
   await staffLogin(page, 'pkr.admin');
   await page.waitForURL('**/hospital', { timeout: 30000 });
@@ -373,6 +409,10 @@ try {
   await page.fill('input[name=refundPercent]', '55');
   await page.click('#settings-save');
   await page.getByText(en['settings.saved']).first().waitFor({ timeout: 15000 });
+  // The client admin keeps the registration and licensing numbers.
+  await page.fill('#registrations-form input[name=yearEstablished]', '1998');
+  await page.click('#registrations-save');
+  await page.getByText(en['settings.registrationsSaved']).first().waitFor({ timeout: 15000 });
   await page.click('#logout');
   await page.goto(`${BASE}/patient/login`);
   await page.fill('input[name=phone]', '9841100001');

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Karuna demo storage</title><meta name="robots" content="noindex"></head>
+<body>
+<script>
+  // Demo (mock) mode only. The staff site (admin.<host>) keeps its demo data in the public site's localStorage, so
+  // both sites see the same bookings, partner requests and staff accounts. It loads this page in a hidden iframe and
+  // asks for the two keys below by postMessage. Only pages on a subdomain of this host, on the same port, may ask.
+  (function () {
+    var KEYS = ['karun_db_v2', 'karun_device_id'];
+    function allowed(origin) {
+      try {
+        var u = new URL(origin);
+        return u.protocol === location.protocol && u.port === location.port && u.hostname.slice(-(location.hostname.length + 1)) === '.' + location.hostname;
+      } catch (e) {
+        return false;
+      }
+    }
+    window.addEventListener('message', function (e) {
+      var m = e.data;
+      if (!m || m.type !== 'karuna-store' || !allowed(e.origin) || KEYS.indexOf(m.key) < 0) return;
+      var reply = { type: 'karuna-store', id: m.id, value: null, ok: true };
+      try {
+        if (m.op === 'get') reply.value = localStorage.getItem(m.key);
+        else if (m.op === 'set') localStorage.setItem(m.key, String(m.value));
+        else if (m.op === 'remove') localStorage.removeItem(m.key);
+        else reply.ok = false;
+      } catch (err) {
+        reply.ok = false;
+      }
+      e.source.postMessage(reply, e.origin);
+    });
+  })();
+</script>
+</body>
+</html>

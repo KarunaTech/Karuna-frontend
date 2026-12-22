@@ -1,43 +1,30 @@
-/* Platform admin: create a hospital (with its client admin login) or edit an existing one. The code is fixed after creation. */
+/* Platform admin: create a hospital (with its client admin login) or edit an existing one. The code is fixed after creation.
+   Sections: organization (legal and display name, type, ownership, code), subscription (a plan and length from
+   Subscription plans; on edit only when renewing or changing), address and contact details (address in
+   the country's layout, time zone, business phone and email), primary contact (verified
+   separately; a new hospital goes live once its email is verified), optional secondary contact (verified the same
+   way) and, when creating, the client admin login. */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { api } from '@/api';
-import { HOSPITAL_TYPES, type AddressDto, type ContactPersonDto, type CreateHospitalResultDto, type HospitalDto, type HospitalType } from '@/dto';
+import { ApiError, api } from '@/api';
+import type { AddressDto, CreateHospitalResultDto, HospitalDto } from '@/dto';
 import { t, type MessageKey } from '@/i18n';
 import AddressFields, { EMPTY_ADDRESS, trimAddress } from '../AddressFields';
 import ErrorText from '../ErrorText';
-import { Modal } from '../Modal';
+import { Modal, useModal } from '../Modal';
 import { useToast } from '../Toast';
+import { useCountries } from '@/lib/countries';
+import { findCountry } from '@/lib/orgRules';
 import { bad } from './form';
+import ContactVerificationDialog from './ContactVerificationDialog';
+import SubscriptionFields, { emptySubscription, subscriptionRequest, type SubscriptionChoice } from './SubscriptionFields';
+import ContactPersonFields, { EMPTY_CONTACT, contactFormFrom, contactRequest, type ContactForm } from './ContactPersonFields';
+import TimeZoneSelect from './TimeZoneSelect';
+import { OrganizationIdentityFields, orgFormFrom, orgIdentityRequest, type OrgForm } from './OrganizationFields';
 
-const EMPTY_CONTACT: ContactPersonDto = { name: '', phone: '', email: '' };
-const trimContact = (c: ContactPersonDto): ContactPersonDto => ({ name: c.name.trim(), phone: c.phone.trim(), email: c.email.trim() });
+const fieldMsg = (error: unknown, key: string) => (error instanceof ApiError ? error.fieldErrors?.[key] : undefined);
 
-const legend = { fontWeight: 600, marginBottom: 6 } as const;
 const grid = { display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' } as const;
-const plain = { border: 0, padding: 0, margin: 0 } as const;
-
-function ContactFields({ field, title, value, onChange, error, action }: {
-  field: string; title: MessageKey; value: ContactPersonDto; onChange: (c: ContactPersonDto) => void; error: unknown; action?: React.ReactNode;
-}) {
-  const set = (k: keyof ContactPersonDto) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
-  return (
-    <fieldset className="field" style={plain} data-contact={field}>
-      <legend style={{ ...legend, display: 'flex', gap: 10, alignItems: 'center' }}>{t(title)}{action}</legend>
-      <div style={grid}>
-        <label className="field"><span>{t('contact.name')}</span>
-          <input className="input" name={`${field}.name`} value={value.name} onChange={set('name')} {...bad(error, `${field}.name`)} />
-        </label>
-        <label className="field"><span>{t('contact.phone')}</span>
-          <input className="input" name={`${field}.phone`} type="tel" value={value.phone} onChange={set('phone')} {...bad(error, `${field}.phone`)} />
-        </label>
-        <label className="field"><span>{t('contact.email')}</span>
-          <input className="input" name={`${field}.email`} type="email" value={value.email} onChange={set('email')} {...bad(error, `${field}.email`)} />
-        </label>
-      </div>
-    </fieldset>
-  );
-}
 
 /** Without `hospital` the dialog creates a new one; with it, it edits that hospital. */
 export default function HospitalDialog({ hospital, onClose }: { hospital?: HospitalDto; onClose: () => void }) {
@@ -46,30 +33,41 @@ export default function HospitalDialog({ hospital, onClose }: { hospital?: Hospi
   const editing = !!hospital;
   const [form, setForm] = useState({
     code: hospital?.code ?? '',
-    name: hospital?.name ?? '',
     phone: hospital?.phone ?? '',
-    adminName: '',
-    adminEmail: '',
+    businessEmail: hospital?.businessEmail ?? '',
   });
-  const [type, setType] = useState<HospitalType | ''>(hospital?.type ?? '');
-  const [active, setActive] = useState(hospital?.active ?? true);
+  // A new hospital picks its first subscription; later changes are made from its detail page.
+  const [subscription, setSubscription] = useState<SubscriptionChoice>(emptySubscription);
+  const [org, setOrg] = useState<OrgForm>(orgFormFrom(hospital));
+  const countries = useCountries();
   const [address, setAddress] = useState<AddressDto>(hospital?.address ?? EMPTY_ADDRESS);
-  const [primary, setPrimary] = useState<ContactPersonDto>(hospital?.primaryContact ?? EMPTY_CONTACT);
-  const [secondary, setSecondary] = useState<ContactPersonDto | null>(hospital?.secondaryContact ?? null);
+  const [primary, setPrimary] = useState<ContactForm>(contactFormFrom(hospital?.primaryContact));
+  const modal = useModal();
+  const country = countries && findCountry(countries, address.country);
+  const [secondary, setSecondary] = useState<ContactForm | null>(hospital?.secondaryContact ? contactFormFrom(hospital.secondaryContact) : null);
+  // Empty = the country's first time zone.
+  const [timeZone, setTimeZone] = useState(hospital?.timeZone ?? '');
+  const zone = timeZone || country?.timeZones[0] || '';
   const [result, setResult] = useState<CreateHospitalResultDto | null>(null);
+  // The client admin has the same fields as the primary contact; "Same as primary contact" copies them all while ticked.
+  const [adminForm, setAdminForm] = useState<ContactForm>(EMPTY_CONTACT);
+  const [adminSame, setAdminSame] = useState(false);
+  const admin = adminSame ? primary : adminForm;
 
   const details = () => ({
-    name: form.name.trim(),
-    type: type as HospitalType,
+    ...orgIdentityRequest(org),
     address: trimAddress(address),
     phone: form.phone.trim(),
-    primaryContact: trimContact(primary),
-    secondaryContact: secondary ? trimContact(secondary) : undefined,
+    businessEmail: form.businessEmail.trim() || undefined,
+    timeZone: zone,
+    primaryContact: contactRequest(primary, country),
+    secondaryContact: secondary ? contactRequest(secondary, country) : undefined,
   });
   const save = useMutation({
     mutationFn: async () => {
-      if (hospital) return { updated: await api.hospital.update({ hospitalId: hospital.id }, { ...details(), active }) };
-      return { created: await api.hospital.create({ ...details(), code: form.code.trim(), adminName: form.adminName.trim(), adminEmail: form.adminEmail.trim() }) };
+      const sub = subscriptionRequest(subscription);
+      if (hospital) return { updated: await api.hospital.update({ hospitalId: hospital.id }, details()) };
+      return { created: await api.hospital.create({ ...details(), code: form.code.trim(), subscription: sub, admin: contactRequest(admin, country) }) };
     },
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['platform', 'hospitals'] });
@@ -93,69 +91,65 @@ export default function HospitalDialog({ hospital, onClose }: { hospital?: Hospi
     return (
       <Modal title={t('platform.createdTitle')}>
         <p>{t('platform.adminCreated', { name: result.admin.name })}</p>
+        <p className="notice" id="awaiting-verification">{t('platform.awaitingVerification', { email: result.hospital.primaryContact.email })}</p>
         <div className="panel" id="initial-credentials">
           <p><b>{t('login.email')}:</b> {result.admin.email}</p>
           <p><b>{t('login.password')}:</b> <code>{result.initialPassword}</code></p>
           <p className="muted small">{t('platform.shownOnce')}</p>
         </div>
         <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-primary" onClick={onClose}>{t('common.done')}</button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.done')}</button>
+          <button type="button" className="btn btn-primary" id="verify-now" onClick={() => {
+            onClose();
+            modal.open((close) => <ContactVerificationDialog hospitalId={result.hospital.id} onClose={close} />);
+          }}>{t('platform.verifyNow')}</button>
         </div>
       </Modal>
     );
   }
 
-  const input = (key: keyof typeof form, label: MessageKey, inputType = 'text', disabled = false) => (
-    <label key={key} className="field"><span>{t(label)}</span>
+  const input = (key: keyof typeof form, label: MessageKey, inputType = 'text', disabled = false, optional = false) => (
+    <label key={key} className="field"><span>{t(label)}{optional ? <small className="muted"> ({t('org.optional')})</small> : !disabled && <b className="req" aria-hidden="true"> *</b>}</span>
       <input className="input" name={key} type={inputType} value={form[key]} onChange={set(key)} disabled={disabled} {...bad(save.error, key)} />
+      {fieldMsg(save.error, key) && <small className="field-error">{fieldMsg(save.error, key)}</small>}
     </label>
   );
   return (
     <Modal title={hospital ? t('platform.editTitle', { name: hospital.name }) : t('platform.newHospital')} wide>
       <form id="hospital-form" onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 14 }}>
-        <fieldset className="field" style={plain}>
-          <legend style={legend}>{t('platform.section.hospital')}</legend>
-          <div style={grid}>
-            {input('code', 'platform.f.code', 'text', editing)}
-            {input('name', 'platform.f.name')}
-            <label className="field"><span>{t('platform.f.type')}</span>
-              <select className="input" name="type" value={type} onChange={(e) => setType(e.target.value as HospitalType | '')} {...bad(save.error, 'type')}>
-                <option value="">{t('platform.f.chooseType')}</option>
-                {HOSPITAL_TYPES.map((x) => <option key={x} value={x}>{t(`hospitalType.${x}`)}</option>)}
-              </select>
-            </label>
-            {input('phone', 'platform.f.phone', 'tel')}
-          </div>
-          {editing && (
-            <label className="chip" style={{ cursor: 'pointer', marginTop: 10 }}>
-              <input type="checkbox" name="active" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t('platform.f.active')}
-            </label>
-          )}
-        </fieldset>
-        <AddressFields field="address" value={address} onChange={setAddress} error={save.error} title={t('platform.section.address')} />
-        <ContactFields field="primaryContact" title="platform.section.primary" value={primary} onChange={setPrimary} error={save.error} />
+        <OrganizationIdentityFields value={org} onChange={setOrg} error={save.error} afterName={input('code', 'platform.f.code', 'text', editing)} />
+        {!editing && (
+          <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }} data-section="subscription">
+            <legend style={{ fontWeight: 600, marginBottom: 6 }}>{t('platform.col.subscription')}</legend>
+            <SubscriptionFields value={subscription} onChange={setSubscription} error={save.error} />
+          </fieldset>
+        )}
+        <AddressFields field="address" value={address} onChange={setAddress} error={save.error} title={t('org.section.address')} configuredOnly />
+        <div style={grid} data-org-contact>
+          <label className="field"><span>{t('org.timeZone')}<b className="req" aria-hidden="true"> *</b></span>
+            <TimeZoneSelect name="timeZone" value={zone} onChange={setTimeZone} countryZones={country?.timeZones ?? []} countryName={country?.name} invalid={bad(save.error, 'timeZone')} />
+            {fieldMsg(save.error, 'timeZone') && <small className="field-error">{fieldMsg(save.error, 'timeZone')}</small>}
+          </label>
+          {input('phone', 'org.businessPhone', 'tel')}
+          {input('businessEmail', 'org.businessEmail', 'email', false, true)}
+        </div>
+        <ContactPersonFields value={primary} onChange={setPrimary} country={country} error={save.error} saved={hospital?.primaryContact} />
         {secondary ? (
-          <ContactFields
-            field="secondaryContact"
-            title="platform.section.secondary"
-            value={secondary}
-            onChange={setSecondary}
-            error={save.error}
-            action={<button type="button" id="remove-secondary" className="btn btn-ghost btn-sm" onClick={() => setSecondary(null)}>{t('platform.removeSecondary')}</button>}
-          />
+          <ContactPersonFields field="secondaryContact" title={t('platform.section.secondary')} value={secondary} onChange={setSecondary} country={country}
+            error={save.error} saved={hospital?.secondaryContact} onRemove={() => setSecondary(null)} />
         ) : (
           <div>
             <button type="button" id="add-secondary" className="btn btn-outline btn-sm" onClick={() => setSecondary(EMPTY_CONTACT)}>+ {t('platform.addSecondary')}</button>
           </div>
         )}
         {!editing && (
-          <fieldset className="field" style={plain}>
-            <legend style={legend}>{t('platform.section.admin')}</legend>
-            <div style={grid}>
-              {input('adminName', 'platform.f.adminName')}
-              {input('adminEmail', 'platform.f.adminEmail', 'email')}
-            </div>
-          </fieldset>
+          <ContactPersonFields field="admin" title={t('platform.section.admin')} value={admin} onChange={setAdminForm} country={country} error={save.error} readOnly={adminSame}>
+            <label className="check" style={{ marginBottom: 10 }}>
+              <input type="checkbox" id="admin-same-as-primary" checked={adminSame}
+                onChange={(e) => { if (!e.target.checked) setAdminForm(primary); setAdminSame(e.target.checked); }} />
+              <span>{t('platform.adminSameAsPrimary')}</span>
+            </label>
+          </ContactPersonFields>
         )}
         <ErrorText error={save.error} />
         <div className="btn-row" style={{ justifyContent: 'flex-end' }}>

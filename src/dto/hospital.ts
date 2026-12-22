@@ -1,31 +1,162 @@
-import type { AddressDto, ContactPersonDto, Position } from './common';
+import type { AddressDto, ContactPersonDto, IsoInstant, Position } from './common';
+import type { ChooseSubscriptionRequest, HospitalSubscriptionDto } from './subscription';
 
-/** Kind of facility, by service level. */
-export type HospitalType = 'GENERAL' | 'SPECIALTY' | 'SUPER_SPECIALTY' | 'CLINIC' | 'POLYCLINIC' | 'NURSING_HOME';
+/** Organization type: the kind of care setting. */
+export type HospitalType =
+  | 'CLINIC' | 'GENERAL' | 'PRIVATE_PRACTICE' | 'OUTPATIENT_CENTER' | 'SPECIALTY_CENTER'
+  | 'SPECIALTY' | 'SUPER_SPECIALTY' | 'POLYCLINIC' | 'NURSING_HOME' | 'OTHER';
 
-/** Every hospital type, in display order. */
-export const HOSPITAL_TYPES: readonly HospitalType[] = ['GENERAL', 'SPECIALTY', 'SUPER_SPECIALTY', 'CLINIC', 'POLYCLINIC', 'NURSING_HOME'];
+/** Every organization type, in display order. */
+export const HOSPITAL_TYPES: readonly HospitalType[] = [
+  'CLINIC', 'GENERAL', 'PRIVATE_PRACTICE', 'OUTPATIENT_CENTER', 'SPECIALTY_CENTER', 'SPECIALTY', 'SUPER_SPECIALTY', 'POLYCLINIC', 'NURSING_HOME', 'OTHER',
+];
+
+/** Who owns the organization. `OTHER` needs `ownershipOther`. */
+export type OwnershipType = 'PRIVATE' | 'GOVERNMENT' | 'NONPROFIT' | 'PARTNERSHIP' | 'INDIVIDUAL' | 'OTHER';
+
+/** Every ownership type, in display order. */
+export const OWNERSHIP_TYPES: readonly OwnershipType[] = ['PRIVATE', 'GOVERNMENT', 'NONPROFIT', 'PARTNERSHIP', 'INDIVIDUAL', 'OTHER'];
+
+/**
+ * The organization profile of a hospital (tenant). Registration and licensing identifiers are not fixed fields: each
+ * country's configuration (`CountryConfigDto`, found by `address.country`) lists the fields that apply there and which
+ * are required for the ownership and organization type; the values go in `registrations`.
+ */
+export interface OrganizationProfileDto {
+  /** Official registered or legal name, e.g. `ABC Medical Center Pvt. Ltd.`. */
+  legalName: string;
+  /** Ownership type. */
+  ownershipType: OwnershipType;
+  /** What the ownership is, when `ownershipType` is `OTHER`, e.g. "Cooperative". */
+  ownershipOther?: string;
+  /**
+   * Registration and licensing values keyed by the country's `RegistrationFieldDto.key`, e.g.
+   * `{ companyRegistration: '48215/064/065', panNumber: '301456782' }`. Keys the country does not define are dropped.
+   * Entered by the client admin (hospital.updateRegistrations). In hospital.create / update they are optional (format
+   * checked only), and left out they stay as they are; the same holds for `website` and `yearEstablished`.
+   */
+  registrations?: Record<string, string>;
+  /** Organization website, e.g. `www.example.com`. */
+  website?: string;
+  /** Year the organization began operations (1800 to this year). */
+  yearEstablished?: number;
+}
+
+/** The client admin's registration and licensing details (Settings); replaces all three. */
+export interface UpdateRegistrationsRequest {
+  /** Values of the address country's registration fields, by key; required ones (after ownership and type exemptions) must be given. */
+  registrations: Record<string, string>;
+  /** Organization website (optional). */
+  website?: string;
+  /** Year the organization began operations (optional, 1800 to this year). */
+  yearEstablished?: number;
+}
+
+/** Languages a contact can be written to in, as ISO 639 codes; labels are `language.<code>`. */
+export const CONTACT_LANGUAGES = ['en', 'ne', 'hi', 'bn', 'mai', 'es', 'fr', 'ar', 'zh', 'pt'] as const;
+export type ContactLanguage = (typeof CONTACT_LANGUAGES)[number];
+
+/** A way of reaching the primary contact that can be verified. */
+export type ContactChannel = 'EMAIL' | 'MOBILE';
+
+/** `UNVERIFIED` (nothing sent) → `PENDING` (a code was sent) → `VERIFIED`. Changing the email or mobile starts over. */
+export type ContactVerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED';
+
+/** Verification of one channel of the primary contact. */
+export interface ContactVerificationDto {
+  status: ContactVerificationStatus;
+  /** When the last code was sent. */
+  sentAt?: IsoInstant;
+  /** When the code was confirmed. */
+  verifiedAt?: IsoInstant;
+  /** User (platform admin) who recorded the verification. */
+  verifiedBy?: string;
+}
+
+/** A contact person of the organization (primary or secondary), as entered by the platform admin. */
+export interface OrganizationContactRequest {
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  /** Role in the organization, e.g. Owner, Hospital director, Medical director, Practice manager, IT administrator. */
+  designation: string;
+  /** Email address; the primary contact's must be verified before the hospital is activated. */
+  email: string;
+  /** Country dialing code, stored apart from the number, e.g. `+977`. Defaults to the address country's code. */
+  dialCode?: string;
+  /** Mobile number without the dialing code, digits only, e.g. `9851012345`. */
+  mobile: string;
+  /** Preferred communication language; defaults to the address country's `defaultLanguage`. */
+  preferredLanguage?: ContactLanguage;
+}
+
+/** A contact as stored, with dialing code and language filled in and the verification record. */
+export interface OrganizationContactDto extends OrganizationContactRequest {
+  dialCode: string;
+  preferredLanguage: ContactLanguage;
+  verification: { email: ContactVerificationDto; mobile: ContactVerificationDto };
+}
+
+/** Which contact person of the organization. */
+export type ContactRole = 'PRIMARY' | 'SECONDARY';
+
+/** Sends a verification code to a contact by email or SMS. */
+export interface SendContactCodeRequest {
+  /** Default `PRIMARY`. */
+  contact?: ContactRole;
+  channel: ContactChannel;
+}
+
+/** A code was sent; it is valid until `expiresAt` and allows 5 tries. */
+export interface ContactCodeSentDto {
+  contact: ContactRole;
+  channel: ContactChannel;
+  /** Where it went: the email address or the full mobile number. */
+  sentTo: string;
+  expiresAt: IsoInstant;
+}
+
+/** Confirms a code a contact received. */
+export interface VerifyContactRequest {
+  /** Default `PRIMARY`. */
+  contact?: ContactRole;
+  channel: ContactChannel;
+  /** The 6-digit code. */
+  code: string;
+}
 
 /** A hospital (tenant). */
-export interface HospitalDto {
+export interface HospitalDto extends OrganizationProfileDto {
   /** Hospital id. */
   id: string;
   /** Short unique code, e.g. `BIR`; used in appointment refs. */
   code: string;
-  /** Hospital name. */
+  /** Display name: the name shown in the Karuna user interface. */
   name: string;
-  /** Kind of facility. */
+  /** Organization type. */
   type: HospitalType;
   /** Full address; `address.city` is what patients filter by. */
   address: AddressDto;
-  /** Main phone. */
+  /** Business phone, e.g. `01-4412345`. */
   phone: string;
-  /** Main administrative contact person. */
-  primaryContact: ContactPersonDto;
-  /** Second administrative contact person, when given. */
-  secondaryContact?: ContactPersonDto;
-  /** Inactive hospitals are hidden from patients and cannot take bookings. */
+  /** Business email, when given. */
+  businessEmail?: string;
+  /** IANA time-zone identifier, e.g. `Asia/Kathmandu`. */
+  timeZone: string;
+  /** Primary contact of the organization, with verification status. */
+  primaryContact: OrganizationContactDto;
+  /** Secondary contact, when given; same details and verification as the primary. */
+  secondaryContact?: OrganizationContactDto;
+  /** Inactive hospitals are hidden from patients and cannot take bookings. New hospitals start inactive. */
   active: boolean;
+  /** When it was last deactivated (cleared on activation). */
+  deactivatedAt?: IsoInstant;
+  /** The reason given when it was deactivated, if any. */
+  deactivationReason?: string;
+  /** When the hospital first went live: on the primary contact's email verification, or when first set active. */
+  activatedAt?: IsoInstant;
+  /** Current subscription: a free trial or a paid period of a plan. The days left are counted from today to `endsOn`. */
+  subscription?: HospitalSubscriptionDto;
   /** Booking, cancellation and refund settings. */
   settings: HospitalSettingsDto;
 }
@@ -41,45 +172,59 @@ export interface HospitalSettingsDto {
 }
 
 /** Creates a hospital together with its first client admin user. */
-export interface CreateHospitalRequest {
+export interface CreateHospitalRequest extends OrganizationProfileDto {
   /** Short unique code. */
   code: string;
-  /** Hospital name. */
+  /** Display name: the name shown in the Karuna user interface. */
   name: string;
-  /** Kind of facility. */
+  /** Organization type. */
   type: HospitalType;
-  /** Full address; every part is required. */
+  /** Address; which of state, district and postal code are required follows the country's `address` rules. */
   address: AddressDto;
-  /** Main phone. */
+  /** Business phone (required). */
   phone: string;
-  /** Main administrative contact person (name, phone and email required). */
-  primaryContact: ContactPersonDto;
-  /** Second administrative contact person; optional, but when given name, phone and email are required. */
-  secondaryContact?: ContactPersonDto;
+  /** Business email (optional). */
+  businessEmail?: string;
+  /** IANA time-zone identifier (required), e.g. `Asia/Kathmandu`, `America/Chicago`. */
+  timeZone: string;
+  /** Primary contact: first and last name, designation, email, mobile required; dialing code and language default from the country. */
+  primaryContact: OrganizationContactRequest;
+  /** Secondary contact; optional, but when given the same fields as the primary are required. */
+  secondaryContact?: OrganizationContactRequest;
   /** Initial settings; defaults are 24 h, 100 %, 5 min. */
   settings?: UpdateHospitalSettingsRequest;
-  /** Name of the client admin user to create. */
-  adminName: string;
-  /** Email of the client admin user to create; it is their login and must not be used yet. */
-  adminEmail: string;
+  /** The first subscription: the plan's free trial or a paid period, from the chosen start date. */
+  subscription: ChooseSubscriptionRequest;
+  /**
+   * The client admin user to create, with the same fields as the primary contact (all required as there): the full
+   * name becomes the user's name, the email their login (must not be used yet), dialing code and mobile their phone.
+   * Send this or `adminName` and `adminEmail`.
+   */
+  admin?: OrganizationContactRequest;
+  /** Name of the client admin user to create; ignored when `admin` is sent. */
+  adminName?: string;
+  /** Email of the client admin user to create; it is their login and must not be used yet. Ignored when `admin` is sent. */
+  adminEmail?: string;
 }
 
-/** Platform admin edits a hospital's details. The code cannot change. Omitting `secondaryContact` removes it. */
-export interface UpdateHospitalRequest {
-  /** Hospital name. */
+/** Platform admin edits a hospital's details. The code cannot change. Omitting `secondaryContact` (or an optional profile field) removes it. */
+export interface UpdateHospitalRequest extends OrganizationProfileDto {
+  /** Display name: the name shown in the Karuna user interface. */
   name: string;
-  /** Kind of facility. */
+  /** Organization type. */
   type: HospitalType;
-  /** Full address; every part is required. */
+  /** Address; which of state, district and postal code are required follows the country's `address` rules. */
   address: AddressDto;
-  /** Main phone. */
+  /** Business phone (required). */
   phone: string;
-  /** Main administrative contact person (name, phone and email required). */
-  primaryContact: ContactPersonDto;
-  /** Second administrative contact person; when given, name, phone and email are required. */
-  secondaryContact?: ContactPersonDto;
-  /** Inactive hospitals are hidden from patients and cannot take bookings. */
-  active: boolean;
+  /** Business email (optional). */
+  businessEmail?: string;
+  /** IANA time-zone identifier (required), e.g. `Asia/Kathmandu`, `America/Chicago`. */
+  timeZone: string;
+  /** Primary contact: first and last name, designation, email, mobile required; dialing code and language default from the country. */
+  primaryContact: OrganizationContactRequest;
+  /** Secondary contact; when given, the same fields as the primary are required. A changed email or mobile is verified again. */
+  secondaryContact?: OrganizationContactRequest;
 }
 
 /** Result of creating a hospital. */
@@ -172,6 +317,10 @@ export interface StaffDto {
   email: string;
   /** Mobile number. */
   phone?: string;
+  /** Role in the organization, when known, e.g. Hospital director (set for a client admin created with `admin`). */
+  designation?: string;
+  /** Preferred communication language, when known. */
+  preferredLanguage?: ContactLanguage;
   /** Home address. */
   address?: AddressDto;
   /** Doctor profile, for users with the `DOCTOR` position. */

@@ -227,7 +227,7 @@ function queuedAt(db: MockDb, profileId: string, hospitalId: string): string {
 }
 
 function hospitalDoctors(ctx: MockCtx, hospitalId: string, query: HospitalDoctorQuery | undefined): HospitalDoctorDto[] {
-  requirePositionIn(ctx, hospitalId, 'CLIENT_ADMIN');
+  requirePositionIn(ctx, hospitalId, 'PLATFORM_ADMIN', 'CLIENT_ADMIN');
   return ctx.db.doctorApprovals
     .filter((a) => a.hospitalId === hospitalId && (!query?.status || a.status === query.status))
     .map((approval) => ({
@@ -315,7 +315,7 @@ function listAssignments(ctx: MockCtx, profileId: string): DoctorAssignmentDto[]
 function listLeaves(ctx: MockCtx, profileId: string): DoctorLeaveDto[] {
   profileOrThrow(ctx.db, profileId);
   const all = ctx.db.leaves.filter((l) => l.doctorProfileId === profileId);
-  if (isOwnProfile(ctx, profileId)) return all;
+  if (isOwnProfile(ctx, profileId) || positionsOf(ctx).has('PLATFORM_ADMIN')) return all;
   const mine = hospitalsWith(ctx, 'CLIENT_ADMIN', 'DEPT_HEAD');
   if (mine.size === 0) fail(403, 'FORBIDDEN', 'Your position may not do this');
   return all.filter((l) => mine.has(l.hospitalId));

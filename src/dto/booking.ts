@@ -15,7 +15,7 @@ export type AppointmentSource = 'ONLINE' | 'WALK_IN' | 'PHONE';
 export type AppointmentPeriod = 'UPCOMING' | 'PAST';
 
 /** Notification channel. */
-export type NotificationChannel = 'SMS' | 'WHATSAPP';
+export type NotificationChannel = 'SMS' | 'WHATSAPP' | 'EMAIL';
 
 /** Delivery state of a notification. */
 export type NotificationStatus = 'QUEUED' | 'SENT' | 'FAILED';
@@ -234,6 +234,26 @@ export interface AppointmentQuery {
   status?: AppointmentStatus;
   /** Only this hospital (doctor list across hospitals). */
   hospitalId?: string;
+  /** Zero-based page index. */
+  page?: number;
+  /** Page size. */
+  size?: number;
+}
+
+/** Filters for the appointments of a whole hospital. */
+export interface HospitalAppointmentsQuery {
+  /** First Nepal local date (inclusive). */
+  from?: IsoDate;
+  /** Last Nepal local date (inclusive). */
+  to?: IsoDate;
+  /** Only this status. */
+  status?: AppointmentStatus;
+  /** Only this department. */
+  departmentId?: string;
+  /** Only this doctor. */
+  doctorProfileId?: string;
+  /** Only this patient. */
+  patientId?: string;
   /** Zero-based page index. */
   page?: number;
   /** Page size. */

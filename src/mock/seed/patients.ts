@@ -26,14 +26,15 @@ import { hospitalId, userIdOf } from './org';
 import { medicineId } from './pharmacy';
 import { profileId } from './doctors';
 
-const BAGMATI = { country: 'Nepal', state: 'Bagmati Province' };
-const GANDAKI = { country: 'Nepal', state: 'Gandaki Province' };
+const KATHMANDU = { country: 'Nepal', state: 'Bagmati Province', district: 'Kathmandu', city: 'Kathmandu' };
+const LALITPUR = { country: 'Nepal', state: 'Bagmati Province', district: 'Lalitpur', city: 'Lalitpur' };
+const POKHARA = { country: 'Nepal', state: 'Gandaki Province', district: 'Kaski', city: 'Pokhara' };
 
 const PATIENTS: PatientDto[] = [
-  { id: 'pt-1', name: 'Ramesh Koirala', phone: '9841100001', dob: '1978-04-12', gender: 'MALE', address: { ...BAGMATI, city: 'Kathmandu', street: 'Baneshwor, Ward 10' } },
-  { id: 'pt-2', name: 'Sita Devi Magar', phone: '9851100002', dob: '1990-09-21', gender: 'FEMALE', address: { ...BAGMATI, city: 'Lalitpur', street: 'Jawalakhel, Ward 4' } },
-  { id: 'pt-3', name: 'Binita Lama', phone: '9861100003', dob: '1995-01-30', gender: 'FEMALE', address: { ...BAGMATI, city: 'Kathmandu', street: 'Boudha, Ward 6' } },
-  { id: 'pt-4', name: 'Prakash Dhakal', phone: '9841100004', dob: '1964-11-05', gender: 'MALE', address: { ...GANDAKI, city: 'Pokhara', street: 'Bagar, Ward 1' } },
+  { id: 'pt-1', name: 'Ramesh Koirala', phone: '9841100001', dob: '1978-04-12', gender: 'MALE', address: { ...KATHMANDU, street: 'Baneshwor, Ward 10' } },
+  { id: 'pt-2', name: 'Sita Devi Magar', phone: '9851100002', dob: '1990-09-21', gender: 'FEMALE', address: { ...LALITPUR, street: 'Jawalakhel, Ward 4' } },
+  { id: 'pt-3', name: 'Binita Lama', phone: '9861100003', dob: '1995-01-30', gender: 'FEMALE', address: { ...KATHMANDU, street: 'Boudha, Ward 6' } },
+  { id: 'pt-4', name: 'Prakash Dhakal', phone: '9841100004', dob: '1964-11-05', gender: 'MALE', address: { ...POKHARA, street: 'Bagar, Ward 1' } },
   { id: 'pt-5', name: 'Anjali Pandey', phone: '9801100005', dob: '2001-07-18', gender: 'FEMALE' },
   { id: 'pt-6', name: 'Kiran Rana', phone: '9811100006', dob: '2017-02-09', gender: 'MALE' },
 ];
